@@ -200,7 +200,7 @@ inline Json portable_development_kernel(const Json &definition) {
             url.starts_with("https://github.com/voyemu/voyemu/releases/download/kernel-");
 
     if (!sha256_text(sha) || !release_url || !url.ends_with(suffix) ||
-        url.find_first_not_of("abcdefghijklmnopqrstuvwxyzI0123456789-./:") != std::string::npos) {
+        url.find_first_not_of("abcdefghijklmnopqrstuvwxyzI0123456789-_./:") != std::string::npos) {
         throw VoyemuError("PORTABLE_RUNTIME", "invalid development kernel URL or pin");
     }
 

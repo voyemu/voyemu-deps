@@ -3222,6 +3222,16 @@ int main(int argc, char **argv) {
                 check(denied, "development kernel URL outside its release accepted");
             }
 
+            // A kernel of another ABI than the base recipe names the ABI in its release.
+            auto x86 = definition;
+            x86["android"]["package"] = "system-images;android-30;default;x86_64";
+            auto &x86_kernel = x86["android"]["development_kernel"];
+            x86_kernel["abi"] = "x86_64";
+            x86_kernel["url"] = "https://github.com/voyemu/voyemu-deps/releases/download/"
+                                "kernel-fixture-x86_64-aaaaaaaa/Image";
+            check(portable_development_kernel(x86) == x86_kernel,
+                  "development kernel release of another ABI rejected");
+
             check(portable_development_kernel_file(
                           "/root", definition.at("android").at("development_kernel")) ==
                           std::filesystem::path("/root/.local/toolchains/downloads/assets") /
