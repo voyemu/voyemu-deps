@@ -10,9 +10,19 @@
     "tree": "3df236134d223718837ff13d6873598b433cea71",
     "content_sha256": "14b4eafe72bd82a94548b5cd1c659c9716ee54ad82892a715946f2a2192eba7a",
     "archive_file": ".local/toolchains/downloads/sources/kernel-common-ae78026f427c6692765ce1c2996d0a9cb6e486ef.tar.gz",
-    "kernel_release": "5.4.86-android11-2-00006-gae78026f427c-ab7595864",
-    "stock_kernel_sha256": "08987ba1309fb275565ddc385134d276d8eab6459f81c016b116fb562433e4fa",
-    "stock_ramdisk_sha256": "74a3ce3aa051f670fef4d70049b4e2f8080d1a9477465e68d847d5971f16fd34"
+    "kernel_release": "5.4.86-android11-2-00006-gae78026f427c-ab7595864"
+  },
+  "stock": {
+    "arm64-v8a": {
+      "kernel_sha256": "08987ba1309fb275565ddc385134d276d8eab6459f81c016b116fb562433e4fa",
+      "ramdisk_sha256": "74a3ce3aa051f670fef4d70049b4e2f8080d1a9477465e68d847d5971f16fd34",
+      "config": "stock-embedded.config"
+    },
+    "x86_64": {
+      "kernel_sha256": "86abd44f85e432b0a9f0ad5b46817771dc6d386f6f30f69bfffc676425dea564",
+      "ramdisk_sha256": "77f5ba1cbbcd744c1eb205570096598ac1d30b3a870889e8bd004155707335ae",
+      "config": "stock-embedded-x86_64.config"
+    }
   },
   "toolchain": {
     "version": "Android clang 12.0.5 r416183b build7284624; CFI/LTO retained",

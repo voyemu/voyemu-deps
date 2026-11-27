@@ -11,8 +11,8 @@ mkdir -p src/dev/ci src/app profiles/{common-qinggan-09,common-qinggan-11,common
 mkdir -p profiles/{synthetic-first,synthetic-second,synthetic-passion}
 cp "$project"/src/dev/ci/{toolchains.sh,toolchain-pins.cmake,asset-pin-json.cmake} src/dev/ci/
 printf '{}\n' > src/app/toolchain.json
-printf '{"android_api":28}\n' > profiles/common-qinggan-09/components/kernel/component.json
-printf '{"android_api":30}\n' > profiles/common-qinggan-11/components/kernel/component.json
+printf '{"android_api":28,"abi":"arm64-v8a"}\n' > profiles/common-qinggan-09/components/kernel/component.json
+printf '{"android_api":30,"abi":"arm64-v8a"}\n' > profiles/common-qinggan-11/components/kernel/component.json
 printf '{"kind":"development-kernel-variant","base":"common-qinggan-11"}\n' > profiles/common-passion/components/kernel/component.json
 
 sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
@@ -20,12 +20,18 @@ other_sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 url=https://example.invalid/android.zip
 other_url=https://example.invalid/updated.zip
 profile() {
-    printf '{"platform":"%s","title":"%s","android":{"url":"%s","sha256":"%s","development_kernel":{}}}\n' \
+    printf '{"platform":"%s","title":"%s","android":{"url":"%s","sha256":"%s","development_kernel":{"abi":"arm64-v8a"}}}\n' \
         "$2" "$5" "$3" "$4" > "profiles/$1/profile.json"
 }
 profile synthetic-first qinggan11 "$url" "$sha" first
 profile synthetic-second qinggan11 "$url" "$sha" second
 profile synthetic-passion passion "$other_url" "$sha" passion
+# The x86 build target of a profile without an x86_64 kernel of its own names its Android base.
+x86_url=https://example.invalid/x86_64.zip
+mkdir -p profiles/common/android-bases profiles/synthetic-x86
+printf '{"url":"%s","sha256":"%s","clean_base":{}}\n' "$x86_url" "$other_sha" > profiles/common/android-bases/synthetic-x86_64.json
+printf '{"platform":"qinggan11","android":{"url":"%s","sha256":"%s","development_kernel":{"abi":"arm64-v8a"}},"targets":{"x86":{"guestAbi":"x86_64","androidBase":"synthetic-x86_64","developmentKernel":{"abi":"x86_64"}}}}\n' \
+    "$url" "$sha" > profiles/synthetic-x86/profile.json
 
 mkdir bin
 for tool in cmake dirname shasum; do
@@ -40,6 +46,14 @@ read -r expected _ <<< "$encoded"
 test "$baseline" = "-base-$expected"
 passion=$(key kernel-passion)
 [[ "$passion" =~ ^-base-[0-9a-f]{64}$ && "$passion" != "$baseline" ]]
+x86=$(key kernel-qinggan-11-x86_64)
+encoded=$(printf '{"url":"%s","sha256":"%s"}\n' "$x86_url" "$other_sha" | shasum -a 256)
+read -r expected _ <<< "$encoded"
+test "$x86" = "-base-$expected"
+if key kernel-passion-x86_64 > rejected-key 2> rejected-log; then
+    echo "FAIL accepted an x86_64 kernel set without an x86_64 kernel pin" >&2
+    exit 1
+fi
 api28=$(key kernel-qinggan-09)
 ordinary=$(key linux)
 [[ -z "$api28" && -z "$ordinary" ]]

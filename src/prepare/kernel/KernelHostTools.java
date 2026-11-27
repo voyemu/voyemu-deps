@@ -31,6 +31,7 @@ final class KernelHostTools {
             Path sed,
             Path gzip,
             Path openssl,
+            Path lz4,
             Path androidBuildTools) {}
 
     private KernelHostTools() {}
@@ -92,7 +93,7 @@ final class KernelHostTools {
         var sources = Json.obj(kernel, "sources");
         var directories = new LinkedHashMap<String, Path>();
 
-        for (String name : List.of("sed", "gzip", "openssl")) {
+        for (String name : List.of("sed", "gzip", "openssl", "lz4")) {
             directories.put(name, source(project, name, Json.obj(sources, name), host, zig, make));
         }
 
@@ -137,6 +138,7 @@ final class KernelHostTools {
                 directories.get("sed"),
                 directories.get("gzip"),
                 directories.get("openssl"),
+                directories.get("lz4"),
                 androidRoot);
     }
 
@@ -244,13 +246,28 @@ final class KernelHostTools {
                     command(tree, env, make.toString(), "-j2", "build_libs");
                     command(tree, env, make.toString(), "install_dev");
                 }
+                case "lz4" -> {
+                    // The single-threaded program; the x86 boot image compresses vmlinux with it.
+                    command(
+                            tree,
+                            env,
+                            make.toString(),
+                            "-C",
+                            "programs",
+                            "-j2",
+                            "CC=" + cc,
+                            "CFLAGS=-O2",
+                            "lz4-nomt");
+                    Files.createDirectories(stage.resolve("bin"));
+                    Files.copy(tree.resolve("programs/lz4-nomt"), stage.resolve("bin/lz4"));
+                }
                 default -> throw new Failure("KERNEL_HOST_TOOLS", "Unknown tool " + name, 3);
             }
 
             Path licenses = stage.resolve("licenses");
             Files.createDirectories(licenses);
 
-            for (String license : List.of("COPYING", "LICENSE.txt")) {
+            for (String license : List.of("COPYING", "LICENSE", "LICENSE.txt")) {
                 if (Files.isRegularFile(tree.resolve(license))) {
                     Files.copy(tree.resolve(license), licenses.resolve(license));
                 }

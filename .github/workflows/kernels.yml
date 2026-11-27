@@ -1,5 +1,6 @@
-# Reproducible development kernels. A tag kernel-<name>-<sha8> builds that kernel, checks the
-# Image against the profile pin and publishes it as the release asset the profiles download.
+# Reproducible development kernels. A tag kernel-<name>-<sha8>, or kernel-<name>-<abi>-<sha8> for
+# another guest ABI than that of the base recipe, builds that kernel, checks the Image against the
+# profile pin and publishes it as the release asset the profiles download.
 name: kernels
 
 on:
@@ -11,13 +12,17 @@ on:
                 description: Kernel recipe to build
                 type: choice
                 options: [qinggan-09, qinggan-11, passion]
+            abi:
+                description: Guest ABI of the kernel
+                type: choice
+                options: [arm64-v8a, x86_64]
 
 permissions:
     contents: read
 
 jobs:
     build:
-        name: Build ${{ github.event.inputs.kernel || github.ref_name }}
+        name: Build ${{ github.event.inputs.kernel && format('{0} {1}', github.event.inputs.kernel, github.event.inputs.abi) || github.ref_name }}
         runs-on: ubuntu-24.04
         timeout-minutes: 300
         outputs:
@@ -34,12 +39,13 @@ jobs:
               id: select
               env:
                   INPUT_KERNEL: ${{ github.event.inputs.kernel }}
+                  INPUT_ABI: ${{ github.event.inputs.abi }}
               run: bash src/dev/ci/kernel-select.sh
             # Restores or installs the JDK, Zig, the NDK host toolchain, the kernel source and the API 30 emulator
-            # images, and restores the host tools and clang that the build stage installs.
+            # images of the ABI, and restores the host tools and clang that the build stage installs.
             - uses: ./.github/actions/toolchains
               with:
-                  set: kernel-${{ steps.select.outputs.kernel }}
+                  set: ${{ steps.select.outputs.set }}
             - name: Build and publish locally
               run: |
                   # Kbuild takes the shell, perl, bc, cpio and file utilities from the host.

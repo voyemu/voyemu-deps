@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 cd "$work"
 mkdir -p src/dev
 ln -s "$project/src/dev/ci" src/dev/ci
-export GITHUB_REPOSITORY=voyemu/voyemu GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main INPUT_KERNEL=qinggan-11
+export GITHUB_REPOSITORY=voyemu/voyemu GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main INPUT_KERNEL=qinggan-11 INPUT_ABI=
 export GITHUB_OUTPUT="$work/output"
 base=https://github.com/voyemu/voyemu-deps/releases/download/
 # Synthetic profiles: the selector reads the platform and the pins, never the names.
@@ -22,8 +22,22 @@ sha09=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 sha11=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 write_profile() {
     mkdir -p "profiles/$1"
-    printf '{"platform":"%s","android":{"development_kernel":{"sha256":"%s","url":"%s"}}}\n' \
+    printf '{"platform":"%s","android":{"development_kernel":{"sha256":"%s","url":"%s","abi":"arm64-v8a"}}}\n' \
         "$2" "$3" "$4" > "profiles/$1/profile.json"
+}
+# write_target_profile PROFILE PLATFORM SHA URL: a profile without its own kernel whose x86 build
+# target pins an x86_64 kernel.
+write_target_profile() {
+    mkdir -p "profiles/$1"
+    printf '{"platform":"%s","android":{},"targets":{"arm":{"guestAbi":"arm64-v8a"},"x86":{"guestAbi":"x86_64","developmentKernel":{"sha256":"%s","url":"%s","abi":"x86_64"}}}}\n' \
+        "$2" "$3" "$4" > "profiles/$1/profile.json"
+}
+# write_both_profile PROFILE PLATFORM SHA URL X86_SHA X86_URL: a profile kernel and an x86 build
+# target with its own kernel.
+write_both_profile() {
+    mkdir -p "profiles/$1"
+    printf '{"platform":"%s","android":{"development_kernel":{"sha256":"%s","url":"%s","abi":"arm64-v8a"}},"targets":{"arm":{"guestAbi":"arm64-v8a"},"x86":{"guestAbi":"x86_64","developmentKernel":{"sha256":"%s","url":"%s","abi":"x86_64"}}}}\n' \
+        "$2" "$3" "$4" "$5" "$6" > "profiles/$1/profile.json"
 }
 # A profile of the platform without a development kernel is not selected.
 write_plain_profile() {
@@ -31,8 +45,12 @@ write_plain_profile() {
     printf '{"platform":"%s","android":{}}\n' "$2" > "profiles/$1/profile.json"
 }
 reset() {
-    GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main INPUT_KERNEL=qinggan-11
-    mkdir -p src/app
+    GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main INPUT_KERNEL=qinggan-11 INPUT_ABI=
+    mkdir -p src/app profiles/common-qinggan-09/components/kernel profiles/common-qinggan-11/components/kernel \
+        profiles/common-passion/components/kernel
+    printf '{"kind":"development-kernel-source","abi":"arm64-v8a"}\n' > profiles/common-qinggan-09/components/kernel/component.json
+    printf '{"kind":"development-kernel-source","abi":"arm64-v8a"}\n' > profiles/common-qinggan-11/components/kernel/component.json
+    printf '{"kind":"development-kernel-variant","base":"common-qinggan-11"}\n' > profiles/common-passion/components/kernel/component.json
     printf '{"developerTools":{"kernelBuild":{"releaseBase":"%s"}}}\n' "$base" > src/app/toolchain.json
     write_profile "$p09" qinggan09 "$sha09" "${base}kernel-qinggan-09-aaaaaaaa/Image"
     write_profile "$p11a" qinggan11 "$sha11" "${base}kernel-qinggan-11-bbbbbbbb/Image"
@@ -41,10 +59,13 @@ reset() {
     write_plain_profile "$passion" passion
     printf 'previous=kept\n' > "$GITHUB_OUTPUT"
 }
+# accept KERNEL SHA CASE [ABI]: the ABI of the base recipe has no ABI in its release name.
 accept() {
+    local abi=${4:-arm64-v8a} name=$1
+    [[ "$abi" == arm64-v8a ]] || name=$1-$abi
     bash "$selector" > stdout
     test ! -s stdout
-    printf 'previous=kept\nkernel=%s\nsha=%s\ntag=kernel-%s-%.8s\n' "$1" "$2" "$1" "$2" > expected
+    printf 'previous=kept\nkernel=%s\nabi=%s\nset=kernel-%s\nsha=%s\ntag=kernel-%s-%.8s\n' "$1" "$abi" "$name" "$2" "$name" "$2" > expected
     cmp expected "$GITHUB_OUTPUT"
     echo "PASS $3"
 }
@@ -102,15 +123,15 @@ write_plain_profile "$p11a" qinggan11
 write_plain_profile "$p11b" qinggan11
 reject no-platform-kernel
 reset
-printf '{"platform":"qinggan11","android":{"development_kernel":{"url":"%s"}}}\n' \
+printf '{"platform":"qinggan11","android":{"development_kernel":{"url":"%s","abi":"arm64-v8a"}}}\n' \
     "${base}kernel-qinggan-11-bbbbbbbb/Image" > "profiles/$p11b/profile.json"
 reject missing-sha256 4
 reset
-printf '{"platform":"qinggan11","android":{"development_kernel":{"sha256":"%s"}}}\n' \
+printf '{"platform":"qinggan11","android":{"development_kernel":{"sha256":"%s","abi":"arm64-v8a"}}}\n' \
     "$sha11" > "profiles/$p11b/profile.json"
 reject missing-url 4
 reset
-printf '{"platform":"qinggan11","android":{"development_kernel":{"sha256":false}}}\n' > "profiles/$p11b/profile.json"
+printf '{"platform":"qinggan11","android":{"development_kernel":{"sha256":false,"abi":"arm64-v8a"}}}\n' > "profiles/$p11b/profile.json"
 reject non-string-sha256 4
 reset
 printf '{"platform":"qinggan11","android":false}\n' > "profiles/$p11b/profile.json"
@@ -152,3 +173,43 @@ reset
 write_profile "$passion" passion "$shapassion" "${base}kernel-qinggan-11-cccccccc/Image"
 INPUT_KERNEL=passion
 reject passion-url-names-other-kernel
+# A build target of another ABI pins its own kernel, released with the ABI in its name.
+shax86=dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+reset
+write_both_profile "$passion" passion "$shapassion" "${base}kernel-passion-cccccccc/Image" "$shax86" "${base}kernel-passion-x86_64-dddddddd/Image"
+INPUT_KERNEL=passion INPUT_ABI=x86_64
+accept passion "$shax86" manual-passion-x86_64 x86_64
+reset
+write_both_profile "$passion" passion "$shapassion" "${base}kernel-passion-cccccccc/Image" "$shax86" "${base}kernel-passion-x86_64-dddddddd/Image"
+INPUT_KERNEL=passion
+accept passion "$shapassion" target-kernel-keeps-arm64-pin
+reset
+write_both_profile "$passion" passion "$shapassion" "${base}kernel-passion-cccccccc/Image" "$shax86" "${base}kernel-passion-x86_64-dddddddd/Image"
+GITHUB_REF_TYPE=tag GITHUB_REF_NAME=kernel-passion-x86_64-dddddddd
+accept passion "$shax86" tag-passion-x86_64 x86_64
+reset
+write_both_profile "$passion" passion "$shapassion" "${base}kernel-passion-cccccccc/Image" "$shax86" "${base}kernel-passion-dddddddd/Image"
+INPUT_KERNEL=passion INPUT_ABI=x86_64
+reject x86_64-url-without-abi
+reset
+write_target_profile "$passion" passion "$shax86" "${base}kernel-passion-x86_64-dddddddd/Image"
+INPUT_KERNEL=passion INPUT_ABI=x86_64
+accept passion "$shax86" target-kernel-only x86_64
+reset
+write_profile "$passion" passion "$shapassion" "${base}kernel-passion-cccccccc/Image"
+GITHUB_REF_TYPE=tag GITHUB_REF_NAME=kernel-passion-x86_64-cccccccc
+reject x86_64-tag-without-pin
+# Two profiles of the platform share the qinggan-11 x86_64 image through their build targets.
+reset
+write_target_profile "$p11a" qinggan11 "$shax86" "${base}kernel-qinggan-11-x86_64-dddddddd/Image"
+write_both_profile "$p11b" qinggan11 "$sha11" "${base}kernel-qinggan-11-bbbbbbbb/Image" "$shax86" "${base}kernel-qinggan-11-x86_64-dddddddd/Image"
+INPUT_ABI=x86_64
+accept qinggan-11 "$shax86" shared-target-kernel x86_64
+reset
+write_target_profile "$p11a" qinggan11 "$shax86" "${base}kernel-qinggan-11-x86_64-dddddddd/Image"
+write_both_profile "$p11b" qinggan11 "$sha11" "${base}kernel-qinggan-11-bbbbbbbb/Image" eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee "${base}kernel-qinggan-11-x86_64-eeeeeeee/Image"
+INPUT_ABI=x86_64
+reject target-pin-drift
+reset
+INPUT_ABI=mips
+reject unknown-abi

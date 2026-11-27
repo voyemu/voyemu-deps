@@ -19,24 +19,61 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 final class NativeCanKernel {
-    private static final Pattern KMI_LIST =
-            Pattern.compile("android/abi_gki_aarch64(?:_[A-Za-z0-9]+)?");
     private static final Pattern KCONFIG =
             Pattern.compile("^(?:(CONFIG_[A-Z0-9_]+)=(.*)|# (CONFIG_[A-Z0-9_]+) is not set)$");
     private static final Pattern WHITELIST =
             Pattern.compile("(?m)^CONFIG_UNUSED_KSYMS_WHITELIST=.*$");
     private static final Pattern RELOCATION = Pattern.compile("R_AARCH64_[A-Z0-9_]+");
-    private static final List<String> API30_REQUIRED =
-            List.of(
-                    "LTO_CLANG",
-                    "CFI_CLANG",
-                    "MODVERSIONS",
-                    "TRIM_UNUSED_KSYMS",
-                    "COMPAT_VDSO",
-                    "GENERIC_COMPAT_VDSO",
-                    "RELR",
-                    "TOOLS_SUPPORT_RELR",
-                    "SECURITY_SELINUX");
+
+    /**
+     * Kbuild settings of one guest ABI: the KMI lists of build.config.gki.KMI_ARCH, the make goal
+     * and file of the boot image, the stock security mechanisms the build must keep and the options
+     * that Kconfig probes of the stock toolchain set, which scripts/config sets again before
+     * olddefconfig.
+     */
+    private record Target(
+            String arch,
+            String triple,
+            String kmiArch,
+            String goal,
+            String image,
+            List<String> required,
+            List<String> probed) {}
+
+    private static final Map<String, Target> TARGETS =
+            Map.of(
+                    "arm64-v8a",
+                    new Target(
+                            "arm64",
+                            "aarch64-linux-gnu",
+                            "aarch64",
+                            "Image",
+                            "arch/arm64/boot/Image",
+                            List.of(
+                                    "LTO_CLANG",
+                                    "CFI_CLANG",
+                                    "MODVERSIONS",
+                                    "TRIM_UNUSED_KSYMS",
+                                    "COMPAT_VDSO",
+                                    "GENERIC_COMPAT_VDSO",
+                                    "RELR",
+                                    "TOOLS_SUPPORT_RELR",
+                                    "SECURITY_SELINUX"),
+                            List.of("COMPAT_VDSO", "GENERIC_COMPAT_VDSO", "RELR")),
+                    "x86_64",
+                    new Target(
+                            "x86_64",
+                            "x86_64-linux-gnu",
+                            "x86_64",
+                            "bzImage",
+                            "arch/x86/boot/bzImage",
+                            List.of(
+                                    "LTO_CLANG",
+                                    "CFI_CLANG",
+                                    "MODVERSIONS",
+                                    "TOOLS_SUPPORT_RELR",
+                                    "SECURITY_SELINUX"),
+                            List.of()));
     // A9 options set before olddefconfig: CRYPTO_USER frees netlink protocol 21 for the CAN
     // transport; built-in SCSI disks with USB mass storage attach the USB drive on the PCI EHCI
     // controller of the emulator.
@@ -75,6 +112,9 @@ final class NativeCanKernel {
 
     private final Map<String, Object> variant;
 
+    /** Guest ABI of the build: the stock base of prepare names it, later stages read it. */
+    private String abi;
+
     private NativeCanKernel(Path directory) throws IOException {
         var declared = read(directory.resolve("component.json"));
 
@@ -99,6 +139,7 @@ final class NativeCanKernel {
         require(api == 28 || api == 30, "Unsupported CAN kernel API");
         api30 = api == 30;
         inputs = api30 ? Json.obj(component, "inputs") : Json.obj(component, "source");
+        abi = api30 ? null : Json.str(component, "abi");
     }
 
     public static void main(String[] args) throws Exception {
@@ -185,8 +226,39 @@ final class NativeCanKernel {
         return names("driver");
     }
 
+    /**
+     * Release of the image: kernel-NAME for the abi of the base recipe, kernel-NAME-ABI for another
+     * stock ABI of it.
+     */
     private String releaseName() {
-        return Json.str(variant == null ? component : variant, "release_name");
+        String name = Json.str(variant == null ? component : variant, "release_name");
+
+        return abi.equals(Json.str(component, "abi")) ? name : name + "-" + abi;
+    }
+
+    private Target target() {
+        return TARGETS.get(abi);
+    }
+
+    /** Stock pins and configuration of the build ABI of an API 30 recipe. */
+    private Map<String, Object> stock() {
+        return Json.obj(Json.obj(component, "stock"), abi);
+    }
+
+    private Path stockConfig() {
+        return api30
+                ? Storage.confined(recipe, Json.str(stock(), "config"))
+                : recipe.resolve("stock-embedded.config");
+    }
+
+    /** Reads the ABI that prepare recorded. */
+    private void readAbi(Path work) throws IOException {
+        if (api30) {
+            abi = Json.str(read(work.resolve("source-inputs.json")), "abi");
+            require(
+                    TARGETS.containsKey(abi) && Json.obj(component, "stock").containsKey(abi),
+                    "Unknown kernel ABI " + abi);
+        }
     }
 
     /** Kconfig values the variant sets over the stock configuration, as y, m or n. */
@@ -240,11 +312,12 @@ final class NativeCanKernel {
         var files = new ArrayList<>(names("patches"));
 
         files.addAll(drivers());
-        files.add("stock-embedded.config");
 
         for (String name : files) {
             hashes.put(name, FilesSupport.hash(Storage.confined(recipe, name)));
         }
+
+        hashes.put(recipe.relativize(stockConfig()).toString(), FilesSupport.hash(stockConfig()));
 
         if (variant != null) {
             hashes.put(
@@ -271,18 +344,12 @@ final class NativeCanKernel {
 
     private void prepare(Path project, Path work, Path base) throws Exception {
         checkFrozen();
-        Path config = recipe.resolve("stock-embedded.config");
 
         if (api30) {
-            pin(
-                    base.resolve("kernel-ranchu"),
-                    Json.str(inputs, "stock_kernel_sha256"),
-                    "Stock kernel differs");
-            pin(
-                    base.resolve("ramdisk.img"),
-                    Json.str(inputs, "stock_ramdisk_sha256"),
-                    "Stock ramdisk differs");
+            selectAbi(base);
         }
+
+        Path config = stockConfig();
 
         Files.createDirectories(work);
         Path probe = work.resolve(".voyemu-case-probe");
@@ -350,8 +417,11 @@ final class NativeCanKernel {
         receipt.put("host_elf_sha256", FilesSupport.hash(elf.toRealPath()));
 
         if (api30) {
+            receipt.put("abi", abi);
             var lists = new LinkedHashSet<String>();
-            KMI_LIST.matcher(Files.readString(source.resolve("build.config.gki.aarch64")))
+            String kmiArch = target().kmiArch();
+            Pattern.compile("android/abi_gki_" + kmiArch + "(?:_[A-Za-z0-9]+)?")
+                    .matcher(Files.readString(source.resolve("build.config.gki." + kmiArch)))
                     .results()
                     .forEach(match -> lists.add(match.group()));
             var symbols = new TreeSet<String>();
@@ -371,25 +441,35 @@ final class NativeCanKernel {
                 }
             }
 
-            // A relative whitelist path is resolved in the source tree and keeps the embedded
-            // configuration free of workspace paths.
-            Path whitelist = source.resolve("abi_symbollist.raw");
-            Files.writeString(whitelist, String.join("\n", symbols) + "\n");
-            Files.writeString(
-                    output.resolve(".config"),
-                    whitelist(configuration(Files.readString(config)), "abi_symbollist.raw"));
+            String stockConfig = configuration(Files.readString(config));
+            // Only a stock kernel that trims unused exports has KMI lists.
+            require(
+                    lists.isEmpty() != stockConfig.contains("CONFIG_TRIM_UNUSED_KSYMS=y\n"),
+                    "KMI lists and stock export trimming differ");
+
+            if (!lists.isEmpty()) {
+                // A relative whitelist path is resolved in the source tree and keeps the embedded
+                // configuration free of workspace paths.
+                Path whitelist = source.resolve("abi_symbollist.raw");
+                Files.writeString(whitelist, String.join("\n", symbols) + "\n");
+                stockConfig = whitelist(stockConfig, "abi_symbollist.raw");
+                receipt.put("kmi_whitelist_sha256", FilesSupport.hash(whitelist));
+            }
+
+            Files.writeString(output.resolve(".config"), stockConfig);
             KernelStockModules.inventory(
                     base.resolve("ramdisk.img"), work.resolve("stock-modules.json"));
             receipt.put("recipe", recipeHashes());
             receipt.put("kernel_revision", Json.str(inputs, "commit"));
             receipt.put("kmi_lists", lists);
             receipt.put("kmi_symbols", symbols.size());
-            receipt.put("kmi_whitelist_sha256", FilesSupport.hash(whitelist));
             write(work.resolve("source-inputs.json"), receipt);
             verifySource(work);
             System.out.println(
                     "Prepared "
                             + Json.str(inputs, "commit")
+                            + " for "
+                            + abi
                             + ", "
                             + symbols.size()
                             + " KMI symbols, stock vendor modules retained");
@@ -403,12 +483,30 @@ final class NativeCanKernel {
         }
     }
 
+    /** The pinned stock kernel of the base names the guest ABI of the build. */
+    private void selectAbi(Path base) throws Exception {
+        String kernel = FilesSupport.hash(base.resolve("kernel-ranchu"));
+
+        for (var entry : Json.obj(component, "stock").entrySet()) {
+            if (Json.str(Json.object(entry.getValue()), "kernel_sha256").equals(kernel)) {
+                abi = entry.getKey();
+            }
+        }
+
+        require(abi != null && TARGETS.containsKey(abi), "Stock kernel differs: " + kernel);
+        pin(
+                base.resolve("ramdisk.img"),
+                Json.str(stock(), "ramdisk_sha256"),
+                "Stock ramdisk differs");
+    }
+
     private String releaseSuffix() {
         return api30 ? Json.str(inputs, "kernel_release").replaceFirst("^5\\.4\\.86", "") : "";
     }
 
     private void verifySource(Path work) throws Exception {
         checkFrozen();
+        readAbi(work);
         var hashes = recipeHashes();
         require(
                 hashes.equals(Json.obj(read(work.resolve("source-inputs.json")), "recipe")),
@@ -452,7 +550,16 @@ final class NativeCanKernel {
             KernelHostTools.members(
                     clang, Storage.confined(recipe, Json.str(hostPins, "clang_manifest")), true);
             compiler = clang.resolve("bin");
-            cc = compiler.resolve("clang-12") + " --target=aarch64-linux-gnu";
+            // An empty sysroot keeps the CC_CAN_LINK probe from linking against a userland of
+            // the host, so every host gets the same configuration.
+            Path sysroot = work.resolve("sysroot");
+            Files.createDirectories(sysroot);
+            cc =
+                    compiler.resolve("clang-12")
+                            + " --target="
+                            + target().triple()
+                            + " --sysroot="
+                            + sysroot;
         } else {
             compiler =
                     KernelHostTools.ndk(project)
@@ -484,6 +591,7 @@ final class NativeCanKernel {
                         tools.androidBuildTools().resolve("bin").toString(),
                         tools.sed().resolve("bin").toString(),
                         tools.gzip().resolve("bin").toString(),
+                        tools.lz4().resolve("bin").toString(),
                         compiler.toString(),
                         env.get("PATH")));
         env.put("TMPDIR", tmp.toString());
@@ -505,7 +613,7 @@ final class NativeCanKernel {
                                 source.toString(),
                                 "SHELL=/bin/bash",
                                 "O=" + output,
-                                "ARCH=arm64",
+                                "ARCH=" + target().arch(),
                                 "CC=" + cc,
                                 "AR=" + compiler.resolve("llvm-ar"),
                                 "NM=" + compiler.resolve("llvm-nm"),
@@ -516,8 +624,8 @@ final class NativeCanKernel {
                                 "HOSTCXX=" + tools.zig() + " c++ " + KernelHostTools.zigTarget(),
                                 "HOSTCFLAGS=" + hostFlags(work, tools),
                                 "HOSTLDFLAGS=-L" + tools.openssl().resolve("lib"),
-                                "CLANG_TRIPLE=aarch64-linux-gnu-",
-                                "CROSS_COMPILE=aarch64-linux-gnu-",
+                                "CLANG_TRIPLE=" + target().triple() + "-",
+                                "CROSS_COMPILE=" + target().triple() + "-",
                                 // Workspace and compiler paths are relative in every output.
                                 "KCFLAGS=" + prefixMaps(work, compiler),
                                 "KAFLAGS=" + prefixMaps(work, compiler)));
@@ -531,15 +639,21 @@ final class NativeCanKernel {
                                     + jobs
                                     + " --threads="
                                     + jobs,
+                            "LLVM_IAS=1"));
+        }
+
+        // The 32-bit compat vDSO of arm64 has its own compiler.
+        if (api30 && abi.equals("arm64-v8a")) {
+            args.addAll(
+                    List.of(
                             "CC_COMPAT="
                                     + compiler.resolve("clang-12")
                                     + " --target=arm-linux-gnueabi -fuse-ld=lld"
                                     + " -Qunused-arguments "
                                     // The compat vDSO ignores KCFLAGS.
                                     + prefixMaps(work, compiler),
-                            "CROSS_COMPILE_COMPAT=arm-linux-gnueabi-",
-                            "LLVM_IAS=1"));
-        } else {
+                            "CROSS_COMPILE_COMPAT=arm-linux-gnueabi-"));
+        } else if (!api30) {
             args.add(
                     "LD="
                             + compiler.resolve("ld.lld")
@@ -547,32 +661,13 @@ final class NativeCanKernel {
                             + jobs);
         }
 
-        var config =
-                new ArrayList<>(
-                        List.of(
-                                "/bin/bash",
-                                source.resolve("scripts/config").toString(),
-                                "--file",
-                                output.resolve(".config").toString()));
-        config.addAll(
-                api30
-                        ? List.of(
-                                "--enable",
-                                "COMPAT_VDSO",
-                                "--enable",
-                                "GENERIC_COMPAT_VDSO",
-                                "--enable",
-                                "RELR")
-                        : A9_CONFIG_OPTIONS);
-        KernelHostTools.command(work, env, config.toArray(String[]::new));
-        make(work, env, args, "olddefconfig");
-        verifyConfig(output.resolve(".config"));
+        configure(work, env, args);
 
         if (api30) {
             make(work, env, args, "-j" + jobs, "headers");
         }
 
-        make(work, env, args, "-j" + jobs, "Image");
+        make(work, env, args, "-j" + jobs, target().goal());
 
         if (!api30) {
             var readelf =
@@ -589,9 +684,41 @@ final class NativeCanKernel {
         recordBuild(work, componentSha);
         System.out.println(
                 "Built Image "
-                        + FilesSupport.hash(output.resolve("arch/arm64/boot/Image"))
+                        + FilesSupport.hash(output.resolve(target().image()))
+                        + " for "
+                        + abi
                         + " on "
                         + host);
+    }
+
+    /** Sets the recipe options before olddefconfig and checks the resulting configuration. */
+    private void configure(Path work, Map<String, String> env, List<String> args) throws Exception {
+        Path config = work.resolve("out/.config");
+        var options = new ArrayList<String>();
+
+        if (api30) {
+            for (String option : target().probed()) {
+                options.addAll(List.of("--enable", option));
+            }
+        } else {
+            options.addAll(A9_CONFIG_OPTIONS);
+        }
+
+        // scripts/config fails without a command.
+        if (!options.isEmpty()) {
+            var command =
+                    new ArrayList<>(
+                            List.of(
+                                    "/bin/bash",
+                                    work.resolve("common/scripts/config").toString(),
+                                    "--file",
+                                    config.toString()));
+            command.addAll(options);
+            KernelHostTools.command(work, env, command.toArray(String[]::new));
+        }
+
+        make(work, env, args, "olddefconfig");
+        verifyConfig(config);
     }
 
     private static String prefixMaps(Path work, Path compiler) {
@@ -612,7 +739,9 @@ final class NativeCanKernel {
                         + " -L"
                         + tools.openssl().resolve("lib");
 
-        return api30 ? flags + " -I" + work.resolve("out/usr/include") : flags;
+        // The generated UAPI headers stand in for missing Linux host headers; they come after the
+        // include directories of a host program, which may have its own linux/kernel.h.
+        return api30 ? flags + " -idirafter " + work.resolve("out/usr/include") : flags;
     }
 
     private static void make(Path work, Map<String, String> env, List<String> args, String... goals)
@@ -627,7 +756,7 @@ final class NativeCanKernel {
         var flags = Files.readAllLines(config);
         var required =
                 api30
-                        ? API30_REQUIRED
+                        ? target().required()
                         : List.of(
                                 "SECURITY_SELINUX",
                                 "MODVERSIONS",
@@ -708,7 +837,7 @@ final class NativeCanKernel {
         Map<String, Object> receipt = new LinkedHashMap<>();
         receipt.put("schema", 1);
         receipt.put("component_sha256", componentSha);
-        receipt.put("image_sha256", FilesSupport.hash(output.resolve("arch/arm64/boot/Image")));
+        receipt.put("image_sha256", FilesSupport.hash(output.resolve(target().image())));
         receipt.put("vmlinux_sha256", FilesSupport.hash(output.resolve("vmlinux")));
         receipt.put("recipe", recipeHashes());
         receipt.put("source_guard", true);
@@ -753,8 +882,8 @@ final class NativeCanKernel {
         verifySource(work);
         Path output = work.resolve("out");
         String config = Files.readString(output.resolve(".config"));
-        Path stockPath = recipe.resolve("stock-embedded.config");
-        String stock = Files.readString(stockPath);
+        String stock = Files.readString(stockConfig());
+        var sourceInputs = read(work.resolve("source-inputs.json"));
         String release = Files.readString(output.resolve("include/config/kernel.release")).strip();
         String normalized;
         int relocations = 0;
@@ -787,7 +916,7 @@ final class NativeCanKernel {
             normalized = config;
         }
 
-        Path image = output.resolve("arch/arm64/boot/Image");
+        Path image = output.resolve(target().image());
         String imageSha = FilesSupport.hash(image);
         Path vmlinux = output.resolve("vmlinux");
         String vmlinuxSha = FilesSupport.hash(vmlinux);
@@ -841,28 +970,11 @@ final class NativeCanKernel {
         receipt.put("stage", "built-not-runtime-accepted");
         receipt.put("runtime_accepted", false);
         receipt.put("vmlinux_sha256", vmlinuxSha);
-        receipt.put("source_inputs", read(work.resolve("source-inputs.json")));
+        receipt.put("source_inputs", sourceInputs);
         provenance.put("toolchain", Json.str(Json.obj(component, "toolchain"), "version"));
 
         if (api30) {
-            var deviations =
-                    new ArrayList<>(
-                            List.of(
-                                    "CONFIG_CC_CAN_LINK unset: host has no Linux userland link"
-                                            + " sysroot; guest runtime unchanged by this capability"
-                                            + " probe",
-                                    "CONFIG_UAPI_HEADER_TEST unset by CONFIG_CC_CAN_LINK;"
-                                            + " generated kernel UAPI headers still built",
-                                    "CONFIG_UNUSED_KSYMS_WHITELIST rewritten to same 4 977"
-                                            + " symbols from 18 pinned source KMI lists"));
-
-            if (variant != null) {
-                deviations.add(Json.str(variant, "deviation"));
-            }
-
-            provenance.put("configuration_deviations", deviations);
-            provenance.put("stock_module_count", 37);
-            provenance.put("stock_import_crc_count", 2594);
+            provenance.putAll(api30Provenance(work, sourceInputs));
             Path symvers = output.resolve("Module.symvers");
             Storage.atomic(destination.resolve("Module.symvers"), Files.readString(symvers));
             receipt.put("config_sha256", sha256(config));
@@ -900,13 +1012,55 @@ final class NativeCanKernel {
         var descriptor = new LinkedHashMap<String, Object>();
         descriptor.put("url", releaseUrl(project, imageSha));
         descriptor.put("sha256", imageSha);
-        descriptor.put("abi", "arm64-v8a");
+        descriptor.put("abi", abi);
         descriptor.put("provenance", provenance);
         receipt.put("descriptor", descriptor);
         write(work.resolve("development-kernel.json"), descriptor);
         write(destination.resolve("build.json"), receipt);
         System.out.println(
                 "Built development kernel: " + relative + "; runtime acceptance still required");
+    }
+
+    /** Configuration deviations and stock module counts of an API 30 build. */
+    private Map<String, Object> api30Provenance(Path work, Map<String, Object> sourceInputs)
+            throws IOException {
+        var deviations =
+                new ArrayList<>(
+                        List.of(
+                                "CONFIG_CC_CAN_LINK unset: host has no Linux userland link"
+                                        + " sysroot; guest runtime unchanged by this capability"
+                                        + " probe",
+                                "CONFIG_UAPI_HEADER_TEST unset by CONFIG_CC_CAN_LINK;"
+                                        + " generated kernel UAPI headers still built"));
+        long kmiSymbols = Json.integer(sourceInputs, "kmi_symbols");
+
+        if (kmiSymbols > 0) {
+            deviations.add(
+                    "CONFIG_UNUSED_KSYMS_WHITELIST rewritten to same "
+                            + String.format(java.util.Locale.ROOT, "%,d", kmiSymbols)
+                                    .replace(',', ' ')
+                            + " symbols from "
+                            + Json.list(sourceInputs.get("kmi_lists")).size()
+                            + " pinned source KMI lists");
+        }
+
+        if (variant != null) {
+            deviations.add(Json.str(variant, "deviation"));
+        }
+
+        var stockModules = Json.obj(read(work.resolve("stock-modules.json")), "modules").values();
+        int imports = 0;
+
+        for (Object module : stockModules) {
+            imports += Json.obj(Json.object(module), "versions").size();
+        }
+
+        var provenance = new LinkedHashMap<String, Object>();
+        provenance.put("configuration_deviations", deviations);
+        provenance.put("stock_module_count", stockModules.size());
+        provenance.put("stock_import_crc_count", imports);
+
+        return provenance;
     }
 
     /** Profiles download the CI-built release asset; see the kernels workflow. */
