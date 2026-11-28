@@ -72,6 +72,77 @@ void verify_failed_cold_check_retains_observation() {
     check(checks.size() == 1 && checks[0].at("passed") == true);
 }
 
+int candidate_fixture_aapt2(int argc, char **argv) {
+    if (argc != 4 || std::string_view(argv[2]) != "packagename") {
+        return 73;
+    }
+
+    const auto fixture = std::filesystem::path(argv[3]).stem().string();
+
+    if (fixture == "legacy") {
+        std::cout << "android\r\n";
+    } else if (fixture == "nested") {
+        std::cout << "com.example_OEM.VehicleSetting2\n";
+    } else if (fixture == "ambiguous") {
+        std::cout << "com.example.Actual\ncom.example.Other\n";
+    } else if (fixture == "diagnostic") {
+        std::cerr << "metadata warning\n";
+        std::cout << "com.example.Actual\n";
+    } else if (fixture == "malformed") {
+        std::cout << "com..invalid\n";
+    } else if (fixture == "tool-error") {
+        std::cout << "com.example.Actual\n";
+
+        return 74;
+    }
+
+    return 0;
+}
+
+void verify_candidate_apk_package_probe(const std::filesystem::path &self) {
+    const auto stage = std::filesystem::canonical(std::filesystem::temp_directory_path()) /
+                       ("candidate-apk-metadata-" + random_token());
+
+    ensure_private_directory(stage);
+    machine_preparation_detail::Candidate candidate(stage, stage, stage, stage / "unused-adb", {},
+                                                    {}, 0, 10000, {});
+    const Json entries = Json::array({{{"type", "apk"},
+                                       {"artifact", "fixture"},
+                                       {"target", "/system/priv-app/Fixture/Fixture.apk"},
+                                       {"package", "com.example.Expected"}}});
+
+    for (const auto *kind :
+         {"legacy", "nested", "ambiguous", "diagnostic", "malformed", "empty", "tool-error"}) {
+        const auto apk = stage / (std::string(kind) + ".apk");
+        std::ofstream(apk).close();
+        const Json artifacts = {{"fixture", {{"file", apk.string()}}}};
+        std::vector<machine_preparation_detail::Installed> installed;
+        std::string error;
+
+        try {
+            machine_preparation_detail::install_entries(candidate, entries, artifacts, self,
+                                                        installed);
+        } catch (const VoyemuError &e) {
+            error = e.what();
+        }
+
+        const std::string_view mode(kind);
+
+        if (mode == "legacy" || mode == "nested") {
+            check(error == "MACHINE_PREPARATION: privileged APK package metadata differs");
+        } else if (mode == "tool-error") {
+            check(error.starts_with("MACHINE_PREPARATION: host command failed:") &&
+                  error.find("dump packagename") != std::string::npos);
+        } else {
+            check(error == "MACHINE_PREPARATION: APK package metadata missing");
+        }
+
+        check(installed.empty());
+    }
+
+    std::filesystem::remove_all(stage);
+}
+
 void verify_candidate_profile_artifact_boundary() {
     const auto root = std::filesystem::canonical(std::filesystem::temp_directory_path()) /
                       ("candidate-profile-files-" + random_token());
@@ -2983,6 +3054,18 @@ static void home_settings_fixture() {
 
 int main(int argc, char **argv) {
     try {
+        if (argc >= 2 && std::string_view(argv[1]) == "dump") {
+            return candidate_fixture_aapt2(argc, argv);
+        }
+
+        if (argc == 1 || (argc == 2 && std::string_view(argv[1]) == "--apk-package-probe")) {
+            verify_candidate_apk_package_probe(std::filesystem::canonical(argv[0]));
+
+            if (argc == 2) {
+                return 0;
+            }
+        }
+
         verify_failed_cold_check_retains_observation();
         // A cold hash reads the whole installed file; other cold commands keep their bound.
         check(android_candidate_cold_command_timeout({"sha256sum", "/system/app/A/A.apk"}) ==

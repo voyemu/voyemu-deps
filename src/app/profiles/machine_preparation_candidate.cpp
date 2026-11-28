@@ -99,12 +99,11 @@ Installed install_directory(Candidate &c, const Json &entry) {
 Installed install_apk(Candidate &c, const Json &entry, const Json &artifact,
                       const std::filesystem::path &aapt2) {
     const std::filesystem::path source = artifact.at("file").get<std::string>();
-    const auto info = c.host(aapt2, {"dump", "badging", source.string()}).output;
-    std::smatch package;
+    // Loading metadata from a large APK on cold storage can take over a minute.
+    const auto name = trim(c.host(aapt2, {"dump", "packagename", source.string()}, 180000).output);
+    static const std::regex package(R"([A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)*)");
 
-    need(std::regex_search(info, package, std::regex(R"(package: name='([A-Za-z0-9_.]+)')")),
-         "APK package metadata missing");
-    const auto name = package[1].str();
+    need(name.size() <= 255 && std::regex_match(name, package), "APK package metadata missing");
 
     if (entry.contains("target")) {
         const auto target = privileged_apk_target(entry),
