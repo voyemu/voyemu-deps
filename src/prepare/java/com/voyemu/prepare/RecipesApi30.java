@@ -1098,6 +1098,14 @@ final class RecipesApi30 {
                         "Exact ARM64 library archive operation required");
                 target.guardGalleryArm64(false);
             }
+            case "addTranslatedVehicleRuntime" -> {
+                require(
+                        name.equals("api30-vehicle-air-translated-runtime.json")
+                                && args.isEmpty()
+                                && calls.size() == 1,
+                        "Exact translated Vehicle APK operation required");
+                target.addTranslatedVehicleRuntime(false);
+            }
             case "useLibraries" -> {
                 require(args.size() == 1, "Library arguments differ");
                 List<Object> names = Json.list(args.get(0));
@@ -1139,6 +1147,7 @@ final class RecipesApi30 {
             List<Object> args = Json.list(call.get("args"));
 
             switch (Json.str(call, "operation")) {
+                case "addTranslatedVehicleRuntime" -> target.addTranslatedVehicleRuntime(true);
                 case "useLibraries" ->
                         target.useLibraries(
                                 Json.list(args.get(0)).stream().map(n -> (String) n).toList());

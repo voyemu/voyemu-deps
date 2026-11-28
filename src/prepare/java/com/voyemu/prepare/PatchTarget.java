@@ -187,6 +187,40 @@ final class PatchTarget implements Recipes.Target {
     }
 
     @Override
+    public void addTranslatedVehicleRuntime(boolean apply) throws Exception {
+        var android = Json.obj(profile.data(), "android");
+
+        if (!Json.str(android, "package").endsWith(";x86_64")) {
+            return;
+        }
+
+        var target = Json.obj(profile.data(), "target");
+        String entry = "lib/arm64-v8a/libqg_runtime.so";
+        Path library = uses.get("component:qg-runtime-arm64");
+        Failure.require(
+                api == 30
+                        && profile.platform().equals("qinggan11")
+                        && profile.board().equals("8155")
+                        && type.equals("apk")
+                        && reference.equals("original:VehicleAir")
+                        && abi.equals("arm64-v8a")
+                        && abi.equals(target.get("oemRecipeAbi"))
+                        && "x86_64".equals(target.get("guestAbi"))
+                        && "android-30-x86_64".equals(android.get("native_bridge"))
+                        && library != null
+                        && entries.keySet().stream()
+                                .noneMatch(n -> n.endsWith("/libqg_runtime.so")),
+                "PATCH_NATIVE_RUNTIME",
+                "Expected one translated Vehicle APK and its pinned ARM runtime",
+                5);
+        Artifacts.elf(library, abi);
+
+        if (apply) {
+            putEntry(library, entry);
+        }
+    }
+
+    @Override
     public void verifyPinnedEntry(String name, String pin) throws Exception {
         Artifacts.verifyPinnedNativeEntry(entries, name, pin);
     }

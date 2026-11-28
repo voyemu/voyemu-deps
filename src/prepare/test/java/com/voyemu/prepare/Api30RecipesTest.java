@@ -1,5 +1,6 @@
 package com.voyemu.prepare;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
@@ -315,6 +316,7 @@ public final class Api30RecipesTest {
     }
 
     public static void main(String[] args) throws Exception {
+        checkTranslatedVehicleRuntime();
         checkGallery();
         checkSystemPolicy();
         var remove = call("removePinnedEntry", ENTRY, NativeCore.hash(BYTES));
@@ -338,6 +340,130 @@ public final class Api30RecipesTest {
         System.out.println(
                 "API30 allowlisted source/entry pins and complete prevalidation passed; no guest"
                         + " acceptance");
+    }
+
+    private static void checkTranslatedVehicleRuntime() throws Exception {
+        String name = "api30-vehicle-air-translated-runtime.json";
+        String entry = "lib/arm64-v8a/libqg_runtime.so";
+        Path work = Files.createTempDirectory("translated-vehicle-runtime-");
+
+        try {
+            Path input = Files.write(work.resolve("VehicleAir.apk"), BYTES);
+            Path library = work.resolve("libqg_runtime.so");
+            byte[] arm = new byte[64];
+            arm[0] = 0x7f;
+            arm[1] = 'E';
+            arm[2] = 'L';
+            arm[3] = 'F';
+            arm[4] = 2;
+            arm[5] = 1;
+            arm[18] = (byte) 183;
+            Files.write(library, arm);
+            String pin = FilesSupport.hash(input);
+            var metadata = recipe(List.of(pin), List.of(call("addTranslatedVehicleRuntime")));
+            var fixture = Map.of("AndroidManifest.xml", BYTES, "classes.dex", new byte[] {5});
+            Map<String, Object> android =
+                    Map.of(
+                            "package", "system-images;android-30;default;x86_64",
+                            "native_bridge", "android-30-x86_64");
+            Map<String, Object> selected =
+                    Map.of("guestAbi", "x86_64", "oemRecipeAbi", "arm64-v8a");
+            var translated =
+                    new ProfileRegistry.Profile(
+                            TestProfiles.SYNTHETIC,
+                            "",
+                            Map.of(
+                                    "platform",
+                                    "qinggan11",
+                                    "board",
+                                    "8155",
+                                    "android",
+                                    android,
+                                    "target",
+                                    selected),
+                            "");
+            var nativeArm =
+                    new ProfileRegistry.Profile(
+                            TestProfiles.SYNTHETIC,
+                            "",
+                            Map.of(
+                                    "platform",
+                                    "qinggan11",
+                                    "board",
+                                    "8155",
+                                    "android",
+                                    Map.of(
+                                            "package",
+                                            "system-images;android-30;default;arm64-v8a")),
+                            "");
+            Map<String, Path> uses = Map.of("component:qg-runtime-arm64", library);
+            var armEntries = new HashMap<>(fixture);
+            Recipes.apply(name, metadata, vehicleRuntimeTarget(nativeArm, input, uses, armEntries));
+
+            if (!armEntries.equals(fixture)) {
+                throw new AssertionError("Native ARM APK entries changed");
+            }
+
+            var translatedEntries = new HashMap<>(fixture);
+            var target = vehicleRuntimeTarget(translated, input, uses, translatedEntries);
+            Recipes.validateApi30(name, metadata, target);
+
+            if (!translatedEntries.equals(fixture)) {
+                throw new AssertionError("APK entries changed before recipe apply");
+            }
+
+            Recipes.apply(name, metadata, target);
+            byte[] actual = translatedEntries.remove(entry);
+
+            if (!java.util.Arrays.equals(arm, actual) || !translatedEntries.equals(fixture)) {
+                throw new AssertionError("Translated APK must add only the pinned ARM64 entry");
+            }
+
+            arm[18] = 62;
+            Files.write(library, arm);
+            boolean wrongAbiRejected = false;
+
+            try {
+                Recipes.validateApi30(name, metadata, target);
+            } catch (Failure expected) {
+                wrongAbiRejected = expected.code.equals("NATIVE_ABI_INVALID");
+            }
+
+            if (!wrongAbiRejected || !translatedEntries.equals(fixture)) {
+                throw new AssertionError("Wrong companion ABI was accepted or changed the APK");
+            }
+        } finally {
+            FilesSupport.removeOwnedTree(work);
+        }
+    }
+
+    private static PatchTarget vehicleRuntimeTarget(
+            ProfileRegistry.Profile profile,
+            Path input,
+            Map<String, Path> uses,
+            Map<String, byte[]> entries) {
+        Path work = input.getParent();
+
+        return new PatchTarget(
+                new PatchTarget.Patch(
+                        profile,
+                        30,
+                        "arm64-v8a",
+                        null,
+                        "apk",
+                        "original:VehicleAir",
+                        input,
+                        work,
+                        work,
+                        uses,
+                        entries,
+                        null,
+                        Map.of(),
+                        List.of(),
+                        Map.of()),
+                work,
+                Map.of(),
+                false);
     }
 
     private static void checkGallery() throws Exception {

@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "api": 30,
+  "constants": {
+    "original_sha256_allowlist": [
+      "f23357cc0199331ab3ffde0d4e209486698ae9d6c858827b1815cb9c0419aa82"
+    ]
+  },
+  "calls": [
+    {
+      "operation": "addTranslatedVehicleRuntime",
+      "args": []
+    }
+  ]
+}

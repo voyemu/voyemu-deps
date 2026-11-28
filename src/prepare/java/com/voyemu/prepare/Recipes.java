@@ -157,6 +157,11 @@ final class Recipes {
             removeEntry(name);
         }
 
+        default void addTranslatedVehicleRuntime(boolean apply) throws Exception {
+            throw new Failure(
+                    "PATCH_OPERATION_UNSUPPORTED", "Translated Vehicle runtime missing", 5);
+        }
+
         void useLibraries(List<String> names) throws Exception;
 
         default void addNxpPhoneProvider() throws Exception {
