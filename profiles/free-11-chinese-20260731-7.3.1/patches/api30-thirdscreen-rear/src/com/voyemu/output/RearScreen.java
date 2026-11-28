@@ -4,6 +4,7 @@ import android.app.ActivityOptions;
 import android.app.ActivityThread;
 import android.app.IOnTouchListener;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.hardware.display.DisplayManager;
 import android.hardware.input.InputManager;
@@ -18,6 +19,14 @@ import android.view.InputEvent;
 import android.view.InputEventReceiver;
 import android.view.InputMonitor;
 import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.view.WindowManager;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Starts the home of the OEM rear screen app on the rear display: the display of the emulator
@@ -30,7 +39,42 @@ public final class RearScreen {
     static final String TAG = "VoyemuRearScreen";
     static final String UNIQUE_ID = "virtual:com.android.emulator.multidisplay:1234563";
 
+    private static RearWindows rearWindows;
+
     private RearScreen() {}
+
+    /**
+     * The OEM bar and its lock windows share the app's default WindowManager. Route only that
+     * context.
+     */
+    public static Context overlayContext(Context context) {
+        Context application = context.getApplicationContext();
+        RearWindows windows = new RearWindows(application);
+
+        rearWindows = windows;
+
+        return new ContextWrapper(application) {
+            @Override
+            public Object getSystemService(String name) {
+                if (Context.WINDOW_SERVICE.equals(name)) {
+                    return windows;
+                }
+
+                return super.getSystemService(name);
+            }
+        };
+    }
+
+    /** OEM hide removes an attached view and skips the remove call while the view has no parent. */
+    public static ViewParent parentOnHide(View view) {
+        ViewParent parent = view.getParent();
+
+        if (parent == null && rearWindows != null) {
+            rearWindows.cancelPending(view);
+        }
+
+        return parent;
+    }
 
     public static void startActivity(Context context, Intent intent, Bundle options) {
         final DisplayManager displays = context.getSystemService(DisplayManager.class);
@@ -99,6 +143,169 @@ public final class RearScreen {
             Log.w(TAG, "display unique ID unavailable: " + e);
 
             return null;
+        }
+    }
+
+    /** Pins the original OEM view operations to the actual rear provider, including a late one. */
+    static final class RearWindows implements WindowManager, DisplayManager.DisplayListener {
+        private static final int MAX_WINDOWS = 16;
+        private final Context context;
+        private final DisplayManager displays;
+        private final Map<View, Entry> windows = new LinkedHashMap<>();
+
+        static final class Entry {
+            ViewGroup.LayoutParams params;
+            WindowManager attached;
+            int display = Display.INVALID_DISPLAY;
+
+            Entry(ViewGroup.LayoutParams params) {
+                this.params = params;
+            }
+        }
+
+        RearWindows(Context context) {
+            this.context = context;
+            displays = context.getSystemService(DisplayManager.class);
+            displays.registerDisplayListener(this, new Handler(Looper.getMainLooper()));
+        }
+
+        @Override
+        @SuppressWarnings("deprecation") // OEM uses the API 30 WindowManager contract.
+        public Display getDefaultDisplay() {
+            for (Display display : displays.getDisplays()) {
+                if (display.getDisplayId() != Display.DEFAULT_DISPLAY
+                        && rear(displays, display.getDisplayId())) {
+                    return display;
+                }
+            }
+
+            return null;
+        }
+
+        @Override
+        public void addView(View view, ViewGroup.LayoutParams params) {
+            if (windows.containsKey(view)) {
+                throw new IllegalStateException("OEM rear view is already registered");
+            }
+
+            if (windows.size() == MAX_WINDOWS) {
+                throw new IllegalStateException("Too many OEM rear windows");
+            }
+
+            Entry entry = new Entry(params);
+            windows.put(view, entry);
+            attach(view, entry, getDefaultDisplay());
+        }
+
+        @Override
+        public void updateViewLayout(View view, ViewGroup.LayoutParams params) {
+            Entry entry = windows.get(view);
+
+            if (entry == null) {
+                throw new IllegalArgumentException("OEM rear view is not registered");
+            }
+
+            entry.params = params;
+
+            if (entry.attached != null) {
+                entry.attached.updateViewLayout(view, params);
+            } else {
+                attach(view, entry, getDefaultDisplay());
+            }
+        }
+
+        @Override
+        public void removeView(View view) {
+            remove(view, false);
+        }
+
+        @Override
+        public void removeViewImmediate(View view) {
+            remove(view, true);
+        }
+
+        private void remove(View view, boolean immediate) {
+            Entry entry = windows.remove(view);
+
+            if (entry == null) {
+                throw new IllegalArgumentException("OEM rear view is not registered");
+            }
+
+            if (entry.attached == null) {
+                return;
+            }
+
+            if (immediate) {
+                entry.attached.removeViewImmediate(view);
+            } else {
+                entry.attached.removeView(view);
+            }
+        }
+
+        void cancelPending(View view) {
+            Entry entry = windows.get(view);
+
+            if (entry != null && entry.attached == null) {
+                windows.remove(view);
+            }
+        }
+
+        private void attach(View view, Entry entry, Display selected) {
+            if (selected == null || entry.attached != null) {
+                return;
+            }
+
+            Context displayContext = context.createDisplayContext(selected);
+            WindowManager manager = displayContext.getSystemService(WindowManager.class);
+
+            try {
+                manager.addView(view, entry.params);
+            } catch (WindowManager.InvalidDisplayException removedBeforeAttach) {
+                // A later display callback retries only the still-requested original view.
+                return;
+            }
+
+            entry.attached = manager;
+            entry.display = selected.getDisplayId();
+        }
+
+        private void refresh() {
+            Display selected = getDefaultDisplay();
+            int id = selected == null ? Display.INVALID_DISPLAY : selected.getDisplayId();
+
+            for (View view : new ArrayList<>(windows.keySet())) {
+                Entry entry = windows.get(view);
+
+                if (entry == null) {
+                    continue;
+                }
+
+                if (entry.attached != null && entry.display != id) {
+                    if (view.getParent() != null) {
+                        entry.attached.removeViewImmediate(view);
+                    }
+
+                    entry.attached = null;
+                    entry.display = Display.INVALID_DISPLAY;
+                }
+
+                attach(view, entry, selected);
+            }
+        }
+
+        @Override
+        public void onDisplayAdded(int id) {
+            refresh();
+        }
+
+        @Override
+        public void onDisplayChanged(int id) {
+            refresh();
+        }
+
+        @Override
+        public void onDisplayRemoved(int id) {
+            refresh();
         }
     }
 

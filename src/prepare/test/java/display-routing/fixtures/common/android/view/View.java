@@ -10,6 +10,10 @@ public class View {
         context = c;
     }
 
+    public ViewParent getParent() {
+        return parent;
+    }
+
     public Context getContext() {
         return context;
     }

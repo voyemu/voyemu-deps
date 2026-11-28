@@ -2,6 +2,7 @@
   "schema": 1,
   "api": 30,
   "constants": {
+    "thirdscreen_rear_overlays": true,
     "original_sha256_allowlist": [
       "dee46bafb1e174ab38841f5802722a3bcce1e4dae26e5a70840c04885651508f"
     ]

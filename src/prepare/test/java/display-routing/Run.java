@@ -11,17 +11,20 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Host fixture for Free 7.3.1 routing. Run with java Run.java <hiboard|statusbar|rearscreen> ROOT
- * WORK JDK.
+ * Host fixture for Free A11 display routing. Run with java Run.java
+ * <hiboard|statusbar|rearscreen|rearscreen611> ROOT WORK JDK.
  */
 class Run {
     public static void main(String[] args) throws Exception {
-        if (args.length != 4 || !List.of("hiboard", "statusbar", "rearscreen").contains(args[0])) {
+        if (args.length != 4
+                || !List.of("hiboard", "statusbar", "rearscreen", "rearscreen611")
+                        .contains(args[0])) {
             throw new IllegalArgumentException(
-                    "Arguments: <hiboard|statusbar|rearscreen> ROOT WORK JDK");
+                    "Arguments: <hiboard|statusbar|rearscreen|rearscreen611> ROOT WORK JDK");
         }
 
-        String variant = args[0];
+        boolean free611Rear = args[0].equals("rearscreen611");
+        String variant = free611Rear ? "rearscreen" : args[0];
         Path root = Path.of(args[1]).toRealPath();
         Path work = newWorkDirectory(root, Path.of(args[2]).toAbsolutePath());
         Path jdkBin = Path.of(args[3]).toRealPath().resolve("bin");
@@ -39,8 +42,12 @@ class Run {
                     case "statusbar" -> "systemui-routing";
                     default -> "api30-thirdscreen-rear";
                 };
+        String profile =
+                free611Rear ? "free-11-chinese-20250710-6.11.1" : "free-11-chinese-20260731-7.3.1";
         Path router =
-                root.resolve("profiles/free-11-chinese-20260731-7.3.1/patches")
+                root.resolve("profiles")
+                        .resolve(profile)
+                        .resolve("patches")
                         .resolve(patch)
                         .resolve("src/com/voyemu/output/" + routerName + ".java");
 

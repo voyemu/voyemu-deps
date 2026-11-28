@@ -6,7 +6,7 @@ get_filename_component(JDK "${JAVA}" REALPATH)
 get_filename_component(JDK "${JDK}/../.." ABSOLUTE)
 string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef TOKEN)
 set(WORK "${ROOT}/.local/build/jobs/display-routing-${TOKEN}")
-foreach(ROUTER hiboard statusbar rearscreen)
+foreach(ROUTER hiboard statusbar rearscreen rearscreen611)
     execute_process(COMMAND "${JAVA}" "${CMAKE_CURRENT_LIST_DIR}/Run.java" ${ROUTER} "${ROOT}" "${WORK}/${ROUTER}" "${JDK}"
         WORKING_DIRECTORY "${ROOT}" TIMEOUT 120 RESULT_VARIABLE RESULT OUTPUT_VARIABLE OUTPUT ERROR_VARIABLE ERROR)
     if(NOT RESULT EQUAL 0)

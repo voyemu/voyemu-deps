@@ -32,6 +32,7 @@ import java.util.TreeMap;
 final class ThirdScreenRouting {
     static final String NAME = "api30-thirdscreen-rear", DEX = "classes2.dex";
     static final String HELPER = "Lcom/voyemu/output/RearScreen;";
+    static final String OVERLAYS = "thirdscreen_rear_overlays";
 
     /**
      * One routed call: the method with its access flags and register count, the code unit of the
@@ -41,6 +42,7 @@ final class ThirdScreenRouting {
             String method,
             int access,
             int registers,
+            int tryBlocks,
             int address,
             Opcode original,
             List<Integer> arguments,
@@ -58,6 +60,7 @@ final class ThirdScreenRouting {
                 "Lcom/qinggan/app/vehicle/Lock3ScreenManager;-><init>()V",
                 0x10002,
                 5,
+                0,
                 address,
                 Opcode.INVOKE_STATIC,
                 List.of(1, 2),
@@ -78,6 +81,7 @@ final class ThirdScreenRouting {
                     "Lcom/qinggan/app/thirdscreen/ThirdScreenApplication;->startActivity()V",
                     0x2,
                     4,
+                    0,
                     0x1c,
                     Opcode.INVOKE_VIRTUAL,
                     List.of(3, 1, 0),
@@ -95,14 +99,66 @@ final class ThirdScreenRouting {
                                     "Landroid/os/Bundle;"),
                             "V"));
 
+    private static Site overlayContext() {
+        return new Site(
+                "Lcom/qinggan/app/vehicle/ThirdScreenVehicleHiBoardControl;-><init>()V",
+                0x10001,
+                4,
+                0,
+                0x10,
+                Opcode.INVOKE_VIRTUAL,
+                List.of(1),
+                new ImmutableMethodReference(
+                        "Lcom/qinggan/theme/SkinQGApplication;",
+                        "getApplicationContext",
+                        List.of(),
+                        "Landroid/content/Context;"),
+                new ImmutableMethodReference(
+                        HELPER,
+                        "overlayContext",
+                        List.of("Landroid/content/Context;"),
+                        "Landroid/content/Context;"));
+    }
+
+    private static Site cancelDetachedOverlay(String window) {
+        return new Site(
+                "Lcom/qinggan/app/vehicle/widget/" + window + ";->hideLockScreenView()V",
+                0x20001,
+                3,
+                1,
+                0xa,
+                Opcode.INVOKE_VIRTUAL,
+                List.of(1),
+                new ImmutableMethodReference(
+                        "Landroid/widget/FrameLayout;",
+                        "getParent",
+                        List.of(),
+                        "Landroid/view/ViewParent;"),
+                new ImmutableMethodReference(
+                        HELPER,
+                        "parentOnHide",
+                        List.of("Landroid/view/View;"),
+                        "Landroid/view/ViewParent;"));
+    }
+
     static List<Site> sites(Map<String, Object> constants) {
-        return List.of(
-                START,
+        var touchSite =
                 touch(
                         constants.containsKey("thirdscreen_touch_address")
                                 ? Math.toIntExact(
                                         Json.integer(constants, "thirdscreen_touch_address"))
-                                : 0x2c));
+                                : 0x2c);
+
+        if (Boolean.TRUE.equals(constants.get(OVERLAYS))) {
+            return List.of(
+                    START,
+                    touchSite,
+                    overlayContext(),
+                    cancelDetachedOverlay("LockScreenWindow"),
+                    cancelDetachedOverlay("LockNewScreenWindow"));
+        }
+
+        return List.of(START, touchSite);
     }
 
     private ThirdScreenRouting() {}
@@ -187,7 +243,7 @@ final class ThirdScreenRouting {
                         && m.getAccessFlags() == site.access()
                         && m.getImplementation() != null
                         && m.getImplementation().getRegisterCount() == site.registers()
-                        && m.getImplementation().getTryBlocks().isEmpty());
+                        && m.getImplementation().getTryBlocks().size() == site.tryBlocks());
         rewrite(site, m, true);
     }
 
@@ -231,7 +287,8 @@ final class ThirdScreenRouting {
         }
 
         for (var m : c.getVirtualMethods()) {
-            virtual.add(m);
+            virtual.add(
+                    m.toString().equals(site.get().method()) ? rewrite(site.get(), m, forward) : m);
         }
 
         return new ImmutableClassDef(

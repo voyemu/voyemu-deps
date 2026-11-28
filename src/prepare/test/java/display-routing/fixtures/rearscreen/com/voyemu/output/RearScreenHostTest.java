@@ -11,6 +11,9 @@ import android.view.Display;
 import android.view.InputEvent;
 import android.view.InputEventReceiver;
 import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -57,6 +60,28 @@ public class RearScreenHostTest {
         var displays = Context.DISPLAYS;
         displays.add(display(0, "local:0"));
         displays.add(display(2, "virtual:com.android.emulator.multidisplay:1234562"));
+        var defaultWindow = ActivityThread.application.getSystemService(WindowManager.class);
+        check(
+                defaultWindow.getDefaultDisplay().getDisplayId() == 0,
+                "OEM application route starts on primary");
+        var overlayContext = RearScreen.overlayContext(ActivityThread.application);
+        var overlay = overlayContext.getSystemService(WindowManager.class);
+        var bar = new View(overlayContext);
+        var hidden = new View(overlayContext);
+        var beforeAttach = new ViewGroup.LayoutParams();
+        var latest = new ViewGroup.LayoutParams();
+        latest.height = 540;
+        overlay.addView(bar, beforeAttach);
+        overlay.updateViewLayout(bar, latest);
+        overlay.addView(hidden, beforeAttach);
+        check(
+                overlay.getDefaultDisplay() == null
+                        && bar.getParent() == null
+                        && hidden.getParent() == null,
+                "neither window attaches to primary while rear is absent");
+        check(
+                RearScreen.parentOnHide(hidden) == null,
+                "OEM hide cancels an unattached standby window");
         var listener = new Listener();
 
         // The OEM registration names display 3; no display carries the rear unique ID yet.
@@ -68,6 +93,16 @@ public class RearScreenHostTest {
 
         displays.add(display(5, REAR));
         check(input.monitors.size() == 1, "the rear display gets one gesture monitor");
+        var rear5 = (WindowManager.Bound) Context.MANAGERS.get(5);
+        check(
+                bar.getParent() == rear5
+                        && rear5.attached.get(bar) == latest
+                        && hidden.getParent() == null,
+                "late rear uses latest layout and retains the OEM hide");
+        overlay.addView(hidden, beforeAttach);
+        check(RearScreen.parentOnHide(hidden) == rear5, "OEM hide sees the actual attached parent");
+        overlay.removeView(hidden);
+        check(hidden.getParent() == null, "OEM removal leaves no attached lock window");
         var first = input.monitors.get(0);
         var receiver = last();
         check(
@@ -112,6 +147,14 @@ public class RearScreenHostTest {
         displays.remove(5);
         check(receiver.disposed && first.disposed, "removing the rear display disposes both");
         displays.add(display(7, REAR));
+        var rear7 = (WindowManager.Bound) Context.MANAGERS.get(7);
+        check(
+                bar.getParent() == rear7
+                        && rear7.attached.get(bar) == latest
+                        && hidden.getParent() == null,
+                "live bar follows the renumbered rear, hidden overlay stays removed");
+        overlay.removeViewImmediate(bar);
+        check(bar.getParent() == null, "immediate OEM removal uses the current rear manager");
         var second = input.monitors.get(1);
         var again = last();
         check(
@@ -131,7 +174,8 @@ public class RearScreenHostTest {
 
         System.out.println(
                 "RearScreen touches PASS: rear unique ID only, display 3 ignored, actions in order,"
-                        + " every event finished unhandled, listener failure, display change,"
-                        + " removal disposes, renumbered rear display monitored again");
+                    + " every event finished unhandled, listener failure, display change, removal"
+                    + " disposes, renumbered rear display monitored again, no primary fallback,"
+                    + " late rear windows, pending hide, rebinding and removal");
     }
 }

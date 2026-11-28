@@ -3,7 +3,7 @@ package android.view;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-public class WindowManager {
+public class WindowManager implements ViewParent {
     public static class InvalidDisplayException extends RuntimeException {}
 
     public static class LayoutParams extends ViewGroup.LayoutParams {
@@ -29,6 +29,10 @@ public class WindowManager {
     public final int id;
     public final Map<View, ViewGroup.LayoutParams> attached = new IdentityHashMap<>();
     public int adds, removes, updates, immediates;
+
+    public static WindowManager create(int id) {
+        return new WindowManager(id);
+    }
 
     public WindowManager(int i) {
         id = i;

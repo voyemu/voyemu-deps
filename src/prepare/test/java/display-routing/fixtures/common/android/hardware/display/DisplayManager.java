@@ -3,7 +3,9 @@ package android.hardware.display;
 import android.os.Handler;
 import android.view.Display;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public class DisplayManager {
@@ -16,7 +18,7 @@ public class DisplayManager {
     }
 
     public final Map<Integer, Display> all = new LinkedHashMap<>();
-    DisplayListener listener;
+    final List<DisplayListener> listeners = new ArrayList<>();
 
     public Display getDisplay(int id) {
         return all.get(id);
@@ -27,27 +29,28 @@ public class DisplayManager {
     }
 
     public void registerDisplayListener(DisplayListener l, Handler h) {
-        if (listener != null) {
-            throw new AssertionError("duplicate listener");
-        }
-
-        listener = l;
+        listeners.add(l);
     }
 
     public void add(Display d) {
         all.put(d.id, d);
 
-        if (listener != null) {
+        for (DisplayListener listener : List.copyOf(listeners)) {
             listener.onDisplayAdded(d.id);
         }
     }
 
     public void changed(int id) {
-        listener.onDisplayChanged(id);
+        for (DisplayListener listener : List.copyOf(listeners)) {
+            listener.onDisplayChanged(id);
+        }
     }
 
     public void remove(int id) {
         all.remove(id);
-        listener.onDisplayRemoved(id);
+
+        for (DisplayListener listener : List.copyOf(listeners)) {
+            listener.onDisplayRemoved(id);
+        }
     }
 }

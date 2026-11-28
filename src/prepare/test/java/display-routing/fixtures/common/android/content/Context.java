@@ -39,10 +39,14 @@ public class Context {
     public Object getSystemService(String s) {
         return DISPLAY_SERVICE.equals(s)
                 ? DISPLAYS
-                : MANAGERS.computeIfAbsent(id, i -> new WindowManager(i));
+                : MANAGERS.computeIfAbsent(id, WindowManager::create);
     }
 
     public <T> T getSystemService(Class<T> type) {
+        if (type == WindowManager.class) {
+            return type.cast(getSystemService(WINDOW_SERVICE));
+        }
+
         return type.cast(type == DisplayManager.class ? DISPLAYS : SERVICES.get(type));
     }
 

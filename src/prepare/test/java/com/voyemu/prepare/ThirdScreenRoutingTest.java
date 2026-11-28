@@ -81,7 +81,11 @@ public final class ThirdScreenRoutingTest {
     }
 
     static Map<String, Object> admitting(Path apk) throws Exception {
-        return Map.of(StepConstants.PINS, List.of(FilesSupport.hash(apk)));
+        return Map.of(
+                StepConstants.PINS,
+                List.of(FilesSupport.hash(apk)),
+                ThirdScreenRouting.OVERLAYS,
+                true);
     }
 
     public static void main(String[] args) throws Exception {
@@ -113,6 +117,25 @@ public final class ThirdScreenRoutingTest {
                     "Lcom/voyemu/output/RearScreen;->registerTouchListener("
                             + "Landroid/app/IOnTouchListener;I)V",
                     List.of(1, 2));
+            // The single context shared by the OEM rear bar and both lock windows is routed.
+            routed(
+                    routed,
+                    "Lcom/qinggan/app/vehicle/ThirdScreenVehicleHiBoardControl;-><init>()V",
+                    0x10,
+                    "Lcom/voyemu/output/RearScreen;->overlayContext("
+                            + "Landroid/content/Context;)Landroid/content/Context;",
+                    List.of(1));
+
+            for (String window : List.of("LockScreenWindow", "LockNewScreenWindow")) {
+                routed(
+                        routed,
+                        "Lcom/qinggan/app/vehicle/widget/" + window + ";->hideLockScreenView()V",
+                        0xa,
+                        "Lcom/voyemu/output/RearScreen;->parentOnHide("
+                                + "Landroid/view/View;)Landroid/view/ViewParent;",
+                        List.of(1));
+            }
+
             // The original calls the OEM IWindowManager registration that the API30 base lacks.
             var originalCall =
                     site(
