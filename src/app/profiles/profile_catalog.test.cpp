@@ -530,7 +530,8 @@ static void verify_profile_target_hosts() {
             {root / "profiles/synthetic-targets/profile.json", definition},
             {root / "profiles/common/android-bases/synthetic-x86-30.json",
              {{"package", "system-images;android-30;default;x86_64"},
-              {"clean_base", Json::object()}}},
+              {"clean_base", Json::object()},
+              {"native_bridge", "synthetic-android30-bridge"}}},
             {root / "profiles/common/android-bases/synthetic-x86-28.json",
              {{"package", "system-images;android-28;default;x86_64"},
               {"clean_base", Json::object()}}}};
@@ -558,6 +559,10 @@ static void verify_profile_target_hosts() {
                                                                  {"gpuMode", "host"}} &&
                   resolved("native").at("android") == definition.at("android"),
           "targets keep their own API, Android base and emulator settings");
+    check(resolved("intel-api30").at("target").at("oemRecipeAbi") == "arm64-v8a" &&
+                  !resolved("intel-api28").at("target").contains("oemRecipeAbi") &&
+                  !resolved("native").at("target").contains("oemRecipeAbi"),
+          "only the translated target retains the original ABI for OEM recipes");
 
     // A target emulator takes the renderers that start accepts, guest included, and no other.
     for (const auto &[mode, accepted] : std::array<std::pair<const char *, bool>, 3>{

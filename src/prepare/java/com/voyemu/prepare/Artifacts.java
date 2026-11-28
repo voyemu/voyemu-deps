@@ -29,6 +29,7 @@ final class Artifacts {
     private Path frameworkClasspath;
     final int api;
     final String abi;
+    private final String oemRecipeAbi;
 
     Artifacts(
             ProfileRegistry.Profile profile,
@@ -71,11 +72,26 @@ final class Artifacts {
         this.work = work;
         this.android = android;
         this.log = log;
-        String image = Json.str(Json.obj(profile.data(), "android"), "package");
+        var androidDefinition = Json.obj(profile.data(), "android");
+        String image = Json.str(androidDefinition, "package");
         var version = java.util.regex.Pattern.compile("android-([0-9]+)").matcher(image);
         Failure.require(version.find(), "PROFILE_INVALID", "Android API is missing", 2);
         api = Integer.parseInt(version.group(1));
         abi = image.substring(image.lastIndexOf(';') + 1);
+        var target = Json.object(profile.data().getOrDefault("target", Map.of()));
+        Object recipeAbi = target.getOrDefault("oemRecipeAbi", abi);
+        Failure.require(
+                !target.containsKey("oemRecipeAbi")
+                        || (api == 30
+                                && abi.equals("x86_64")
+                                && abi.equals(target.get("guestAbi"))
+                                && "arm64-v8a".equals(recipeAbi)
+                                && androidDefinition.get("native_bridge") instanceof String bridge
+                                && !bridge.isEmpty()),
+                "PROFILE_INVALID",
+                "An ARM64 OEM recipe requires an Android 11 x86_64 guest with Native Bridge",
+                2);
+        oemRecipeAbi = (String) recipeAbi;
         patches = Map.copyOf(patchData);
         Storage.directory(work);
     }
@@ -435,7 +451,7 @@ final class Artifacts {
                     "Registered ARM64 library archive component required",
                     3);
 
-            return GalleryArm64Libraries.build(api, abi, source, dir);
+            return GalleryArm64Libraries.build(api, oemRecipeAbi, source, dir);
         }
 
         int minimum = Math.toIntExact(Json.integer(definition, "minSdk"));
@@ -885,7 +901,8 @@ final class Artifacts {
                 "PATCH_RESOURCES_UNSUPPORTED",
                 "Code-only backend cannot rebuild OEM resources",
                 3);
-        Path input = resolve(Json.str(definition, "input")), dir = work.resolve("patched-" + name);
+        String inputReference = Json.str(definition, "input");
+        Path input = resolve(inputReference), dir = work.resolve("patched-" + name);
         Storage.directory(dir);
         Map<String, Path> uses = new LinkedHashMap<>();
 
@@ -921,14 +938,17 @@ final class Artifacts {
 
         List<Path> added = new ArrayList<>();
         Map<String, byte[]> donorSlots = new LinkedHashMap<>();
+        // SDK patches and loose native files are scoped to the Android system image's ABI.
+        String patchAbi =
+                !type.equals("file") && inputReference.startsWith("original:") ? oemRecipeAbi : abi;
         var patch =
                 new PatchTarget.Patch(
                         profile,
                         api,
-                        abi,
+                        patchAbi,
                         tools,
                         type,
-                        Json.str(definition, "input"),
+                        inputReference,
                         input,
                         dir,
                         decoded,

@@ -27,6 +27,8 @@ A recipe is an entry under `patches` in `profile.json`. It names its input, such
 
 The guard is the exact original bytes: each OEM input is pinned by SHA-256 in `profile.json`, and a line edit also pins the SHA-256 of its result. Any difference stops preparation before a changed file reaches a machine. OEM package identities stay unchanged; Voyemu's own Android components and the Java classes of preparation use `com.voyemu.*`.
 
+For an Android 11 x86_64 target with Native Bridge, recipes for original ARM64 OEM APKs and JARs, and their ARM64 library archives, retain the ABI of the OEM recipe. Recipes for the SDK system image use the guest ABI. File hashes and the expected instructions in each recipe are checked for both ABIs.
+
 ## Installation and guest configuration
 
 After recipes, three sections of `profile.json` finish the guest:

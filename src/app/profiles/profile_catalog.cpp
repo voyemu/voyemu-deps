@@ -85,6 +85,15 @@ Json resolve_target(Json definition, std::string_view name,
             base["features"].update(features);
         }
 
+        const auto original =
+                android_package_identity(definition.at("android").value("package", std::string{}));
+        const auto sdk = android_package_identity(base.value("package", std::string{}));
+
+        if (sdk.api == 30 && sdk.abi == "x86_64" && original.api == sdk.api &&
+            original.abi == "arm64-v8a" && base.contains("native_bridge")) {
+            target["oemRecipeAbi"] = original.abi;
+        }
+
         definition["android"] = std::move(base);
         target["androidBase"] = base_name;
     }
