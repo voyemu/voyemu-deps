@@ -82,6 +82,8 @@ Every build target prepares its guest the same way: `build` boots the unchanged 
 
 An x86_64 guest runs the ARM code of the firmware through the Native Bridge of its Android base. The base names a descriptor in `profiles/common/native-bridges/`, which pins an SDK image that carries the translator, each file it donates and the properties that turn the translator on. `build` downloads that image once, extracts the donated files into `.local/profiles/common/native-bridge/`, installs them after the first remount and sets the properties in the property files of the base. A file whose source is ARM code stays that of the base when the base file is code of the guest processor, such as a vendor shell that runs before the Native Bridge starts. A system APK that extracts its native libraries gets those of the ABIs of the guest.
 
+A build target with a different SDK base retains the profile's opt-in to verify SELinux file labels. The policy inputs and outputs still have to match their pins for the selected base.
+
 Profiles using `qg-runtime` keep emulated NVRAM in `/data/user_de/0/com.voyemu/nvram` inside the guest. The first caller atomically creates it from the read-only `/system/etc/nvram` seed; later calls from OEM processes share the same file, which survives a cold boot in the machine's writable Android disk. Clearing the Android app data of `com.voyemu` removes this state, so the next access creates it from the seed again.
 
 ## Offline preparation

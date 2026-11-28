@@ -79,14 +79,18 @@ Json resolve_target(Json definition, std::string_view name,
         need(base.is_object() && base.contains("clean_base") &&
                      !base.contains("development_kernel"),
              "build target requires a pinned stock Android base");
-        const auto features = definition.at("android").value("features", Json::object());
+        const auto &android = definition.at("android");
+        const auto features = android.value("features", Json::object());
 
         if (!features.empty()) {
             base["features"].update(features);
         }
 
-        const auto original =
-                android_package_identity(definition.at("android").value("package", std::string{}));
+        if (android.contains("offline_selinux_labels")) {
+            base["offline_selinux_labels"] = android.at("offline_selinux_labels");
+        }
+
+        const auto original = android_package_identity(android.value("package", std::string{}));
         const auto sdk = android_package_identity(base.value("package", std::string{}));
 
         if (sdk.api == 30 && sdk.abi == "x86_64" && original.api == sdk.api &&
