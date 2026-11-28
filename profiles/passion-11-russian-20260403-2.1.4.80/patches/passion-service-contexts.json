@@ -4,6 +4,6 @@
   "api": 30,
   "native": true,
   "input_sha256": "e4a9f3406dc9c3ff5a03c4b478941e02bede17ee95798bdbce1a31cc33f40959",
-  "output_sha256": "25c66b18abdb1bf102f5012387d54336c12a67c80e4ab540b90fdb863c1b82b6",
+  "output_sha256": "b1af4cfdeefa89902eabacc4aed886a056d9998d2a4245bf9ca204784f4bb4b6",
   "description": "Exact native Passion API30 service policy: system_app publishes three pinned Binder names, platform_app can only find them; original bytes remain unchanged."
 }

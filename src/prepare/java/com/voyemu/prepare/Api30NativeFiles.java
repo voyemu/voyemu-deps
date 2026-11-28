@@ -102,17 +102,17 @@ final class Api30NativeFiles {
                             "passion-services",
                             "/system/etc/selinux/plat_sepolicy.cil",
                             "f6d5316e443b6830d5331e6586cc0fc1df2ea8a59853ae3b0870945990145a17",
-                            "538c1d01b76918f891eb48f7e1d901f9227276ed2ab4711212844337294fe0e9"),
+                            "57318bdd8386beec4f5ed7f132edc4a242507ec2892e2d242fff6f8f6e4f43e4"),
                     new Spec(
                             "passion-service-contexts",
                             "/system/etc/selinux/plat_service_contexts",
                             "e4a9f3406dc9c3ff5a03c4b478941e02bede17ee95798bdbce1a31cc33f40959",
-                            "25c66b18abdb1bf102f5012387d54336c12a67c80e4ab540b90fdb863c1b82b6"),
+                            "b1af4cfdeefa89902eabacc4aed886a056d9998d2a4245bf9ca204784f4bb4b6"),
                     new Spec(
                             "passion-property-contexts",
                             "/system/etc/selinux/plat_property_contexts",
                             "a49213f01ea1f8ec19b41311116bc9324c682af1482297e4bbbc05265dfd623e",
-                            "1f322fc1fdea910bee266cc00126d2e8429b82a4a283250f12655e5d49b83d2c"),
+                            "d6b314b5d29155a91a163755551f4a5be6fec6643c2aeeded7fc758075ed568b"),
                     new Spec(
                             "passion-hwservice-contexts",
                             "/system/etc/selinux/plat_hwservice_contexts",
@@ -122,12 +122,12 @@ final class Api30NativeFiles {
                             "passion-file-contexts",
                             "/system/etc/selinux/plat_file_contexts",
                             "cf0a4db0a9962781c83e6d1430c23276ebd406c404a54ab2226a1dfa4ac2844c",
-                            "7666f90b4e59f6744335d9ea7fccfabf512a70d0911aef9d56533f13c876811e"),
+                            "cb664e130cc34ce76f3805fafaf1e43389a487d991e1981d54978a0c5bbb737f"),
                     new Spec(
                             "passion-policy-hash",
                             "/system/etc/selinux/plat_sepolicy_and_mapping.sha256",
                             "391829e0167f44415e54ba64692ad410b1398b16263869beb22e427130eae766",
-                            "aa150c95b8e4f51d3c648273f1eb36d42d2aad9f7f3860e09648633484550bda"));
+                            "aa338ff0e22d938573508ca9daa49374126819ed30379471e0e9c4b49a1a0d4d"));
 
     /** Exact multi-step native recipe order mirrored with native_file_patch_steps. */
     static List<String> nodeSteps(String id) {

@@ -815,7 +815,7 @@ void Session::prepare_android_displays() {
                                    .value("startup_services", Json::object())
                                    .value("boot_id", std::string{}) != android_boot_nonce_) {
         for (const auto *component :
-             {"com.android.car/com.voyemu.oem.car.CarAvailabilityService",
+             {"com.android.car/.CarService",
               "com.mega.nexus.server/.BootService", "com.mega.car/.MegaCarService",
               "com.voyah.coreservice/.CoreService"}) {
             const auto started = adb({"shell", "am", "startservice", "-n", component}, 10000);

@@ -1985,10 +1985,293 @@
         "image": "vendor",
         "path": "/vendor/lib64/vendor.mega.hardware.automotive.vehicle.gladius@2.0.so"
       }
+    },
+    "AudioCarService": {
+      "file": "audio-prototype/AudioCarService/CarService.apk",
+      "bytes": 12746984,
+      "sha256": "3074e733100b4040bca2689faa997da0890cf8b8129c700283945ef9acbf1659",
+      "source": {
+        "package": "com.android.car"
+      },
+      "acquisition": {
+        "image": "system",
+        "path": "/system/priv-app/CarService/CarService.apk"
+      }
+    },
+    "AudioMegaConfig": {
+      "file": "audio-prototype/AudioMegaConfig/MegaConfig.apk",
+      "bytes": 492165,
+      "sha256": "6174f6794fee8a9d3deb0009b13ef4a664aeafaf36785c9f65d7a644e39479fa",
+      "source": {
+        "package": "com.mega.config"
+      },
+      "acquisition": {
+        "image": "system",
+        "path": "/system/priv-app/MegaConfig/MegaConfig.apk"
+      }
+    },
+    "audio-mega-library": {
+      "file": "audio-prototype/audio-mega-library/mega-config.jar",
+      "bytes": 192555,
+      "sha256": "10f4f70f428531816282b553af80cff52cb8ebe5d14cf463df163f23a80ab824",
+      "source": {
+        "path": "/system/framework/voyemu-mega-config.jar"
+      }
+    },
+    "audio-mega-library-config": {
+      "file": "audio-prototype/audio-mega-library-config/voyemu-car-audio-library.xml",
+      "bytes": 152,
+      "sha256": "2970e423e1b59b762a64e64b40f1c5c945f3f892c68df786114e8693a5f94036",
+      "source": {
+        "path": "/system/etc/permissions/voyemu-car-audio-library.xml"
+      }
+    },
+    "audio-com-android-car": {
+      "file": "audio-prototype/audio-com-android-car/com.android.car.xml",
+      "bytes": 1780,
+      "sha256": "23c0e16c84d5fcb093ca00ebbc1bede1da34ffc1d484312da7769b4c0dc96821",
+      "source": {
+        "path": "/system/etc/permissions/com.android.car.xml"
+      },
+      "acquisition": {
+        "image": "system",
+        "path": "/system/etc/permissions/com.android.car.xml"
+      }
+    },
+    "audio-default-car-permissions": {
+      "file": "audio-prototype/audio-default-car-permissions/default-car-permissions.xml",
+      "bytes": 2262,
+      "sha256": "242aacce5c164efaa05abe87034e4f320a9c46d08f26268ea3fddf465a8b9d4b",
+      "source": {
+        "path": "/system/etc/default-permissions/default-car-permissions.xml"
+      },
+      "acquisition": {
+        "image": "system",
+        "path": "/system/etc/default-permissions/default-car-permissions.xml"
+      }
+    },
+    "audio-config-car-audio-configuration-a2b": {
+      "file": "audio-prototype/audio-config-car-audio-configuration-a2b/car_audio_configuration_a2b.xml",
+      "bytes": 8535,
+      "sha256": "b767de99ff24c0b33b61fd137b707c4e56f38801ae542b98896e32edc40719d5",
+      "source": {
+        "path": "/vendor/etc/car_audio_configuration.xml"
+      },
+      "acquisition": {
+        "image": "vendor",
+        "path": "/vendor/etc/car_audio_configuration_a2b.xml"
+      }
+    },
+    "audio-config-car-audio-context-usage-config": {
+      "file": "audio-prototype/audio-config-car-audio-context-usage-config/car_audio_context_usage_config.xml",
+      "bytes": 1354,
+      "sha256": "bddb1a3defa177c7cc62301640f3d79e75234ee23016dc7fe5761743774f7dd6",
+      "source": {
+        "path": "/vendor/etc/car_audio_context_usage_config.xml"
+      },
+      "acquisition": {
+        "image": "vendor",
+        "path": "/vendor/etc/car_audio_context_usage_config.xml"
+      }
+    },
+    "audio-config-car-audio-duck-config": {
+      "file": "audio-prototype/audio-config-car-audio-duck-config/car_audio_duck_config.xml",
+      "bytes": 1019,
+      "sha256": "8bcfc2ad3d2b31fce2149db0d0ef9b41c1630f0317b12beab821089808329d86",
+      "source": {
+        "path": "/vendor/etc/car_audio_duck_config.xml"
+      },
+      "acquisition": {
+        "image": "vendor",
+        "path": "/vendor/etc/car_audio_duck_config.xml"
+      }
+    },
+    "audio-hal-audiocontrol": {
+      "file": "audio-prototype/audio-hal-audiocontrol/android.hardware.automotive.audiocontrol@2.0-service",
+      "bytes": 57152,
+      "sha256": "4138cb42659b41ad337378987f85e62664e9bb94009c1d93b0c40466a07d5183",
+      "source": {
+        "path": "/vendor/bin/hw/android.hardware.automotive.audiocontrol@2.0-service"
+      }
+    },
+    "audio-hal-audiocontrol-init": {
+      "file": "audio-prototype/audio-hal-audiocontrol-init/android.hardware.automotive.audiocontrol@2.0-service.rc",
+      "bytes": 156,
+      "sha256": "30dbfc04af2df7e021b48fdd35b53730d80c824c7b7f87698598d3272e47bfdc",
+      "source": {
+        "path": "/vendor/etc/init/android.hardware.automotive.audiocontrol@2.0-service.rc"
+      }
+    },
+    "audio-hal-audiocontrol-vintf": {
+      "file": "audio-prototype/audio-hal-audiocontrol-vintf/audiocontrol2_manifest.xml",
+      "bytes": 339,
+      "sha256": "2c3a09c26b86ce36f95c3d6e7f578be7122010b6380a249498de3f44b85d5b9d",
+      "source": {
+        "path": "/vendor/etc/vintf/manifest/audiocontrol2_manifest.xml"
+      }
+    },
+    "audio-hal-vehicle": {
+      "file": "audio-prototype/audio-hal-vehicle/android.hardware.automotive.vehicle@2.0-service",
+      "bytes": 493744,
+      "sha256": "404d09aca772d19cbe2bc8d971029e1fa2360d763da852f9d06e41cd5c8ce2d5",
+      "source": {
+        "path": "/vendor/bin/hw/android.hardware.automotive.vehicle@2.0-service"
+      }
+    },
+    "audio-hal-vehicle-init": {
+      "file": "audio-prototype/audio-hal-vehicle-init/android.hardware.automotive.vehicle@2.0-service.rc",
+      "bytes": 209,
+      "sha256": "9bf95852bfd8e460f38ab6c0e07f1fa5db5333abffe8075f78c1838010d4672f",
+      "source": {
+        "path": "/vendor/etc/init/android.hardware.automotive.vehicle@2.0-service.rc"
+      }
+    },
+    "audio-hal-vehicle-vintf": {
+      "file": "audio-prototype/audio-hal-vehicle-vintf/android.hardware.automotive.vehicle@2.0-service.xml",
+      "bytes": 330,
+      "sha256": "3689aec6bdc101727905e52e0411d1f333a6a4f75504e8af157bc27f20dddd2d",
+      "source": {
+        "path": "/vendor/etc/vintf/manifest/android.hardware.automotive.vehicle@2.0-service.xml"
+      }
+    },
+    "audio-platform-0": {
+      "file": "audio-prototype/audio-platform-0/android.hardware.audio.service",
+      "bytes": 10932,
+      "sha256": "d625db8b5d1595ee22273ac1e4e6bda562e1a6b062b99b41dad525b3ff0911fd",
+      "source": {
+        "path": "/vendor/bin/hw/android.hardware.audio.service"
+      }
+    },
+    "audio-platform-1": {
+      "file": "audio-prototype/audio-platform-1/android.hardware.audio.service.rc",
+      "bytes": 418,
+      "sha256": "a49f4abea24a69345804310f7e22fda115af1f2ebd1c91959ea756f6420f45c6",
+      "source": {
+        "path": "/vendor/etc/init/android.hardware.audio.service.ranchu.rc"
+      }
+    },
+    "audio-platform-2": {
+      "file": "audio-prototype/audio-platform-2/android.hardware.audio@6.0-impl.so",
+      "bytes": 206520,
+      "sha256": "e4f4c1819ba63e4715e99d1280c1079df876109795409e9069ef8188da493ace",
+      "source": {
+        "path": "/vendor/lib/hw/android.hardware.audio@6.0-impl.so"
+      }
+    },
+    "audio-platform-3": {
+      "file": "audio-prototype/audio-platform-3/android.hardware.audio.effect@6.0-impl.so",
+      "bytes": 293608,
+      "sha256": "bcbf3c3442f91e0d2ba1f083f6bca8f27a4090a3a047890706f555f33490a1f6",
+      "source": {
+        "path": "/vendor/lib/hw/android.hardware.audio.effect@6.0-impl.so"
+      }
+    },
+    "audio-platform-4": {
+      "file": "audio-prototype/audio-platform-4/audio.r_submix.default.so",
+      "bytes": 24464,
+      "sha256": "b886e82c25b708a5d69446c453d4c9bd400db5d2e2a9953a1ee5f4eb4cb57232",
+      "source": {
+        "path": "/vendor/lib/hw/audio.r_submix.default.so"
+      }
+    },
+    "audio-platform-5": {
+      "file": "audio-prototype/audio-platform-5/libnbaio_mono.so",
+      "bytes": 14676,
+      "sha256": "f3de2ab8e65f7494e7f690833b0397f75a7f88413ab0e0b73b0040f6068a7ba5",
+      "source": {
+        "path": "/vendor/lib/libnbaio_mono.so"
+      }
+    },
+    "audio-platform-6": {
+      "file": "audio-prototype/audio-platform-6/audio.primary.caremu.so",
+      "bytes": 32888,
+      "sha256": "f66750210cc765e216580fb8b33448ba6b8801f10dcae815ce9779c2ca16e9e1",
+      "source": {
+        "path": "/vendor/lib/hw/audio.primary.goldfish.so"
+      }
+    },
+    "audio-platform-7": {
+      "file": "audio-prototype/audio-platform-7/carwatchdog_aidl_interface-V2-ndk_platform.so",
+      "bytes": 68816,
+      "sha256": "f88117919f311c7136f194f58683dd0f1959b11e23346b362d99fb347d87e14a",
+      "source": {
+        "path": "/vendor/lib64/voyemu-audio/carwatchdog_aidl_interface-V2-ndk_platform.so"
+      }
+    },
+    "audio-platform-8": {
+      "file": "audio-prototype/audio-platform-8/carwatchdogd",
+      "bytes": 30896,
+      "sha256": "0169210e23450a697e6625ccab516b306db03559d32baa3df2fec5e52ae594bc",
+      "source": {
+        "path": "/system/bin/carwatchdogd"
+      }
+    },
+    "audio-platform-9": {
+      "file": "audio-prototype/audio-platform-9/carwatchdogd.rc",
+      "bytes": 1740,
+      "sha256": "5a22c731345c7dfc9324fb26ed6a86e58a0e8166b90920ef025ff096365e9ef6",
+      "source": {
+        "path": "/system/etc/init/carwatchdogd.rc"
+      }
+    },
+    "audio-platform-10": {
+      "file": "audio-prototype/audio-platform-10/carwatchdog_aidl_interface-V2-cpp.so",
+      "bytes": 70472,
+      "sha256": "1bdea188e0e94592f66a1b101f1f657e50211372a41274b93d1e053392a7b676",
+      "source": {
+        "path": "/system/lib64/carwatchdog_aidl_interface-V2-cpp.so"
+      }
+    },
+    "audio-platform-11": {
+      "file": "audio-prototype/audio-platform-11/libwatchdog_binder_mediator.so",
+      "bytes": 196664,
+      "sha256": "008801240a38b9e96239eab06f5ca5b32547985f9dc21dec987766b8592d0643",
+      "source": {
+        "path": "/system/lib64/libwatchdog_binder_mediator.so"
+      }
+    },
+    "audio-platform-12": {
+      "file": "audio-prototype/audio-platform-12/libwatchdog_ioperfcollection.so",
+      "bytes": 187232,
+      "sha256": "82eb7e110024cf413a02bfb16117c1539386a30cd1b7226a726cdddf70379e4a",
+      "source": {
+        "path": "/system/lib64/libwatchdog_ioperfcollection.so"
+      }
+    },
+    "audio-platform-13": {
+      "file": "audio-prototype/audio-platform-13/libwatchdog_process_service.so",
+      "bytes": 74840,
+      "sha256": "6377b42be3f6b45a9540bbec41055c634e8e85f885b9d66d11d79bdc1caead75",
+      "source": {
+        "path": "/system/lib64/libwatchdog_process_service.so"
+      }
+    },
+    "audio-emulator-policy": {
+      "file": "audio-prototype/audio-emulator-policy/audio_policy_configuration.xml",
+      "bytes": 11871,
+      "sha256": "39278799d0f29670e5ab6e7a69b4f0c55a4a7be74d6fbd626dc13ce3ab3b31ce",
+      "source": {
+        "path": "/vendor/etc/audio_policy_configuration.xml"
+      }
+    },
+    "audio-emulator-policy-a2dp": {
+      "file": "audio-prototype/audio-emulator-policy-a2dp/a2dp_audio_policy_configuration.xml",
+      "bytes": 2090,
+      "sha256": "e20164e2412fa4b6497a908b2304dd8fe19684925fbae38ed6461ad60f3a9ec2",
+      "source": {
+        "path": "/vendor/etc/a2dp_audio_policy_configuration.xml"
+      }
+    },
+    "audio-emulator-policy-usb": {
+      "file": "audio-prototype/audio-emulator-policy-usb/usb_audio_policy_configuration.xml",
+      "bytes": 2237,
+      "sha256": "13f6bfaa10b9e77974b0e250fb59e4f583ce0a623766c8cfce1451c96f37afde",
+      "source": {
+        "path": "/vendor/etc/usb_audio_policy_configuration.xml"
+      }
     }
   },
   "components": {
-    "car-availability": "components/car-availability",
     "platform-callbacks": "components/platform-callbacks",
     "window-compat": "components/window-compat",
     "mega-compat": "components/mega-compat",
@@ -2188,6 +2471,18 @@
         "passion-api30-settings-sound.json",
         "passion-api30-settings-units.json"
       ]
+    },
+    "AudioCarService": {
+      "type": "apk",
+      "input": "original:AudioCarService",
+      "steps": [
+        "passion-audio-framework-libraries.json"
+      ]
+    },
+    "AudioMegaConfig": {
+      "type": "apk",
+      "input": "original:AudioMegaConfig",
+      "steps": []
     }
   },
   "install": [
@@ -2273,12 +2568,6 @@
       "artifact": "patched:passion-policy-hash",
       "type": "file",
       "target": "/system/etc/selinux/plat_sepolicy_and_mapping.sha256",
-      "mode": "0644"
-    },
-    {
-      "artifact": "component:car-availability",
-      "type": "file",
-      "target": "/system/priv-app/VoyemuCarAvailability/VoyemuCarAvailability.apk",
       "mode": "0644"
     },
     {
@@ -3241,6 +3530,198 @@
       "type": "file",
       "target": "/vendor/etc/vintf/manifest/android.hardware.automotive.vehicle@2.0-mega-service.xml",
       "mode": "0644"
+    },
+    {
+      "artifact": "patched:AudioCarService",
+      "type": "file",
+      "target": "/system/priv-app/CarService/CarService.apk",
+      "mode": "0644"
+    },
+    {
+      "artifact": "patched:AudioMegaConfig",
+      "type": "file",
+      "target": "/system/priv-app/MegaConfig/MegaConfig.apk",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-mega-library",
+      "type": "file",
+      "target": "/system/framework/voyemu-mega-config.jar",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-mega-library-config",
+      "type": "file",
+      "target": "/system/etc/permissions/voyemu-car-audio-library.xml",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-com-android-car",
+      "type": "file",
+      "target": "/system/etc/permissions/com.android.car.xml",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-default-car-permissions",
+      "type": "file",
+      "target": "/system/etc/default-permissions/default-car-permissions.xml",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-config-car-audio-configuration-a2b",
+      "type": "file",
+      "target": "/vendor/etc/car_audio_configuration.xml",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-config-car-audio-context-usage-config",
+      "type": "file",
+      "target": "/vendor/etc/car_audio_context_usage_config.xml",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-config-car-audio-duck-config",
+      "type": "file",
+      "target": "/vendor/etc/car_audio_duck_config.xml",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-hal-audiocontrol",
+      "type": "file",
+      "target": "/vendor/bin/hw/android.hardware.automotive.audiocontrol@2.0-service",
+      "mode": "0755"
+    },
+    {
+      "artifact": "original:audio-hal-audiocontrol-init",
+      "type": "file",
+      "target": "/vendor/etc/init/android.hardware.automotive.audiocontrol@2.0-service.rc",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-hal-audiocontrol-vintf",
+      "type": "file",
+      "target": "/vendor/etc/vintf/manifest/audiocontrol2_manifest.xml",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-hal-vehicle",
+      "type": "file",
+      "target": "/vendor/bin/hw/android.hardware.automotive.vehicle@2.0-service",
+      "mode": "0755"
+    },
+    {
+      "artifact": "original:audio-hal-vehicle-init",
+      "type": "file",
+      "target": "/vendor/etc/init/android.hardware.automotive.vehicle@2.0-service.rc",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-hal-vehicle-vintf",
+      "type": "file",
+      "target": "/vendor/etc/vintf/manifest/android.hardware.automotive.vehicle@2.0-service.xml",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-platform-0",
+      "type": "file",
+      "target": "/vendor/bin/hw/android.hardware.audio.service",
+      "mode": "0755"
+    },
+    {
+      "artifact": "original:audio-platform-1",
+      "type": "file",
+      "target": "/vendor/etc/init/android.hardware.audio.service.ranchu.rc",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-platform-2",
+      "type": "file",
+      "target": "/vendor/lib/hw/android.hardware.audio@6.0-impl.so",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-platform-3",
+      "type": "file",
+      "target": "/vendor/lib/hw/android.hardware.audio.effect@6.0-impl.so",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-platform-4",
+      "type": "file",
+      "target": "/vendor/lib/hw/audio.r_submix.default.so",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-platform-5",
+      "type": "file",
+      "target": "/vendor/lib/libnbaio_mono.so",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-platform-6",
+      "type": "file",
+      "target": "/vendor/lib/hw/audio.primary.goldfish.so",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-platform-7",
+      "type": "file",
+      "target": "/vendor/lib64/voyemu-audio/carwatchdog_aidl_interface-V2-ndk_platform.so",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-platform-8",
+      "type": "file",
+      "target": "/system/bin/carwatchdogd",
+      "mode": "0755"
+    },
+    {
+      "artifact": "original:audio-platform-9",
+      "type": "file",
+      "target": "/system/etc/init/carwatchdogd.rc",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-platform-10",
+      "type": "file",
+      "target": "/system/lib64/carwatchdog_aidl_interface-V2-cpp.so",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-platform-11",
+      "type": "file",
+      "target": "/system/lib64/libwatchdog_binder_mediator.so",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-platform-12",
+      "type": "file",
+      "target": "/system/lib64/libwatchdog_ioperfcollection.so",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-platform-13",
+      "type": "file",
+      "target": "/system/lib64/libwatchdog_process_service.so",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-emulator-policy",
+      "type": "file",
+      "target": "/vendor/etc/audio_policy_configuration.xml",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-emulator-policy-a2dp",
+      "type": "file",
+      "target": "/vendor/etc/a2dp_audio_policy_configuration.xml",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-emulator-policy-usb",
+      "type": "file",
+      "target": "/vendor/etc/usb_audio_policy_configuration.xml",
+      "mode": "0644"
     }
   ],
   "configure": {
@@ -3251,7 +3732,7 @@
     "homeActivity": "com.voyah.os.carlauncher/com.voyah.os.carlauncher.LauncherActivityMain",
     "start": [
       {
-        "component": "com.android.car/com.voyemu.oem.car.CarAvailabilityService",
+        "component": "com.android.car/.CarService",
         "mode": "service"
       },
       {
