@@ -23,6 +23,10 @@ The target uses API 30 `default` x86_64 r11 and prepares it like the `arm` targe
 
 The two OEM home activities share an Android process. On x86, preparation adapts the legacy resume policy so the first activity stays resumed when focus moves to the second. Preparing this target requires a pinned [Java helper](../dev/ci.md#the-java-helper-workflow) that declares `legacyActivityResume: true`. A pin without that capability stops artifact preparation with `JAVA_HELPER_ASSET_MISSING`.
 
+The x86 target uses the original CarAudio service for per-UID audio zones. The r11 audio policy normally reapplies every active output patch after a UID affinity change. Each reapplication waits for part of the output latency, and the waits add up across BUS and Bluetooth outputs. During guest preparation, the target adapts the pinned SDK library so affinity changes reuse existing patches when their devices are unchanged. New or changed routes and audio-policy checks still run. Preparation checks the original SHA-256, the exact instruction bytes, the installed SHA-256 and the file after a cold boot.
+
+The x86 audio recipe combines the original CarService, MegaConfig and vehicle audio settings with AudioControl, the car watchdog and the audio HAL from the Android Automotive API 30 x86_64 SDK image, revision 2. `build` obtains those files and derives the API 30 audio configuration and MegaConfig class library from the pinned inputs. The ARM target uses its existing car-availability service and audio route. The x86 recipe requires a Java helper whose pin declares `sdkCompanionInputs: true`.
+
 ### Prepare and run
 
 [Build the launcher from source](../dev/build.md) with the pinned Linux build tools, including JDK 25. Run the commands from the checkout root in a hardware-accelerated graphical session with access to `/dev/kvm` and the GPU render device. The SDK Emulator needs the Qt/X11 runtime libraries, including `libxkbfile.so.1`, `libSM.so.6` and `libICE.so.6`.

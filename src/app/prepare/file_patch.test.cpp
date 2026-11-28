@@ -4,6 +4,7 @@
 #include "os/platform.hpp"
 #include "process.hpp"
 #include "selinux_patch.hpp"
+#include <array>
 #include <atomic>
 #include <fstream>
 #include <iostream>
@@ -672,6 +673,37 @@ int main(int argc, char **argv) {
                           output[5] ==
                                   "9a666d2c89e4adbe1d3e46d126ec1c32be94e708150c0e7937d1395b604eaef7\n",
                   "actual API30 native graph derives correct combined hash");
+
+            const std::array audio_pins = {
+                    "d4a82fe22de5408712e2f77532bee857020c8b138230cc1a498971dd164a667b",
+                    "bcca24e892c3d9299152d2ab731e54608e8aed3146146e8aa34f3cc9e3254f7e",
+                    "d6b314b5d29155a91a163755551f4a5be6fec6643c2aeeded7fc758075ed568b",
+                    "2b2ebe82d3b754dc9a00d50de124d7c07ca7c847db91e918d8e1e08778d7ce19",
+                    "cb664e130cc34ce76f3805fafaf1e43389a487d991e1981d54978a0c5bbb737f",
+                    "33b91f5117175752844a603ea1d34c5a5f5792a85a4c7f5b3910bfaf878ed831"};
+            auto audio_nodes = nodes;
+
+            for (std::size_t i = 0; i < audio_nodes.size(); ++i) {
+                audio_nodes[i].passion_car_audio = true;
+                audio_nodes[i].output_sha256 = audio_pins[i];
+            }
+
+            audio_nodes.back().dependency_sha256 = audio_pins.front();
+            const auto audio_output = prepare_file_patches(audio_nodes);
+            check(audio_output[3] == output[3] && audio_output.back() ==
+                                                          "59a5a5450a5f03fa809ca79d55980dac3d006c"
+                                                          "571e09a95fcd7fa49c490aac24\n",
+                  "x86 audio policy keeps the OEM HIDL contexts and derives its own "
+                  "combined hash");
+            audio_nodes.back().dependency_sha256 = patched_pin;
+            bool mixed_policy_denied = false;
+            try {
+                (void)prepare_file_patches(audio_nodes);
+            } catch (const VoyemuError &error) {
+                mixed_policy_denied = error.code() == "FILE_PATCH_DEPENDENCY_SHA";
+            }
+
+            check(mixed_policy_denied, "audio policy hash cannot consume the baseline CIL");
 
             for (unsigned variant = 0; variant < 18; ++variant) {
                 auto bad = nodes;

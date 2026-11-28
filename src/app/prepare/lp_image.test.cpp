@@ -166,17 +166,36 @@ int main(int argc, char **argv) {
               v.super_bytes == 131072);
         auto ext = read_lp_partition(file, sha256_bytes(good), "system_ext");
         check(ext.offset == 106496 && ext.bytes == 4096);
-        auto reject = [&](std::string value) {
+        auto reject = [&](std::string value, LpDeviceExtent extent = LpDeviceExtent::equal_gpt) {
             save(file, value);
             bool bad = false;
             try {
-                read_lp_partition(file, sha256_bytes(value));
+                read_lp_partition(file, sha256_bytes(value), "system", extent);
             } catch (const std::runtime_error &e) {
                 bad = std::string(e.what()).starts_with("LP_IMAGE:");
             }
 
             check(bad);
         };
+        auto padded = good;
+        metadata(padded, [](auto &m) {
+            field(m, 344, 126976, 8);
+        });
+        reject(padded);
+        const auto padded_system = read_lp_partition(file, sha256_bytes(padded), "system",
+                                                     LpDeviceExtent::padded_gpt);
+        check(padded_system.offset == v.offset && padded_system.bytes == v.bytes &&
+              padded_system.super_bytes == v.super_bytes);
+        auto tail_extent = padded;
+        metadata(tail_extent, [](auto &m) {
+            field(m, 268, 248, 8);
+        });
+        reject(tail_extent, LpDeviceExtent::padded_gpt);
+        auto oversized = good;
+        metadata(oversized, [](auto &m) {
+            field(m, 344, 135168, 8);
+        });
+        reject(oversized, LpDeviceExtent::padded_gpt);
         auto changed = good;
         changed[512 + 16] ^= 1;
         reject(changed);

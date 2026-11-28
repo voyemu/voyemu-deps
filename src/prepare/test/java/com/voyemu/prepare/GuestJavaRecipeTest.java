@@ -90,7 +90,7 @@ public final class GuestJavaRecipeTest {
         GuestJava.Unit publicUnit = unit(published, "Published");
         GuestJava.Unit sharedUnit = unit(local, "Shared");
         unit(ordinary, "Shared");
-        // An APK component whose own source compiles with the R class of its resources.
+        // A target-only APK component whose source compiles with the R class of its resources.
         Path app = Files.createDirectories(ordinary.resolve("components/app"));
         Files.writeString(
                 app.resolve("component.json"),
@@ -111,7 +111,10 @@ public final class GuestJavaRecipeTest {
         Map<String, Object> ordinaryData =
                 Json.object(Json.parse(Files.readString(ordinary.resolve("profile.json"))));
         ordinaryData.put(
-                "components", Map.of("native", "components/native", "app", "components/app"));
+                "targets",
+                Map.of(
+                        "x86",
+                        Map.of("recipe", Map.of("components", Map.of("app", "components/app")))));
         Files.writeString(ordinary.resolve("profile.json"), Json.write(ordinaryData));
         ProfileRegistry registry = new ProfileRegistry(root);
         check(registry.list().size() == 3, "the source registry still exposes local profiles");

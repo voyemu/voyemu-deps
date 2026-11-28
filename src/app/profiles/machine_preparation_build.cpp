@@ -1078,7 +1078,8 @@ Json build_android_candidate(const std::filesystem::path &root,
         candidate.phase("system-install");
         std::vector<Installed> installed;
 
-        if (!plan.at("system").empty() || !request.native_bridge.empty()) {
+        if (!plan.at("system").empty() || !request.native_bridge.empty() ||
+            profile.value("target", Json::object()).contains("sdkElfPatch")) {
             candidate.writable();
 
             if (!request.native_bridge.empty()) {
@@ -1099,6 +1100,7 @@ Json build_android_candidate(const std::filesystem::path &root,
 
             install_entries(candidate, plan.at("system"), artifacts, aapt2, installed,
                             building ? &*building : nullptr);
+            install_sdk_elf_patch(candidate, profile, installed);
 
             if (building) {
                 building->finish("");

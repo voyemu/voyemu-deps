@@ -257,7 +257,7 @@ void expand_super(std::fstream &file, GptSuper disk, GptBackup backup, std::uint
 } // namespace
 
 LpPartitionView read_lp_partition(const std::filesystem::path &image, const std::string &pin,
-                                  std::string_view selected) {
+                                  std::string_view selected, LpDeviceExtent extent) {
     need(image.is_absolute() &&
                  std::filesystem::is_regular_file(std::filesystem::symlink_status(image)) &&
                  std::filesystem::hard_link_count(image) == 1,
@@ -352,11 +352,15 @@ LpPartitionView read_lp_partition(const std::filesystem::path &image, const std:
     };
     need(tables[3].count == 1, "multiple block devices unsupported");
     auto device = entry(3, 0);
-    need(name(device.substr(24, 36)) == "super" && number(device, 16, 8) == length &&
+    const auto device_bytes = number(device, 16, 8);
+    const bool padded = extent == LpDeviceExtent::padded_gpt && device_bytes < length &&
+                        device_bytes % block == 0;
+    need(name(device.substr(24, 36)) == "super" && (device_bytes == length || padded) &&
                  number(device, 60, 4) == 0,
          "block device identity differs");
     auto first_sector = number(device, 0, 8);
-    need(first_sector <= length / 512 && first_sector * 512 >= metadata_end,
+    const auto device_sectors = device_bytes / 512;
+    need(first_sector <= device_sectors && first_sector * 512 >= metadata_end,
          "data overlaps metadata");
     std::set<std::string> groups, partitions;
 
@@ -384,9 +388,9 @@ LpPartitionView read_lp_partition(const std::filesystem::path &image, const std:
         auto sectors = number(e, 0, 8), target = number(e, 12, 8);
         need(number(e, 8, 4) == 0 && number(e, 20, 4) == 0,
              "non-LINEAR or foreign device unsupported");
-        need(sectors && target >= first_sector && target <= length / 512 &&
-                     sectors <= length / 512 - target,
-             "extent outside super");
+        need(sectors && target >= first_sector && target <= device_sectors &&
+                     sectors <= device_sectors - target,
+             "extent outside LP block device");
         need(target * 512 % block == 0 && sectors * 512 % block == 0,
              "extent alignment unsupported");
         group_bytes[group] += sectors * 512;

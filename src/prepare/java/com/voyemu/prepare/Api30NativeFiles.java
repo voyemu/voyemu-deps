@@ -1,6 +1,8 @@
 package com.voyemu.prepare;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** Exact native outputs accepted from the registered API30 clean base; no file transforms. */
 final class Api30NativeFiles {
@@ -129,6 +131,47 @@ final class Api30NativeFiles {
                             "391829e0167f44415e54ba64692ad410b1398b16263869beb22e427130eae766",
                             "aa150c95b8e4f51d3c648273f1eb36d42d2aad9f7f3860e09648633484550bda"));
 
+    private static final Set<String> AUDIO_FILE_OUTPUTS =
+            Set.of(
+                    "passion-services",
+                    "passion-service-contexts",
+                    "passion-property-contexts",
+                    "passion-file-contexts",
+                    "passion-policy-hash");
+
+    private static List<Spec> carAudioSpecs(
+            ProfileRegistry.Profile profile, Map<?, ?> target, boolean audioPatch) {
+        Failure.require(
+                audioPatch
+                        && "passion".equals(profile.platform())
+                        && "8155".equals(profile.board())
+                        && "x86_64".equals(target.get("guestAbi"))
+                        && "sdk".equals(target.get("preparation"))
+                        && profile.data().get("android") instanceof Map<?, ?> android
+                        && "system-images;android-30;default;x86_64".equals(android.get("package")),
+                "PROFILE_TARGET",
+                "Automotive audio requires the x86 Passion SDK target",
+                2);
+        Object outputs =
+                target.get("carAudio") instanceof Map<?, ?> audio ? audio.get("fileOutputs") : null;
+
+        Failure.require(
+                outputs instanceof Map<?, ?> pins
+                        && pins.keySet().equals(AUDIO_FILE_OUTPUTS)
+                        && pins.values().stream()
+                                .allMatch(pin ->
+                                        pin instanceof String sha && sha.matches("[0-9a-f]{64}")),
+                "PROFILE_TARGET",
+                "Resolved automotive audio file output pins required",
+                2);
+        var pins = (Map<?, ?>) outputs;
+
+        return PASSION_SPECS.stream()
+                .map(spec ->
+                        pins.get(spec.id()) instanceof String pin ? withOutput(spec, pin) : spec)
+                .toList();
+    }
+
     /** Exact multi-step native recipe order mirrored with native_file_patch_steps. */
     static List<String> nodeSteps(String id) {
         return switch (id) {
@@ -165,6 +208,15 @@ final class Api30NativeFiles {
     }
 
     static List<Spec> forProfile(ProfileRegistry.Profile profile) {
+        var target = profile.data().get("target") instanceof Map<?, ?> value ? value : Map.of();
+        boolean audioPatch =
+                profile.data().get("patches") instanceof Map<?, ?> patches
+                        && patches.containsKey("AudioCarService");
+
+        if (audioPatch || target.containsKey("carAudio")) {
+            return carAudioSpecs(profile, target, audioPatch);
+        }
+
         var selected = forPlatform(profile.data().get("platform"), profile.originalNavi());
 
         if (!(profile.data().get("features") instanceof java.util.Map<?, ?> features)

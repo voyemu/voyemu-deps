@@ -5717,6 +5717,15 @@ int main(int argc, char **argv) {
                     x86["emulator"].erase("audioOutput");
                     check(launch().at("audioOutput") == false,
                           "an accelerated guest with unspecified audio starts silently");
+                    check(!launch().contains("passion_car_service"),
+                          "older x86 machine keeps the availability service");
+                    x86["target"] = {
+                            {"name", "x86"}, {"guestAbi", "x86_64"}, {"preparation", "sdk"}};
+                    x86["patches"]["AudioCarService"] = Json::object();
+                    x86["configure"]["start"] = Json::array(
+                            {{{"component", "com.android.car/.CarService"}, {"mode", "service"}}});
+                    check(launch().at("passion_car_service") == "com.android.car/.CarService",
+                          "portable audio machine starts the prepared OEM service");
                 }
 #endif
             }

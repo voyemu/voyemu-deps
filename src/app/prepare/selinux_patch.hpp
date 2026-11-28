@@ -1,11 +1,12 @@
 #pragma once
-#include "error.hpp"
+#include "check.hpp"
 #include "profile_identity.hpp"
 #include <array>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 namespace voyemu {
 // Pure pinned Android context transforms scoped by the platform and board of the profile. API30
 // hash consumes patched CIL plus its mapping. Caller verifies whole-file input/output pins and
@@ -37,7 +38,8 @@ std::string apply_qinggan11_can_early_policy_patch(ProfileScope scope, unsigned 
 std::string apply_qinggan11_can_early_property_patch(ProfileScope scope, unsigned api,
                                                      std::string_view input);
 std::string apply_passion_selinux_patch(ProfileScope scope, unsigned api, std::string_view id,
-                                        std::string_view input);
+                                        std::string_view input, bool car_audio = false,
+                                        std::string_view output_pin = {});
 struct Api30FileRecipe {
     std::string_view id, target, input_sha256, output_sha256;
 };
@@ -193,10 +195,30 @@ api30_file_recipes_for(std::string_view platform, bool original_navi = false,
     return api30_file_recipes;
 }
 
-inline std::span<const Api30FileRecipe> api30_file_recipes_for_profile(const Json &profile) {
-    return api30_file_recipes_for(profile.value("platform", std::string{}),
-                                  profile_feature(profile, "original_navi"),
-                                  qinggan11_ui_observer_policy_requested(profile));
+inline std::vector<Api30FileRecipe> api30_file_recipes_for_profile(const Json &profile) {
+    if (passion_car_audio_requested(profile)) {
+        const Check need{"PROFILE_TARGET"};
+        const auto &pins = profile.at("target").at("carAudio").at("fileOutputs");
+        need(pins.is_object() && pins.size() == passion_api30_file_recipes.size() - 1,
+             "exact car audio file pins required");
+        auto recipes = passion_api30_file_recipes;
+
+        for (auto &recipe : recipes) {
+            if (recipe.id != "passion-hwservice-contexts") {
+                const auto &pin = pins.at(recipe.id).get_ref<const std::string &>();
+                need(sha256_text(pin), "invalid car audio file pin");
+                recipe.output_sha256 = pin;
+            }
+        }
+
+        return {recipes.begin(), recipes.end()};
+    }
+
+    const auto recipes = api30_file_recipes_for(profile.value("platform", std::string{}),
+                                                profile_feature(profile, "original_navi"),
+                                                qinggan11_ui_observer_policy_requested(profile));
+
+    return {recipes.begin(), recipes.end()};
 }
 
 struct BoundedCanbusPolicy {

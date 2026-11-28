@@ -446,8 +446,8 @@ std::vector<std::string> prepare_file_patches(std::span<const PinnedFilePatch> p
                     patch.input_sha256 !=
                             "391829e0167f44415e54ba64692ad410b1398b16263869beb22e427130eae766" ||
                     patch.patched_dependency != "passion-services" ||
-                    patch.dependency_sha256 !=
-                            "538c1d01b76918f891eb48f7e1d901f9227276ed2ab4711212844337294fe0e9") {
+                    (!patch.passion_car_audio &&
+                     patch.dependency_sha256 != passion_api30_file_recipes.front().output_sha256)) {
                     throw VoyemuError("FILE_PATCH_DEPENDENCY",
                                       "exact Passion CIL/mapping/hash provenance required");
                 }
@@ -468,7 +468,8 @@ std::vector<std::string> prepare_file_patches(std::span<const PinnedFilePatch> p
                 const auto mapping = read_pinned(patch.donor->input, patch.donor->sha256,
                                                  1024 * 1024);
                 output = apply_passion_selinux_patch(*patch.scope, patch.api, "policy-hash",
-                                                     cil + mapping);
+                                                     cil + mapping, patch.passion_car_audio,
+                                                     patch.output_sha256);
             } else {
                 if (patch.donor || !patch.patched_dependency.empty() ||
                     !patch.dependency_sha256.empty()) {
@@ -482,7 +483,7 @@ std::vector<std::string> prepare_file_patches(std::span<const PinnedFilePatch> p
                         : patch.id == "passion-hwservice-contexts" ? "hwservice-contexts"
                         : patch.id == "passion-file-contexts"      ? "file-contexts"
                                                                    : "property-contexts",
-                        input);
+                        input, patch.passion_car_audio, patch.output_sha256);
             }
         } else if (bounded) {
             if (!patch.donor || !patch.vendor_donor || !patch.patched_dependency.empty() ||

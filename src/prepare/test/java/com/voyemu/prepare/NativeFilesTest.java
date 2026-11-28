@@ -20,6 +20,106 @@ public final class NativeFilesTest {
     }
 
     public static void main(String[] args) throws Exception {
+        checkAudioPolicy();
+        checkOtherPolicyGraphs();
+    }
+
+    private static void checkAudioPolicy() {
+        var passion = new LinkedHashMap<String, Object>();
+
+        passion.put("platform", "passion");
+        passion.put("board", "8155");
+        passion.put("target", Map.of("guestAbi", "x86_64", "preparation", "sdk"));
+        passion.put("android", Map.of("package", "system-images;android-30;default;x86_64"));
+        var sharedPassion =
+                Api30NativeFiles.forProfile(
+                        new ProfileRegistry.Profile(TestProfiles.SYNTHETIC, "test", passion, ""));
+        require(
+                sharedPassion
+                        .getFirst()
+                        .outputPin()
+                        .equals("538c1d01b76918f891eb48f7e1d901f9227276ed2ab4711212844337294fe0e9"),
+                "Older x86 preparation selects the shared Passion policy");
+        Map<String, Object> outputs =
+                Map.of(
+                        "passion-services", "a".repeat(64),
+                        "passion-service-contexts", "b".repeat(64),
+                        "passion-property-contexts", "c".repeat(64),
+                        "passion-file-contexts", "d".repeat(64),
+                        "passion-policy-hash", "e".repeat(64));
+        passion.put(
+                "target",
+                Map.of(
+                        "guestAbi",
+                        "x86_64",
+                        "preparation",
+                        "sdk",
+                        "carAudio",
+                        Map.of("fileOutputs", outputs)));
+        passion.put("patches", Map.of("AudioCarService", Map.of()));
+        var audioPassion =
+                Api30NativeFiles.forProfile(
+                        new ProfileRegistry.Profile(TestProfiles.SYNTHETIC, "test", passion, ""));
+        require(
+                audioPassion.stream()
+                        .map(Api30NativeFiles.Spec::id)
+                        .toList()
+                        .equals(sharedPassion.stream().map(Api30NativeFiles.Spec::id).toList()),
+                "Audio target preserves the native graph and order");
+
+        for (int i = 0; i < sharedPassion.size(); i++) {
+            var baseline = sharedPassion.get(i);
+            var selected = audioPassion.get(i);
+            require(
+                    selected.target().equals(baseline.target())
+                            && selected.inputPin().equals(baseline.inputPin())
+                            && selected.outputPin()
+                                    .equals(
+                                            outputs.getOrDefault(
+                                                    baseline.id(), baseline.outputPin())),
+                    "Resolved audio output or retained baseline differs for " + baseline.id());
+        }
+
+        for (int invalid = 0; invalid < 4; invalid++) {
+            var badOutputs = new LinkedHashMap<>(outputs);
+
+            switch (invalid) {
+                case 0 -> badOutputs.remove("passion-policy-hash");
+                case 1 -> badOutputs.put("passion-hwservice-contexts", "f".repeat(64));
+                case 2 -> badOutputs.put("passion-services", "A".repeat(64));
+                default -> badOutputs.put("passion-services", 42);
+            }
+
+            passion.put(
+                    "target",
+                    Map.of(
+                            "guestAbi",
+                            "x86_64",
+                            "preparation",
+                            "sdk",
+                            "carAudio",
+                            Map.of("fileOutputs", badOutputs)));
+            StorageJsonTest.rejected(() ->
+                    Api30NativeFiles.forProfile(
+                            new ProfileRegistry.Profile(
+                                    TestProfiles.SYNTHETIC, "test", passion, "")));
+        }
+
+        passion.put("target", Map.of("guestAbi", "arm64-v8a", "preparation", "sdk"));
+        passion.put("android", Map.of("package", "system-images;android-30;default;arm64-v8a"));
+        boolean rejectedArm = false;
+
+        try {
+            Api30NativeFiles.forProfile(
+                    new ProfileRegistry.Profile(TestProfiles.SYNTHETIC, "test", passion, ""));
+        } catch (Failure failure) {
+            rejectedArm = "PROFILE_TARGET".equals(failure.code);
+        }
+
+        require(rejectedArm, "ARM cannot select x86 audio policy outputs");
+    }
+
+    private static void checkOtherPolicyGraphs() throws Exception {
         var graph611 = Api30NativeFiles.forProfile(qinggan11(FREE_611, Map.of()));
         var graphWithoutNavi = Api30NativeFiles.forPlatform("qinggan11", false);
         var graph731 = Api30NativeFiles.forPlatform("qinggan11", true);

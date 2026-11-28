@@ -70,7 +70,7 @@ public final class GuestJavaRecipe {
 
             Artifacts artifacts =
                     new Artifacts(
-                            profile,
+                            withTargetComponents(profile),
                             storage,
                             tools,
                             registry.sourceDirectory(profile),
@@ -158,6 +158,40 @@ public final class GuestJavaRecipe {
         }
 
         remove(work);
+    }
+
+    // The archive supplies every build target, including components used by only one target.
+    private static ProfileRegistry.Profile withTargetComponents(ProfileRegistry.Profile profile) {
+        var data = profile.data();
+        var components = Json.object(data.getOrDefault("components", Map.of()));
+        var targets = Json.object(data.getOrDefault("targets", Map.of()));
+
+        for (var target : targets.values()) {
+            var recipe = Json.object(Json.object(target).getOrDefault("recipe", Map.of()));
+
+            for (var entry : Json.object(recipe.getOrDefault("components", Map.of())).entrySet()) {
+                if (entry.getValue() == null) {
+                    continue;
+                }
+
+                var previous = components.putIfAbsent(entry.getKey(), entry.getValue());
+                Failure.require(
+                        previous == null || previous.equals(entry.getValue()),
+                        "ANDROID_JAVA_RECIPE",
+                        "Target component id refers to different sources: " + entry.getKey(),
+                        2);
+            }
+        }
+
+        var union = new LinkedHashMap<>(data);
+        union.put("components", components);
+
+        return new ProfileRegistry.Profile(
+                profile.id(),
+                profile.revision(),
+                union,
+                profile.resourcePrefix(),
+                profile.sourceRoot());
     }
 
     // Puts the resource APK of every resource key that the index does not hold yet into entries as
