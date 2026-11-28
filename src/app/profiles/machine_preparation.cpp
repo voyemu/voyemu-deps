@@ -887,6 +887,24 @@ std::optional<CleanBasePartition> android_candidate_api30_root_layout(const Json
     return system;
 }
 
+int android_candidate_factory_timeout_ms(const Json &profile, bool uses_native_bridge) {
+    const auto base = native_base_identity(profile.at("android"));
+    int limit = base.api == 30 ? 600000 : AndroidCandidateRequest::default_timeout_ms;
+
+    if (uses_native_bridge) {
+        // Donor installation, verification and compilation of the second instruction set.
+        limit += 300000;
+
+        if (base.api == 30 && base.abi == "x86_64" &&
+            android_candidate_api30_root_layout(profile)) {
+            // The x86 Qinggan11 factory also copies and rewrites a larger system image.
+            limit += android_candidate_x86_root_layout_timeout_ms;
+        }
+    }
+
+    return limit;
+}
+
 std::uint64_t android_candidate_overlay_scratch_bytes(const Json &profile, std::uint64_t payload) {
     const bool original_navi = original_navi_requested(profile);
 

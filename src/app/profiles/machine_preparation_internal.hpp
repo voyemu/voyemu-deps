@@ -178,9 +178,13 @@ struct Candidate {
         }
 
         const auto operation = description.substr(0, 1024);
+        const auto effective_timeout = remaining(timeout);
         logging::write(logging::Level::debug, "prepare", "candidate command begin",
-                       {{"command", operation}, {"boot", boots}});
-        auto result = execute(cmd, remaining(timeout), 1 << 20);
+                       {{"command", operation},
+                        {"boot", boots},
+                        {"requested_timeout_ms", timeout},
+                        {"effective_timeout_ms", effective_timeout}});
+        auto result = execute(cmd, effective_timeout, 1 << 20);
         logging::write(logging::Level::debug, "prepare", "candidate command end",
                        {{"command", operation},
                         {"boot", boots},

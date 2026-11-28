@@ -1231,20 +1231,11 @@ Json build_profile_android(const std::filesystem::path &root, std::string_view p
 
     need(request.port != 0, "no free owned SDK port triple available");
 
-    if (native_base_api(definition.at("android")) == 30) {
-        request.overall_timeout_ms = 600000;
-        request.capture_frames = true;
-    }
-
-    // The donated files, their checks and the boot image of the second x86 instruction set take
-    // their own time.
-    if (!request.native_bridge.empty()) {
-        request.overall_timeout_ms += 300000;
-    }
-
-    if (record_declares(definition, ProfilePlatform::qinggan09, ProfileBoard::nxp)) {
-        request.capture_frames = true;
-    }
+    request.overall_timeout_ms =
+            android_candidate_factory_timeout_ms(definition, !request.native_bridge.empty());
+    request.capture_frames = native_base_api(definition.at("android")) == 30 ||
+                             record_declares(definition, ProfilePlatform::qinggan09,
+                                             ProfileBoard::nxp);
 
 #ifdef _WIN32
     need(!passion_mcu_requested(definition),

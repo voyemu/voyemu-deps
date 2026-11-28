@@ -20,7 +20,8 @@ struct AndroidCandidateRequest {
     std::map<std::string, std::string> tool_pins; // Absolute host file -> SHA256.
     unsigned port = 5580;
     // The candidate steps other than the boots of the emulator, which have no time limit.
-    int overall_timeout_ms = 1800000;
+    static constexpr int default_timeout_ms = 1800000;
+    int overall_timeout_ms = default_timeout_ms;
     std::function<bool()> cancelled;
     bool capture_frames = false;
     std::string target;
@@ -71,6 +72,8 @@ void android_candidate_promote_labelled_system(const std::filesystem::path &mach
                                                std::uint64_t reserve_bytes);
 // The pinned system extent for the Qinggan API30 root-layout helper.
 std::optional<CleanBasePartition> android_candidate_api30_root_layout(const Json &profile);
+inline constexpr int android_candidate_x86_root_layout_timeout_ms = 600000;
+int android_candidate_factory_timeout_ms(const Json &profile, bool uses_native_bridge);
 std::uint64_t android_candidate_overlay_scratch_bytes(const Json &profile,
                                                       std::uint64_t payload_bytes);
 // Bind launcher environment to the explicitly selected SDK, never executable ancestry.

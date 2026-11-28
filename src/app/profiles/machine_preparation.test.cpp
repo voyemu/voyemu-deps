@@ -90,6 +90,8 @@ int candidate_fixture_aapt2(int argc, char **argv) {
         std::cout << "com.example.Actual\n";
     } else if (fixture == "malformed") {
         std::cout << "com..invalid\n";
+    } else if (fixture == "timeout") {
+        std::this_thread::sleep_for(std::chrono::seconds(3));
     } else if (fixture == "tool-error") {
         std::cout << "com.example.Actual\n";
 
@@ -111,13 +113,18 @@ void verify_candidate_apk_package_probe(const std::filesystem::path &self) {
                                        {"target", "/system/priv-app/Fixture/Fixture.apk"},
                                        {"package", "com.example.Expected"}}});
 
-    for (const auto *kind :
-         {"legacy", "nested", "ambiguous", "diagnostic", "malformed", "empty", "tool-error"}) {
+    for (const auto *kind : {"legacy", "nested", "ambiguous", "diagnostic", "malformed", "empty",
+                             "tool-error", "timeout"}) {
         const auto apk = stage / (std::string(kind) + ".apk");
         std::ofstream(apk).close();
         const Json artifacts = {{"fixture", {{"file", apk.string()}}}};
         std::vector<machine_preparation_detail::Installed> installed;
         std::string error;
+
+        if (std::string_view(kind) == "timeout") {
+            candidate.deadline = machine_preparation_detail::Clock::now() +
+                                 std::chrono::milliseconds(120);
+        }
 
         try {
             machine_preparation_detail::install_entries(candidate, entries, artifacts, self,
@@ -130,7 +137,7 @@ void verify_candidate_apk_package_probe(const std::filesystem::path &self) {
 
         if (mode == "legacy" || mode == "nested") {
             check(error == "MACHINE_PREPARATION: privileged APK package metadata differs");
-        } else if (mode == "tool-error") {
+        } else if (mode == "tool-error" || mode == "timeout") {
             check(error.starts_with("MACHINE_PREPARATION: host command failed:") &&
                   error.find("dump packagename") != std::string::npos);
         } else {
@@ -141,6 +148,42 @@ void verify_candidate_apk_package_probe(const std::filesystem::path &self) {
     }
 
     std::filesystem::remove_all(stage);
+}
+
+void verify_candidate_apk_timeout(const std::filesystem::path &self) {
+    ProcessSpec probe;
+
+    probe.executable = self;
+    probe.arguments = {"--apk-package-probe"};
+    probe.environment = {{"VOYEMU_LOG_LEVEL", "debug"}};
+    const auto result = execute(probe, 10000, 128 * 1024);
+    check(result.exit_code == 0 && !result.timed_out);
+    bool began = false, ended = false;
+
+    for (const auto &line : machine_preparation_detail::lines(result.output)) {
+        if (line.empty()) {
+            continue;
+        }
+
+        const auto record = Json::parse(line);
+        const auto &fields = record.at("fields");
+
+        if (!fields.value("command", std::string{}).ends_with("timeout.apk")) {
+            continue;
+        }
+
+        if (record.at("message") == "candidate command begin") {
+            const int effective = fields.value("effective_timeout_ms", 0);
+            check(fields.value("requested_timeout_ms", 0) == 180000 && effective > 0 &&
+                  effective <= 120);
+            began = true;
+        } else if (record.at("message") == "candidate command end") {
+            check(began && fields.value("timed_out", false) && fields.value("exit_code", 0) != 0);
+            ended = true;
+        }
+    }
+
+    check(began && ended);
 }
 
 void verify_candidate_profile_artifact_boundary() {
@@ -3066,6 +3109,14 @@ int main(int argc, char **argv) {
             }
         }
 
+        if (argc == 1 || (argc == 2 && std::string_view(argv[1]) == "--apk-timeout")) {
+            verify_candidate_apk_timeout(std::filesystem::canonical(argv[0]));
+
+            if (argc == 2) {
+                return 0;
+            }
+        }
+
         verify_failed_cold_check_retains_observation();
         // A cold hash reads the whole installed file; other cold commands keep their bound.
         check(android_candidate_cold_command_timeout({"sha256sum", "/system/app/A/A.apk"}) ==
@@ -3328,6 +3379,15 @@ int main(int argc, char **argv) {
                                                              "free-11-chinese-20250710-6.11.1"));
             const auto x86 = authoring_profile(source_root, older.at("id").get<std::string>(),
                                                "x86");
+            auto other_x86 = x86;
+            other_x86["platform"] = "passion";
+            check(android_candidate_factory_timeout_ms(x86, true) == 1500000);
+            check(android_candidate_factory_timeout_ms(x86, false) == 600000);
+            check(android_candidate_factory_timeout_ms(other_x86, true) == 900000);
+            check(android_candidate_factory_timeout_ms(older, false) == 600000);
+            const auto a9 = read_private_json(source_root / "profiles" / qinggan09_profile() /
+                                              "profile.json");
+            check(android_candidate_factory_timeout_ms(a9, false) == 1800000);
             const auto x86_system = android_candidate_api30_root_layout(x86);
             const auto arm_system = android_candidate_api30_root_layout(older);
             check(x86_system && arm_system && x86_system->offset == 3145728 &&
