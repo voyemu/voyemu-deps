@@ -914,7 +914,8 @@ void base_features(const std::filesystem::path &file, const Json &features) {
 
 // Give the helper only the clean SDK's verified system extent inside the stopped candidate.
 void prepare_api30_root_layout(Candidate &c, const CleanBasePartition &system,
-                               const std::string &image_pin, std::uint64_t reserve) {
+                               const std::string &image_pin, std::uint64_t reserve,
+                               int timeout_ms) {
     need(c.boots == 0 && !c.process.alive() && !c.adb_server.alive(),
          "root layout requires unbooted stopped candidate");
     const auto image = c.machine / "base/system.img";
@@ -936,7 +937,7 @@ void prepare_api30_root_layout(Candidate &c, const CleanBasePartition &system,
     read_lp_partition(image, image_pin, "system");
     c.host(helper,
            {image.string(), image_pin, std::to_string(before.offset), std::to_string(before.bytes)},
-           300000, nullptr, "api30-root-layout.log");
+           timeout_ms, nullptr, "api30-root-layout.log");
     no_holders();
     const auto after_pin = sha256_file(image);
     const auto after = read_lp_partition(image, after_pin, "system");

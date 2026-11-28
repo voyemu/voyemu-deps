@@ -1048,8 +1048,12 @@ Json build_android_candidate(const std::filesystem::path &root,
                                                    growth_limit);
 
             if (const auto system = android_candidate_api30_root_layout(profile)) {
+                // The x86 helper hashes the full image several times. Allow for the larger
+                // scratch extent and a complete helper pass on an x86 build host.
+                const int timeout = android_guest_abi(profile) == "x86_64" ? 600000 : 300000;
                 prepare_api30_root_layout(candidate, *system,
-                                          scratch.at("image_sha256").get<std::string>(), reserve);
+                                          scratch.at("image_sha256").get<std::string>(), reserve,
+                                          timeout);
             }
 
             scratch["system_install_payload_bytes"] = system_payload;

@@ -793,10 +793,13 @@ void verify_candidate_storage() {
     }
 
     const auto passion_budget = android_candidate_build_budget(passion, 3ULL << 30, 1ULL << 30);
+    const auto qinggan11_611 = read_private_json(
+            source_root / "profiles/free-11-chinese-20250710-6.11.1/profile.json");
     auto qinggan11 = passion;
     qinggan11["id"] = "test-qinggan11";
     qinggan11["platform"] = "qinggan11";
     qinggan11["android"]["offline_selinux_labels"] = "qinggan11-can-early-v1";
+    qinggan11["android"]["clean_base"] = qinggan11_611.at("android").at("clean_base");
     const auto qinggan11_budget = android_candidate_build_budget(qinggan11, 3ULL << 30, 1ULL << 30);
     check(qinggan11_budget.reserve_bytes == 8ULL << 30 &&
           qinggan11_budget.peak_extra_bytes ==
@@ -856,8 +859,6 @@ void verify_candidate_storage() {
         check(denied);
     }
 
-    const auto qinggan11_611 = read_private_json(
-            source_root / "profiles/free-11-chinese-20250710-6.11.1/profile.json");
     const auto qinggan11_611_budget = android_candidate_build_budget(
             qinggan11_611, 3ULL << 30, 512ULL << 20, "free-11-chinese-20250710-6.11.1");
     check(qinggan11_611_budget.reserve_bytes == 8ULL << 30 &&

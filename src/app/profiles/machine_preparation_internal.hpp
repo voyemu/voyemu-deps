@@ -855,7 +855,7 @@ void verify_cold(Candidate &c, const Json &profile, const std::vector<Installed>
 Json capture_candidate_frames(Candidate &c, const Json &profile);
 // The helper is needed only while producing the explicitly opted-in A9 candidate.
 void prepare_api30_root_layout(Candidate &c, const CleanBasePartition &system,
-                               const std::string &image_pin, std::uint64_t reserve);
+                               const std::string &image_pin, std::uint64_t reserve, int timeout_ms);
 void repair_a9_offline_labels(Candidate &c, const Json &profile, const Json &artifacts,
                               const std::vector<Installed> &installed, std::uint64_t reserve);
 // API30 policy/contexts are installed as pinned system files before the first OEM boot;
