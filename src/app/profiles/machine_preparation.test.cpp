@@ -3230,11 +3230,11 @@ int main(int argc, char **argv) {
                     source_root / "profiles/free-11-chinese-20260731-7.3.1/profile.json");
             check(android_candidate_overlay_scratch_bytes(original_profile, 512ULL << 20) >=
                   1280ULL << 20);
-            check(android_candidate_api30_root_layout(original_profile));
+            check(android_candidate_api30_root_layout(original_profile).has_value());
             auto older = read_private_json(source_root /
                                            "profiles/free-11-chinese-20250710-6.11.1/profile.json");
             older["android"]["offline_selinux_labels"] = "qinggan11-can-early-v1";
-            check(android_candidate_api30_root_layout(older));
+            check(android_candidate_api30_root_layout(older).has_value());
             check(android_candidate_overlay_scratch_bytes(older, 512ULL << 20) >= 1280ULL << 20);
             const auto older_budget = android_candidate_build_budget(
                     older, 3ULL << 30, 512ULL << 20, "free-11-chinese-20250710-6.11.1");
@@ -3242,6 +3242,32 @@ int main(int argc, char **argv) {
                   older_budget.peak_extra_bytes ==
                           android_candidate_peak_extra_bytes(older, 3ULL << 30, 512ULL << 20,
                                                              "free-11-chinese-20250710-6.11.1"));
+            const auto x86 = authoring_profile(source_root, older.at("id").get<std::string>(),
+                                               "x86");
+            const auto x86_system = android_candidate_api30_root_layout(x86);
+            const auto arm_system = android_candidate_api30_root_layout(older);
+            check(x86_system && arm_system && x86_system->offset == 3145728 &&
+                  x86_system->bytes == 1078669312 && arm_system->offset == 3145728 &&
+                  arm_system->bytes == 789696512);
+            check(android_candidate_overlay_scratch_bytes(x86, 512ULL << 20) == 1280ULL << 20);
+            const auto x86_payload = 1272150162ULL;
+            check(android_candidate_overlay_scratch_bytes(x86, x86_payload) == 2ULL << 30);
+            check(android_candidate_peak_extra_bytes(x86, 3ULL << 30, x86_payload) ==
+                  (2ULL << 30) + (3ULL << 30) + x86_payload + (2ULL << 30) + (1ULL << 30));
+            auto unaligned_x86 = x86;
+            unaligned_x86["android"]["clean_base"]["logical_partitions"]["system"]["bytes"] =
+                    x86_system->bytes - 1;
+            bool invalid_extent = false;
+
+            try {
+                (void)android_candidate_api30_root_layout(unaligned_x86);
+            } catch (const VoyemuError &error) {
+                invalid_extent =
+                        std::string_view(error.what()).find("aligned API30 system extent") !=
+                        std::string_view::npos;
+            }
+
+            check(invalid_extent);
             auto wrong_sdk = older;
             wrong_sdk["android"]["sha256"] = "not-a-pin";
             bool sdk_rejected = false;
@@ -3267,7 +3293,7 @@ int main(int argc, char **argv) {
             check(!android_candidate_api30_root_layout(foreign));
             const auto russian_profile = read_private_json(
                     source_root / "profiles/free-11-russian-20260318-rc1/profile.json");
-            check(android_candidate_api30_root_layout(russian_profile));
+            check(android_candidate_api30_root_layout(russian_profile).has_value());
             check(android_candidate_overlay_scratch_bytes(russian_profile, 512ULL << 20) >=
                   1280ULL << 20);
             auto bad_labels = original_profile;

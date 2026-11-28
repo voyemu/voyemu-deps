@@ -912,10 +912,9 @@ void base_features(const std::filesystem::path &file, const Json &features) {
     need(bool(stream), "private base feature write");
 }
 
-// The helper is needed only while producing the explicitly opted-in A9 candidate.
-void prepare_api30_root_layout(Candidate &c, const Json &profile, const std::string &image_pin,
-                               std::uint64_t reserve) {
-    need(android_candidate_api30_root_layout(profile), "exact API30 root layout profile required");
+// Give the helper only the clean SDK's verified system extent inside the stopped candidate.
+void prepare_api30_root_layout(Candidate &c, const CleanBasePartition &system,
+                               const std::string &image_pin, std::uint64_t reserve) {
     need(c.boots == 0 && !c.process.alive() && !c.adb_server.alive(),
          "root layout requires unbooted stopped candidate");
     const auto image = c.machine / "base/system.img";
@@ -928,8 +927,8 @@ void prepare_api30_root_layout(Candidate &c, const Json &profile, const std::str
     };
     no_holders();
     const auto before = read_lp_partition(image, image_pin, "system");
-    need(before.offset == 3145728 && before.bytes == 789696512,
-         "exact API30 system extent required");
+    need(before.offset == system.offset && before.bytes == system.bytes,
+         "API30 system extent differs from the clean SDK pin");
     const auto helper =
             install_e2fs_helper(c.root, embedded_toolchain_manifest().at("e2fsprogs").at("helpers"),
                                 "api30-root-layout", false, reserve);

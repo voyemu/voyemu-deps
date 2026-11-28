@@ -869,20 +869,22 @@ void android_candidate_promote_labelled_system(const std::filesystem::path &mach
          "labelled base promotion incomplete");
 }
 
-bool android_candidate_api30_root_layout(const Json &profile) {
+std::optional<CleanBasePartition> android_candidate_api30_root_layout(const Json &profile) {
     if (!qinggan11_platform(profile)) {
-        return false;
+        return std::nullopt;
     }
 
-    need(android_candidate_api(profile) == 30 &&
-                 profile.at("android").value("offline_selinux_labels", std::string{}) ==
-                         "qinggan11-can-early-v1",
+    const auto &android = profile.at("android");
+    need(native_base_api(android) == 30 &&
+                 android.value("offline_selinux_labels", std::string{}) == "qinggan11-can-early-v1",
          "exact API30 root layout profile required");
-    need(profile.at("android").value("package", std::string{}) ==
-                 "system-images;android-30;default;arm64-v8a",
-         "exact qinggan11 API30 SDK required");
+    const auto system = native_clean_base(android).system;
+    constexpr auto image_max = 4ULL << 30;
+    need(system.offset && system.offset < image_max && system.offset % 4096 == 0 && system.bytes &&
+                 system.bytes <= image_max - system.offset && system.bytes % 4096 == 0,
+         "bounded aligned API30 system extent required");
 
-    return true;
+    return system;
 }
 
 std::uint64_t android_candidate_overlay_scratch_bytes(const Json &profile, std::uint64_t payload) {
@@ -895,8 +897,7 @@ std::uint64_t android_candidate_overlay_scratch_bytes(const Json &profile, std::
     const bool qinggan11 = qinggan11_platform(profile);
 
     if (qinggan11) {
-        need(android_candidate_api30_root_layout(profile),
-             "exact qinggan11 scratch profile required");
+        (void)android_candidate_api30_root_layout(profile);
     }
 
     if (!original_navi && !qinggan11) {

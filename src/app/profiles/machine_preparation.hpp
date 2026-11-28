@@ -1,5 +1,6 @@
 #pragma once
 #include "android_adb.hpp"
+#include "base_image.hpp"
 #include "model.hpp"
 #include "process.hpp"
 #include "zip_archive.hpp"
@@ -45,7 +46,7 @@ void android_candidate_start_multidisplay(ChildProcess &, const std::filesystem:
                                           const AndroidOwnedAdb *binding = nullptr,
                                           ChildProcess *server = nullptr);
 // Pure install ordering: system/framework/policy first, data seeds next, APKs last.
-// Returns only a registered clean ARM64 base API; it does not validate OEM compatibility.
+// Returns only a registered clean SDK base API; it does not validate OEM compatibility.
 unsigned android_candidate_api(const Json &profile);
 // System APKs with extractNativeLibs need sibling libraries of each native ABI of the guest, such
 // as lib/arm64-v8a; data APKs use PackageManager.
@@ -68,7 +69,8 @@ void android_candidate_promote_labelled_system(const std::filesystem::path &mach
                                                const std::string &base_sha,
                                                const std::string &overlay_sha,
                                                std::uint64_t reserve_bytes);
-bool android_candidate_api30_root_layout(const Json &profile);
+// The pinned system extent for the Qinggan API30 root-layout helper.
+std::optional<CleanBasePartition> android_candidate_api30_root_layout(const Json &profile);
 std::uint64_t android_candidate_overlay_scratch_bytes(const Json &profile,
                                                       std::uint64_t payload_bytes);
 // Bind launcher environment to the explicitly selected SDK, never executable ancestry.

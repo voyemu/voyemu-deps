@@ -411,13 +411,19 @@ std::uint64_t checked_add(std::uint64_t a, std::uint64_t b) {
 }
 
 static std::uint64_t candidate_scratch_growth_limit(const Json &profile) {
-    if (!record_declares(profile, ProfilePlatform::passion, ProfileBoard::sa8155)) {
+    const bool passion = record_declares(profile, ProfilePlatform::passion, ProfileBoard::sa8155);
+
+    if (!passion && !record_declares(profile, ProfilePlatform::qinggan11, ProfileBoard::sa8155)) {
         return 0;
     }
 
-    // The API30 x86_64 super has only 1630 MiB free after the original aligned extents.
-    return native_base_identity(profile.at("android")).abi == "x86_64" ? lp_scratch_max_growth
-                                                                       : lp_scratch_growth_limit;
+    // The API30 x86_64 super has only 1630 MiB free after its original aligned extents.
+    // seed_lp_overlay_scratch grows it only if the actual scratch request needs more space.
+    if (native_base_identity(profile.at("android")).abi == "x86_64") {
+        return lp_scratch_max_growth;
+    }
+
+    return passion ? lp_scratch_growth_limit : 0;
 }
 
 std::uint64_t android_candidate_peak_extra_bytes(const Json &profile, std::uint64_t base_bytes,
@@ -1041,8 +1047,8 @@ Json build_android_candidate(const std::filesystem::path &root,
                                                    source_pin, scratch_bytes, placement,
                                                    growth_limit);
 
-            if (android_candidate_api30_root_layout(profile)) {
-                prepare_api30_root_layout(candidate, profile,
+            if (const auto system = android_candidate_api30_root_layout(profile)) {
+                prepare_api30_root_layout(candidate, *system,
                                           scratch.at("image_sha256").get<std::string>(), reserve);
             }
 
