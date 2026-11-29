@@ -2111,27 +2111,19 @@
       }
     },
     "audio-hal-vehicle": {
-      "file": "audio-prototype/audio-hal-vehicle/android.hardware.automotive.vehicle@2.0-service",
+      "file": "audio-prototype-r3/audio-hal-vehicle/android.hardware.automotive.vehicle@2.0-service",
       "bytes": 493744,
-      "sha256": "404d09aca772d19cbe2bc8d971029e1fa2360d763da852f9d06e41cd5c8ce2d5",
+      "sha256": "66e444676c4baa72852f9cc34136248da05569b9717c5bdc743b6d234982da75",
       "source": {
         "path": "/vendor/bin/hw/android.hardware.automotive.vehicle@2.0-service"
       }
     },
     "audio-hal-vehicle-init": {
-      "file": "audio-prototype/audio-hal-vehicle-init/android.hardware.automotive.vehicle@2.0-service.rc",
-      "bytes": 209,
-      "sha256": "9bf95852bfd8e460f38ab6c0e07f1fa5db5333abffe8075f78c1838010d4672f",
+      "file": "audio-prototype-r3/audio-hal-vehicle-init/android.hardware.automotive.vehicle@2.0-service.rc",
+      "bytes": 155,
+      "sha256": "9cb0efb309f674ab610c06f805f36467f7530c987244f086d1ffa8013964ce84",
       "source": {
         "path": "/vendor/etc/init/android.hardware.automotive.vehicle@2.0-service.rc"
-      }
-    },
-    "audio-hal-vehicle-vintf": {
-      "file": "audio-prototype/audio-hal-vehicle-vintf/android.hardware.automotive.vehicle@2.0-service.xml",
-      "bytes": 330,
-      "sha256": "3689aec6bdc101727905e52e0411d1f333a6a4f75504e8af157bc27f20dddd2d",
-      "source": {
-        "path": "/vendor/etc/vintf/manifest/android.hardware.automotive.vehicle@2.0-service.xml"
       }
     },
     "audio-platform-0": {
@@ -2191,11 +2183,11 @@
       }
     },
     "audio-platform-7": {
-      "file": "audio-prototype/audio-platform-7/carwatchdog_aidl_interface-V2-ndk_platform.so",
+      "file": "audio-prototype-r3/audio-platform-7/libvoyemu_carwatchdog_ndk.so",
       "bytes": 68816,
-      "sha256": "f88117919f311c7136f194f58683dd0f1959b11e23346b362d99fb347d87e14a",
+      "sha256": "ea4720ae08cd00dbb236194ed5dbfeb140a93deb67e9afd44307e761a8e1e75b",
       "source": {
-        "path": "/vendor/lib64/voyemu-audio/carwatchdog_aidl_interface-V2-ndk_platform.so"
+        "path": "/vendor/lib64/libvoyemu_carwatchdog_ndk.so"
       }
     },
     "audio-platform-8": {
@@ -2268,6 +2260,18 @@
       "sha256": "13f6bfaa10b9e77974b0e250fb59e4f583ce0a623766c8cfce1451c96f37afde",
       "source": {
         "path": "/vendor/etc/usb_audio_policy_configuration.xml"
+      }
+    },
+    "audio-watchdog-manifest": {
+      "file": "audio-prototype-r3/audio-watchdog-manifest/carwatchdogd.xml",
+      "bytes": 890,
+      "sha256": "8b28c0918a814a6b4894dc1c821388992dc977368ed37786b49869c3d00d3da6",
+      "source": {
+        "path": "/system/etc/vintf/manifest/carwatchdogd.xml"
+      },
+      "acquisition": {
+        "image": "system",
+        "path": "/system/etc/vintf/manifest/carwatchdogd.xml"
       }
     }
   },
@@ -3616,12 +3620,6 @@
       "mode": "0644"
     },
     {
-      "artifact": "original:audio-hal-vehicle-vintf",
-      "type": "file",
-      "target": "/vendor/etc/vintf/manifest/android.hardware.automotive.vehicle@2.0-service.xml",
-      "mode": "0644"
-    },
-    {
       "artifact": "original:audio-platform-0",
       "type": "file",
       "target": "/vendor/bin/hw/android.hardware.audio.service",
@@ -3666,7 +3664,7 @@
     {
       "artifact": "original:audio-platform-7",
       "type": "file",
-      "target": "/vendor/lib64/voyemu-audio/carwatchdog_aidl_interface-V2-ndk_platform.so",
+      "target": "/vendor/lib64/libvoyemu_carwatchdog_ndk.so",
       "mode": "0644"
     },
     {
@@ -3721,6 +3719,12 @@
       "artifact": "original:audio-emulator-policy-usb",
       "type": "file",
       "target": "/vendor/etc/usb_audio_policy_configuration.xml",
+      "mode": "0644"
+    },
+    {
+      "artifact": "original:audio-watchdog-manifest",
+      "type": "file",
+      "target": "/system/etc/vintf/manifest/carwatchdogd.xml",
       "mode": "0644"
     }
   ],
