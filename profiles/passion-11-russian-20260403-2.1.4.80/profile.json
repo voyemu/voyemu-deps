@@ -2273,6 +2273,22 @@
         "image": "system",
         "path": "/system/etc/vintf/manifest/carwatchdogd.xml"
       }
+    },
+    "audio-config-car-audio-context-usage-config-api30": {
+      "file": "audio-prototype-r5/audio-config-car-audio-context-usage-config-api30/car_audio_context_usage_config.xml",
+      "sha256": "657e543bdc00a83e9c32e48ba287ac891edbb9b8a66c775d344918b04079b7d4",
+      "bytes": 107,
+      "source": {
+        "path": "/vendor/etc/car_audio_context_usage_config.xml"
+      }
+    },
+    "audio-config-car-audio-configuration-a2b-api30": {
+      "file": "audio-prototype-r5/audio-config-car-audio-configuration-a2b-api30/car_audio_configuration.xml",
+      "sha256": "16d97cc1f6142b6e3af187a949a7d2838abe1d7f11c0eb1c74c71b15e4e8ffcd",
+      "bytes": 4049,
+      "source": {
+        "path": "/vendor/etc/car_audio_configuration.xml"
+      }
     }
   },
   "components": {
@@ -3572,13 +3588,13 @@
       "mode": "0644"
     },
     {
-      "artifact": "original:audio-config-car-audio-configuration-a2b",
+      "artifact": "original:audio-config-car-audio-configuration-a2b-api30",
       "type": "file",
       "target": "/vendor/etc/car_audio_configuration.xml",
       "mode": "0644"
     },
     {
-      "artifact": "original:audio-config-car-audio-context-usage-config",
+      "artifact": "original:audio-config-car-audio-context-usage-config-api30",
       "type": "file",
       "target": "/vendor/etc/car_audio_context_usage_config.xml",
       "mode": "0644"
