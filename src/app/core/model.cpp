@@ -1,26 +1,15 @@
 #include "model.hpp"
 #include "os/fs.hpp"
-#include "os/private_json_reader.hpp"
-#include "os/private_state_security.hpp"
+#include "os/state_file.hpp"
 #include <algorithm>
 #include <array>
-#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
-#include <fstream>
 #include <map>
 #include <set>
 #include <stdexcept>
 #include <thread>
-#ifdef _WIN32
-#include <windows.h>
-#include <aclapi.h>
-#else
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
 
 namespace voyemu {
 bool valid_profile_name(std::string_view name) {
@@ -1048,47 +1037,30 @@ static void reject_symlinks(const std::filesystem::path &path) {
 
 void ensure_private_directory(const std::filesystem::path &path) {
     reject_symlinks(path);
-#ifdef _WIN32
-    detail::PrivateStateSecurity security;
     auto current = path.root_path();
 
     for (const auto &component : path.relative_path()) {
         current /= component;
 
-        if (!CreateDirectoryW(os::win32_file_path(current).c_str(), &security.attributes) &&
-            GetLastError() != ERROR_ALREADY_EXISTS) {
+        if (!os::create_private_directory(current)) {
             throw VoyemuError("STATE_PATH", "cannot create private directory");
         }
     }
-#else
-    auto current = path.root_path();
 
-    for (const auto &component : path.relative_path()) {
-        current /= component;
-
-        if (!std::filesystem::exists(current) && ::mkdir(current.c_str(), 0700) != 0 &&
-            errno != EEXIST) {
-            throw VoyemuError("STATE_PATH", "cannot create private directory");
-        }
-    }
-#endif
     std::filesystem::create_directories(path);
 
     if (!std::filesystem::is_directory(path)) {
         throw VoyemuError("STATE_PATH", "directory required");
     }
 
-#ifndef _WIN32
-    struct stat status{};
-
-    if (::stat(path.c_str(), &status) != 0 || status.st_uid != ::geteuid()) {
+    switch (os::restrict_private_directory(path)) {
+    case os::PrivateDirectory::restricted:
+        break;
+    case os::PrivateDirectory::foreign:
         throw VoyemuError("STATE_OWNER", "foreign directory");
-    }
-
-    if (::chmod(path.c_str(), 0700) != 0) {
+    case os::PrivateDirectory::permissions_failed:
         throw VoyemuError("STATE_OWNER", "cannot set directory permissions");
     }
-#endif
 }
 
 void ensure_local_roots(const std::filesystem::path &root) {
@@ -1097,41 +1069,81 @@ void ensure_local_roots(const std::filesystem::path &root) {
     }
 }
 
+namespace {
+constexpr auto state_lock_timeout = std::chrono::seconds(5);
+constexpr auto state_replace_retry = std::chrono::milliseconds(250);
+
+// Readers and writers of the files of one directory take its lock in turn, on every host: a
+// writer finds no other writer's staging file and replaces no file a reader holds open, and a
+// reader sees one whole published file. A holder that died left at most its staging file.
+class StateLock {
+public:
+    explicit StateLock(const std::filesystem::path &path)
+        : lock_(path.parent_path().empty() ? std::filesystem::path(".") : path.parent_path(),
+                std::chrono::steady_clock::now() + state_lock_timeout) {
+        switch (lock_.status()) {
+        case os::DirectoryLock::Status::held:
+            break;
+        case os::DirectoryLock::Status::unavailable:
+            throw VoyemuError("STATE_LOCK", "state directory unavailable");
+        case os::DirectoryLock::Status::failed:
+            throw VoyemuError("STATE_LOCK", "coordination failed");
+        case os::DirectoryLock::Status::timeout:
+            throw VoyemuError("STATE_LOCK_TIMEOUT", "state operation exceeded five seconds");
+        }
+    }
+
+private:
+    os::DirectoryLock lock_;
+};
+
+std::string read_state_text(const std::filesystem::path &path, std::size_t maximum) {
+    auto file = os::read_state_file(path, maximum);
+
+    switch (file.status) {
+    case os::StateRead::Status::read:
+        return std::move(file.bytes);
+    case os::StateRead::Status::absent:
+    case os::StateRead::Status::irregular:
+        throw VoyemuError("STATE_EXTENT", "invalid file");
+    case os::StateRead::Status::linked:
+        throw VoyemuError("STATE_PATH", "ordinary unaliased file required");
+    case os::StateRead::Status::foreign:
+        throw VoyemuError("STATE_OWNER", "foreign file");
+    case os::StateRead::Status::oversized:
+        throw VoyemuError("STATE_EXTENT", "file grew");
+    case os::StateRead::Status::failed:
+        break;
+    }
+
+    throw VoyemuError("STATE_READ", "cannot read file");
+}
+
+// Whether path still is the staging file written as staged with the bytes text.
+bool staged_unchanged(const std::filesystem::path &path, const os::StateStamp &staged,
+                      const std::string &text) {
+    const auto current = os::state_stamp(path);
+
+    if (!current || !current->same_incarnation(staged) || current->bytes != text.size()) {
+        return false;
+    }
+
+    const auto file = os::read_state_file(path, text.size());
+
+    return file.status == os::StateRead::Status::read && file.bytes == text;
+}
+} // namespace
+
 static std::string read_private_json_text(const std::filesystem::path &path, std::size_t maximum) {
-#ifdef _WIN32
-    detail::PrivateJsonLock lock(path);
-#endif
     reject_symlinks(path);
 
     if (!std::filesystem::is_regular_file(path) || std::filesystem::file_size(path) > maximum) {
         throw VoyemuError("STATE_EXTENT", "invalid file");
     }
 
-#ifndef _WIN32
-    struct stat status{};
+    const StateLock lock(path);
 
-    if (::stat(path.c_str(), &status) != 0 || status.st_uid != ::geteuid()) {
-        throw VoyemuError("STATE_OWNER", "foreign file");
-    }
-#endif
-#ifdef _WIN32
-    detail::PrivateJsonReader file(path, maximum);
-
-    return file.text();
-#else
-    std::ifstream file(path, std::ios::binary);
-
-    if (!file) {
-        throw VoyemuError("STATE_READ", "cannot open file");
-    }
-
-    std::string text{std::istreambuf_iterator<char>(file), {}};
-
-    if (text.size() > maximum) {
-        throw VoyemuError("STATE_EXTENT", "file grew");
-    }
-    return text;
-#endif
+    return read_state_text(path, maximum);
 }
 
 std::string read_private_json_bytes(const std::filesystem::path &path, std::size_t maximum) {
@@ -1146,149 +1158,9 @@ Json read_private_json(const std::filesystem::path &path, std::size_t maximum) {
     return Json::parse(read_private_json_text(path, maximum));
 }
 
-#ifdef _WIN32
-namespace {
-struct StateHandle {
-    HANDLE value = INVALID_HANDLE_VALUE;
-
-    ~StateHandle() {
-        if (value != INVALID_HANDLE_VALUE) {
-            CloseHandle(value);
-        }
-    }
-};
-struct StateFile {
-    BY_HANDLE_FILE_INFORMATION info{};
-    FILE_BASIC_INFO basic{};
-};
-
-bool current_state_owner(HANDLE file) {
-    StateHandle token;
-
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token.value)) {
-        return false;
-    }
-
-    DWORD bytes = 0;
-    GetTokenInformation(token.value, TokenUser, nullptr, 0, &bytes);
-
-    if (!bytes || bytes > 65536) {
-        return false;
-    }
-
-    std::vector<unsigned char> user(bytes);
-
-    if (!GetTokenInformation(token.value, TokenUser, user.data(), bytes, &bytes)) {
-        return false;
-    }
-
-    PSID owner = nullptr;
-    PSECURITY_DESCRIPTOR descriptor = nullptr;
-    const auto result = GetSecurityInfo(file, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &owner,
-                                        nullptr, nullptr, nullptr, &descriptor);
-    const auto sid = reinterpret_cast<TOKEN_USER *>(user.data())->User.Sid;
-    const bool valid = result == ERROR_SUCCESS && owner && IsValidSid(owner) && IsValidSid(sid) &&
-                       EqualSid(owner, sid);
-
-    if (descriptor) {
-        LocalFree(descriptor);
-    }
-
-    return valid;
-}
-
-bool state_information(HANDLE file, StateFile &value, bool owner = true) {
-    return GetFileType(file) == FILE_TYPE_DISK && GetFileInformationByHandle(file, &value.info) &&
-           GetFileInformationByHandleEx(file, FileBasicInfo, &value.basic, sizeof(value.basic)) &&
-           value.info.nNumberOfLinks == 1 &&
-           !(value.info.dwFileAttributes &
-             (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_READONLY)) &&
-           (!owner || current_state_owner(file));
-}
-
-bool state_incarnation(const StateFile &a, const StateFile &b) {
-    return a.info.dwVolumeSerialNumber == b.info.dwVolumeSerialNumber &&
-           a.info.nFileIndexHigh == b.info.nFileIndexHigh &&
-           a.info.nFileIndexLow == b.info.nFileIndexLow &&
-           CompareFileTime(&a.info.ftCreationTime, &b.info.ftCreationTime) == 0;
-}
-
-bool state_snapshot(const std::filesystem::path &path, StateFile &value) {
-    StateHandle file{CreateFileW(os::win32_file_path(path).c_str(),
-                                 FILE_READ_ATTRIBUTES | READ_CONTROL,
-                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                                 OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
-
-    return file.value != INVALID_HANDLE_VALUE && state_information(file.value, value);
-}
-
-bool same_state(const StateFile &a, const StateFile &b) {
-    return state_incarnation(a, b) && a.info.dwFileAttributes == b.info.dwFileAttributes &&
-           a.info.nFileSizeHigh == b.info.nFileSizeHigh &&
-           a.info.nFileSizeLow == b.info.nFileSizeLow &&
-           CompareFileTime(&a.info.ftLastWriteTime, &b.info.ftLastWriteTime) == 0 &&
-           a.basic.ChangeTime.QuadPart == b.basic.ChangeTime.QuadPart;
-}
-
-bool pending_state(const std::filesystem::path &path, const StateFile &expected,
-                   const std::string &text, bool remove = false) {
-    StateHandle file{CreateFileW(os::win32_file_path(path).c_str(),
-                                 GENERIC_READ | READ_CONTROL | (remove ? DELETE : 0),
-                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                                 OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
-    StateFile current;
-
-    if (file.value == INVALID_HANDLE_VALUE || !state_information(file.value, current) ||
-        !state_incarnation(expected, current) ||
-        (std::uint64_t(current.info.nFileSizeHigh) << 32 | current.info.nFileSizeLow) !=
-                text.size()) {
-        return false;
-    }
-
-    std::size_t offset = 0;
-    char buffer[8192];
-
-    for (;;) {
-        DWORD count = 0;
-
-        if (!ReadFile(file.value, buffer, sizeof(buffer), &count, nullptr) ||
-            count > text.size() - offset) {
-            return false;
-        }
-
-        if (!count) {
-            break;
-        }
-
-        if (!std::equal(buffer, buffer + count, text.begin() + offset)) {
-            return false;
-        }
-
-        offset += count;
-    }
-
-    if (offset != text.size()) {
-        return false;
-    }
-
-    if (remove) {
-        FILE_DISPOSITION_INFO disposition{TRUE};
-
-        return SetFileInformationByHandle(file.value, FileDispositionInfo, &disposition,
-                                          sizeof(disposition));
-    }
-
-    return true;
-}
-} // namespace
-#endif
-
 static void write_private_json_text(const std::filesystem::path &path, const std::string &text,
                                     std::size_t maximum) {
     ensure_private_directory(path.parent_path());
-#ifdef _WIN32
-    detail::PrivateJsonLock lock(path);
-#endif
     reject_symlinks(path);
 
     if (text.size() > maximum) {
@@ -1298,83 +1170,72 @@ static void write_private_json_text(const std::filesystem::path &path, const std
     auto pending = path;
     pending += ".pending";
     reject_symlinks(pending);
-#ifdef _WIN32
-    StateFile previous;
-    const bool previous_valid = state_snapshot(path, previous);
-    detail::PrivateStateSecurity security;
-    HANDLE file = CreateFileW(os::win32_file_path(pending).c_str(), GENERIC_WRITE, 0,
-                              &security.attributes, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const StateLock lock(path);
+    const auto previous = os::state_stamp(path);
+    std::error_code removal;
 
-    // Every writer of path holds its lock, so an existing staging file is the remainder of a
-    // writer that died before publishing it.
-    if (file == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_EXISTS &&
-        DeleteFileW(os::win32_file_path(pending).c_str())) {
-        file = CreateFileW(os::win32_file_path(pending).c_str(), GENERIC_WRITE, 0,
-                           &security.attributes, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    // Every reader and writer of path holds the lock, so an existing staging file is the remainder
+    // of a writer that died before publishing it.
+    // Anything else at that path, such as a directory, is not a staging file and stays.
+    const auto staging = std::filesystem::symlink_status(pending, removal);
+
+    if ((std::filesystem::exists(staging) && !std::filesystem::is_regular_file(staging)) ||
+        (!std::filesystem::remove(pending, removal) && removal)) {
+        throw VoyemuError("STATE_WRITE", "staging file of a terminated writer remains");
     }
 
-    if (file == INVALID_HANDLE_VALUE) {
-        throw VoyemuError("STATE_WRITE", "exclusive temporary file failed");
+    {
+        os::ExclusiveFile file(pending, false, os::ExclusiveFile::Owner::current_user);
+
+        if (!file.open()) {
+            throw VoyemuError("STATE_WRITE", "exclusive temporary file failed");
+        }
+
+        if (!file.write(text.data(), text.size()) || !file.sync() || !file.close()) {
+            file.close();
+            std::filesystem::remove(pending, removal);
+            throw VoyemuError("STATE_WRITE", "flush failed");
+        }
     }
 
-    DWORD count = 0;
-    bool success = WriteFile(file, text.data(), static_cast<DWORD>(text.size()), &count, nullptr) &&
-                   count == text.size() && FlushFileBuffers(file);
-
-    if (!success) {
-        const auto error = GetLastError();
-        CloseHandle(file);
-        DeleteFileW(os::win32_file_path(pending).c_str());
-        throw VoyemuError("STATE_WRITE", "flush failed; win32=" + std::to_string(error));
-    }
-
-    StateFile staged;
-    const bool staged_valid = state_information(file, staged, false);
-    CloseHandle(file);
-    // The same-path reader/writer lock keeps the destination closed while the
-    // filesystem atomically publishes this flushed incarnation.
-    // Noncooperating metadata readers can briefly retain this destination under
-    // Wine even with delete sharing. Retry only this unchanged owned publication.
-    const auto started = std::chrono::steady_clock::now(),
-               deadline = started + std::chrono::milliseconds(250);
+    const auto staged = os::state_stamp(pending);
+    // No cooperating process opens path while the lock is held. A process that ignores the lock,
+    // such as a Windows indexer or the metadata reads of Wine, can keep path open for a moment, and
+    // Windows refuses to replace an open file; the replacement is retried only while neither path
+    // nor the staging file changed, and only for a quarter of a second.
+    const auto started = std::chrono::steady_clock::now(), deadline = started + state_replace_retry;
     unsigned attempts = 0;
-    DWORD first_error = 0, error = 0, attributes = INVALID_FILE_ATTRIBUTES;
+    unsigned long first_error = 0;
+    os::StateReplacement replacement;
     const char *guard = "not_transient";
 
     for (;;) {
         ++attempts;
-        success = MoveFileExW(pending.c_str(), path.c_str(),
-                              MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        replacement = os::replace_state_file(pending, path);
 
-        if (success) {
-            break;
+        if (replacement.status == os::StateReplacement::Status::replaced) {
+            return;
         }
-
-        error = GetLastError();
 
         if (!first_error) {
-            first_error = error;
+            first_error = replacement.error;
         }
 
-        attributes = GetFileAttributesW(path.c_str());
-
-        if (error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION) {
+        if (replacement.status != os::StateReplacement::Status::busy) {
             break;
         }
 
-        if (!previous_valid) {
+        if (!previous) {
             guard = "initial_target";
             break;
         }
 
-        StateFile current;
-
-        if (!state_snapshot(path, current) || !same_state(previous, current)) {
+        if (os::state_stamp(path) != previous) {
             guard = "target_changed";
             break;
         }
 
-        if (!staged_valid || !pending_state(pending, staged, text)) {
+        if (!staged || !staged_unchanged(pending, *staged, text)) {
             guard = "pending_changed";
             break;
         }
@@ -1392,87 +1253,19 @@ static void write_private_json_text(const std::filesystem::path &path, const std
         }
     }
 
-    if (!success) {
-        const bool cleaned = staged_valid && pending_state(pending, staged, text, true);
-        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                     std::chrono::steady_clock::now() - started)
-                                     .count();
-        throw VoyemuError("STATE_WRITE",
-                          "atomic replace failed; win32=" + std::to_string(error) +
-                                  "; target=" + path.filename().string() +
-                                  "; first_win32=" + std::to_string(first_error) +
-                                  "; attributes=" + std::to_string(attributes) +
-                                  "; attempts=" + std::to_string(attempts) +
-                                  "; elapsed_ms=" + std::to_string(elapsed) + "; guard=" + guard +
-                                  "; pending_cleaned=" + (cleaned ? "true" : "false"));
-    }
-#else
-    // Writers of the files of one directory exclude each other through an exclusive lock on the
-    // directory, so an existing staging file is the remainder of a writer that died before
-    // publishing it. The lock adds no file, and readers need none: rename keeps an open file.
-    const auto parent = path.parent_path().empty() ? std::filesystem::path(".")
-                                                   : path.parent_path();
-    const os::DirectoryLock directory(parent,
-                                      std::chrono::steady_clock::now() + std::chrono::seconds(5));
-
-    if (directory.status() == os::DirectoryLock::Status::unavailable) {
-        throw VoyemuError("STATE_LOCK", "state directory unavailable");
-    }
-
-    if (directory.status() == os::DirectoryLock::Status::failed) {
-        throw VoyemuError("STATE_LOCK", "coordination failed");
-    }
-
-    if (directory.status() == os::DirectoryLock::Status::timeout) {
-        throw VoyemuError("STATE_LOCK_TIMEOUT", "state operation exceeded five seconds");
-    }
-
-    if (::unlink(pending.c_str()) != 0 && errno != ENOENT) {
-        throw VoyemuError("STATE_WRITE", "staging file of a terminated writer remains");
-    }
-
-    int fd = ::open(pending.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
-
-    if (fd < 0) {
-        throw VoyemuError("STATE_WRITE", "exclusive temporary file failed");
-    }
-
-    bool success = true;
-    std::size_t offset = 0;
-
-    while (offset < text.size()) {
-        auto written = ::write(fd, text.data() + offset, text.size() - offset);
-
-        if (written < 0 && errno == EINTR) {
-            continue;
-        }
-
-        if (written <= 0) {
-            success = false;
-            break;
-        }
-
-        offset += static_cast<std::size_t>(written);
-    }
-
-    if (::fsync(fd) != 0) {
-        success = false;
-    }
-
-    ::close(fd);
-
-    if (!success || ::rename(pending.c_str(), path.c_str()) != 0) {
-        ::unlink(pending.c_str());
-        throw VoyemuError("STATE_WRITE", "atomic replace failed");
-    }
-
-    fd = ::open(path.parent_path().c_str(), O_RDONLY | O_CLOEXEC);
-
-    if (fd >= 0) {
-        ::fsync(fd);
-        ::close(fd);
-    }
-#endif
+    // A staging file that another process replaced is left to it.
+    const bool cleaned = staged && staged_unchanged(pending, *staged, text) &&
+                         std::filesystem::remove(pending, removal);
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 std::chrono::steady_clock::now() - started)
+                                 .count();
+    throw VoyemuError("STATE_WRITE",
+                      "atomic replace failed; error=" + std::to_string(replacement.error) +
+                              "; target=" + path.filename().string() +
+                              "; first_error=" + std::to_string(first_error) +
+                              "; attempts=" + std::to_string(attempts) +
+                              "; elapsed_ms=" + std::to_string(elapsed) + "; guard=" + guard +
+                              "; pending_cleaned=" + (cleaned ? "true" : "false"));
 }
 
 void write_private_json(const std::filesystem::path &path, const Json &value, std::size_t maximum) {

@@ -77,11 +77,12 @@ public:
 private:
     std::intptr_t handle_;
 };
-#ifndef _WIN32
-// Exclusive lock of a directory that the writers of its files take in turn until deadline: the
-// threads of this process queue in arrival order and processes wait blocked in the kernel, so a
-// writer that releases and takes the lock again does not starve a waiter. The OS releases the lock
-// when its holder exits. Windows writers coordinate through a named mutex per file instead.
+// Exclusive lock of a directory that the readers and writers of its files take in turn until
+// deadline: the threads of this process queue in arrival order and processes wait blocked in the
+// kernel, so a holder that releases and takes the lock again does not starve a waiter. The OS
+// releases the lock when its holder exits. POSIX locks the directory with flock; Windows, which
+// cannot lock a directory, waits for a named mutex of the canonical directory and the current
+// user. The lock is not recursive, and its holder releases it in the thread that took it.
 class DirectoryLock {
 public:
     enum class Status {
@@ -101,13 +102,19 @@ public:
     Status status() const;
 
 private:
+    // Waits until this holder is the first in the arrival order of the threads of this process
+    // waiting for the key device_, inode_; false at deadline.
+    bool enter_queue(std::chrono::steady_clock::time_point deadline);
+    // Releases the host lock and leaves the arrival order.
     void leave_queue();
+    void release_handle();
 
-    int handle_ = -1;
+    // The directory descriptor on POSIX, the mutex handle on Windows.
+    std::intptr_t handle_ = -1;
     Status status_ = Status::failed;
+    // The directory identity on POSIX, the leading bytes of the mutex name digest on Windows.
     std::uint64_t device_ = 0, inode_ = 0, ticket_ = 0;
 };
-#endif
 // Creates an empty file at path owned by and private to the current user: the private state
 // security of Voyemu on Windows, mode 0600 elsewhere; false when path exists or cannot be created.
 bool create_private_file(const std::filesystem::path &path);

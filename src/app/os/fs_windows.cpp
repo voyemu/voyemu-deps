@@ -1,6 +1,7 @@
 #include "cli_messages.hpp"
 #include "fs.hpp"
 #include "os/current_user_windows.hpp"
+#include "os/digest.hpp"
 #include "os/private_state_security.hpp"
 #include <cstdlib>
 #include <cstring>
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include <algorithm>
+#include <chrono>
 
 #include <fcntl.h>
 
@@ -596,6 +598,92 @@ FileLock::~FileLock() {
 
 bool FileLock::held() const {
     return reinterpret_cast<HANDLE>(handle_) != INVALID_HANDLE_VALUE;
+}
+
+DirectoryLock::DirectoryLock(const std::filesystem::path &directory,
+                             std::chrono::steady_clock::time_point deadline)
+    : handle_(0) {
+    std::error_code error;
+    const auto canonical = std::filesystem::canonical(std::filesystem::absolute(directory), error);
+
+    if (error || !std::filesystem::is_directory(canonical, error) || error) {
+        status_ = Status::unavailable;
+
+        return;
+    }
+
+    // One name per directory however a caller spells it: NTFS compares names without case.
+    auto name = canonical.lexically_normal().make_preferred().wstring();
+    const auto folded_size = LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_LOWERCASE, name.data(),
+                                           static_cast<int>(name.size()), nullptr, 0, nullptr,
+                                           nullptr, 0);
+    std::wstring folded(folded_size > 0 ? static_cast<std::size_t>(folded_size) : 0, L'\0');
+    CurrentUser user;
+
+    if (folded_size <= 0 ||
+        !LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_LOWERCASE, name.data(),
+                       static_cast<int>(name.size()), folded.data(), folded_size, nullptr, nullptr,
+                       0) ||
+        user.read() != CurrentUser::Reading::read || !IsValidSid(user.sid())) {
+        return;
+    }
+
+    // The user is part of the name: the Local namespace is shared by the users of a session.
+    Sha256 hash;
+    hash.update(folded.data(), folded.size() * sizeof(wchar_t));
+    hash.update(user.sid(), GetLengthSid(user.sid()));
+    const auto digest = hash.finish();
+
+    for (std::size_t index = 0; index < 8; ++index) {
+        device_ = device_ << 8 | digest[index];
+        inode_ = inode_ << 8 | digest[8 + index];
+    }
+
+    if (!enter_queue(deadline)) {
+        status_ = Status::timeout;
+        leave_queue();
+
+        return;
+    }
+
+    const auto hex = hex_digest(digest);
+    const auto mutex = CreateMutexW(
+            nullptr, FALSE,
+            (L"Local\\Voyemu.StateDirectory." + std::wstring(hex.begin(), hex.end())).c_str());
+
+    if (!mutex) {
+        leave_queue();
+
+        return;
+    }
+
+    handle_ = reinterpret_cast<std::intptr_t>(mutex);
+    const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now());
+    const auto result = WaitForSingleObject(mutex, static_cast<DWORD>(std::clamp<std::int64_t>(
+                                                           remaining.count(), 0, INFINITE - 1)));
+
+    // A holder that exited without releasing the mutex abandoned it, as an exiting POSIX holder
+    // releases its flock.
+    if (result == WAIT_OBJECT_0 || result == WAIT_ABANDONED) {
+        status_ = Status::held;
+
+        return;
+    }
+
+    status_ = result == WAIT_TIMEOUT ? Status::timeout : Status::failed;
+    leave_queue();
+}
+
+void DirectoryLock::release_handle() {
+    if (handle_) {
+        if (status_ == Status::held) {
+            ReleaseMutex(reinterpret_cast<HANDLE>(handle_));
+        }
+
+        CloseHandle(reinterpret_cast<HANDLE>(handle_));
+        handle_ = 0;
+    }
 }
 
 bool link_exclusive(const std::filesystem::path &existing, const std::filesystem::path &link) {

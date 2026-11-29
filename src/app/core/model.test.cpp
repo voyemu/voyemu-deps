@@ -1,5 +1,5 @@
 #include "model.hpp"
-#include "os/private_json_reader.hpp"
+#include "os/fs.hpp"
 #include "process.hpp"
 #include <algorithm>
 #include <atomic>
@@ -14,11 +14,8 @@
 #include <stdexcept>
 #include <thread>
 #ifdef _WIN32
+#include <windows.h>
 #include <aclapi.h>
-#else
-#include <fcntl.h>
-#include <sys/file.h>
-#include <unistd.h>
 #endif
 using namespace voyemu;
 
@@ -297,18 +294,203 @@ static void state_replace_regressions(const std::filesystem::path &directory) {
     check(recovered.empty() && read_private_json(file).at("epoch") == 104 &&
                   !std::filesystem::exists(pending) && state_private(file, false),
           "staging file of a terminated writer blocked publication");
-    // A holder whose thread exits without releasing the lock abandons it.
-    std::optional<detail::PrivateJsonLock> abandoned;
-    std::thread([&] {
-        abandoned.emplace(file);
-    }).join();
-    const auto after_abandon = attempted({{"epoch", 105}});
-    check(after_abandon.empty() && read_private_json(file).at("epoch") == 105,
-          "abandoned state lock blocked publication");
 }
 #endif
 
+// The error code of action, or an empty one when it succeeds.
+static std::string failure_code(const std::function<void()> &action) {
+    try {
+        action();
+    } catch (const VoyemuError &error) {
+        return std::string(error.code());
+    }
+
+    return {};
+}
+
+// The unified state store: readers and writers of one directory take its lock in turn, wait for it
+// at most five seconds and always see one whole published file.
+static void state_lock_regressions(const std::filesystem::path &dir, const char *self) {
+    const auto file = dir / "locked-state.json", pending = dir / "locked-state.json.pending";
+
+    write_private_json(file, {{"epoch", 1}});
+    std::optional<os::DirectoryLock> held(
+            std::in_place, dir, std::chrono::steady_clock::now() + std::chrono::seconds(1));
+    assert(held->status() == os::DirectoryLock::Status::held);
+    // A reader and a writer wait for the holder of the directory lock and then proceed.
+    auto writer = std::async(std::launch::async, [&] {
+        write_private_json(file, {{"epoch", 2}});
+    });
+    auto reader = std::async(std::launch::async, [&] {
+        return read_private_json(file).at("epoch").get<int>();
+    });
+    assert(writer.wait_for(std::chrono::milliseconds(200)) == std::future_status::timeout &&
+           reader.wait_for(std::chrono::milliseconds(0)) == std::future_status::timeout &&
+           !std::filesystem::exists(pending));
+    held.reset();
+    writer.get();
+    const auto seen = reader.get();
+    assert((seen == 1 || seen == 2) && read_private_json(file).at("epoch") == 2);
+    // A holder that keeps the lock past five seconds fails both with STATE_LOCK_TIMEOUT.
+    held.emplace(dir, std::chrono::steady_clock::now() + std::chrono::seconds(1));
+    assert(held->status() == os::DirectoryLock::Status::held);
+    const auto begin = std::chrono::steady_clock::now();
+    auto timed_writer = std::async(std::launch::async, [&] {
+        return failure_code([&] {
+            write_private_json(file, {{"epoch", 3}});
+        });
+    });
+    auto timed_reader = std::async(std::launch::async, [&] {
+        return failure_code([&] {
+            (void)read_private_json(file);
+        });
+    });
+    const auto writer_code = timed_writer.get(), reader_code = timed_reader.get();
+    const auto waited = std::chrono::steady_clock::now() - begin;
+    held.reset();
+    assert(writer_code == "STATE_LOCK_TIMEOUT" && reader_code == "STATE_LOCK_TIMEOUT" &&
+           waited >= std::chrono::milliseconds(4900) && waited < std::chrono::seconds(30) &&
+           read_private_json(file).at("epoch") == 2 && !std::filesystem::exists(pending));
+    // Concurrent readers see one whole record while a writer replaces it.
+    std::atomic<bool> writer_done = false;
+    std::exception_ptr writer_error, reader_error;
+    std::size_t reads = 0;
+    std::thread publisher([&] {
+        try {
+            for (int epoch = 3; epoch <= 130; ++epoch) {
+                write_private_json(file, {{"epoch", epoch}});
+            }
+        } catch (...) {
+            writer_error = std::current_exception();
+        }
+
+        writer_done = true;
+    });
+
+    do {
+        try {
+            const auto epoch = read_private_json(file, 128).at("epoch").get<int>();
+            assert(epoch >= 2 && epoch <= 130);
+            ++reads;
+        } catch (...) {
+            reader_error = std::current_exception();
+            break;
+        }
+    } while (!writer_done);
+
+    publisher.join();
+
+    if (writer_error || reader_error) {
+        std::rethrow_exception(writer_error ? writer_error : reader_error);
+    }
+
+    assert(reads > 0 && read_private_json(file).at("epoch") == 130);
+    // Readers of this process and writers of another one exclude each other through the lock.
+    ProcessSpec process;
+    process.executable = std::filesystem::canonical(self);
+    process.arguments = {"--state-writer", file.string()};
+    process.directory = dir;
+    process.output = dir / "writer.log";
+    auto child = ChildProcess::launch(process);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    reads = 0;
+
+    while (child.alive() && std::chrono::steady_clock::now() < deadline) {
+        const auto epoch = read_private_json(file, 128).at("epoch").get<int>();
+        assert(epoch >= 130 && epoch <= 258);
+        ++reads;
+    }
+
+    const bool child_terminal = !child.alive();
+
+    if (!child_terminal) {
+        child.terminate(1000);
+    }
+
+    if (!child_terminal || child.exit_code() != 0 || !reads ||
+        read_private_json(file).at("epoch") != 258) {
+        throw std::runtime_error("cross-process state coordination failed");
+    }
+
+    // A holder that dies releases the lock, and its staging file does not block the next writer.
+    const auto ready = dir / "holder.ready";
+    process.arguments = {"--hold-state-lock", dir.string(), ready.string()};
+    process.output = dir / "holder.log";
+    auto holder = ChildProcess::launch(process);
+    const auto held_by_child = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+
+    while (!std::filesystem::exists(ready) && holder.alive() &&
+           std::chrono::steady_clock::now() < held_by_child) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    assert(std::filesystem::exists(ready));
+    auto blocked = std::async(std::launch::async, [&] {
+        write_private_json(file, {{"epoch", 259}});
+    });
+    assert(blocked.wait_for(std::chrono::milliseconds(200)) == std::future_status::timeout);
+    holder.terminate(0);
+    blocked.get();
+    assert(read_private_json(file).at("epoch") == 259 && !std::filesystem::exists(pending));
+    // A directory at the staging path is no staging file of a dead writer: publication fails and
+    // leaves both in place.
+    assert(std::filesystem::create_directory(pending));
+    assert(failure_code([&] {
+               write_private_json(file, {{"epoch", 260}});
+           }) == "STATE_WRITE" &&
+           std::filesystem::is_directory(pending) && read_private_json(file).at("epoch") == 259);
+    std::filesystem::remove(pending);
+    // Every host rejects a state file with a second name.
+    const auto alias = dir / "hardlink-state.json";
+    std::filesystem::create_hard_link(file, alias);
+    assert(failure_code([&] {
+               (void)read_private_json(file);
+           }) == "STATE_PATH" &&
+           failure_code([&] {
+               (void)read_private_json(alias);
+           }) == "STATE_PATH");
+    std::filesystem::remove(alias);
+    assert(failure_code([&] {
+               (void)read_private_json(file, 1);
+           }) == "STATE_EXTENT");
+}
+
 int main(int argc, char **argv) try {
+    if (argc == 3 && std::string_view(argv[1]) == "--state-writer") {
+        try {
+            for (int epoch = 131; epoch <= 258; ++epoch) {
+                write_private_json(argv[2], {{"epoch", epoch}});
+            }
+
+            return 0;
+        } catch (const std::exception &error) {
+            std::cerr << error.what() << '\n';
+
+            return 1;
+        }
+    }
+
+    // Holds the lock of a state directory until terminated, after leaving a staging file.
+    if (argc == 4 && std::string_view(argv[1]) == "--hold-state-lock") {
+        const os::DirectoryLock lock(argv[2],
+                                     std::chrono::steady_clock::now() + std::chrono::seconds(5));
+
+        if (lock.status() != os::DirectoryLock::Status::held) {
+            return 1;
+        }
+
+        {
+            std::ofstream(std::filesystem::path(argv[2]) / "locked-state.json.pending",
+                          std::ios::binary)
+                    << "{\"epoch\":";
+            std::ofstream(argv[3], std::ios::binary) << "held\n";
+        }
+
+        for (;;) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
+    }
+
 #ifdef _WIN32
     if (argc == 3 && std::string_view(argv[1]) == "--replace-regression") {
         try {
@@ -326,23 +508,6 @@ int main(int argc, char **argv) try {
             return 1;
         }
     }
-
-    if (argc == 3 && std::string_view(argv[1]) == "--state-writer") {
-        try {
-            for (int epoch = 131; epoch <= 258; ++epoch) {
-                write_private_json(argv[2], {{"epoch", epoch}});
-            }
-
-            return 0;
-        } catch (const std::exception &error) {
-            std::cerr << error.what() << '\n';
-
-            return 1;
-        }
-    }
-#else
-    (void)argc;
-    (void)argv;
 #endif
     assert(valid_profile_name("vehicle-11-language-20260101-1.2.3"));
     assert(valid_profile_name("android-11-1.0.0") && valid_profile_name("free_2021.13"));
@@ -829,127 +994,8 @@ int main(int argc, char **argv) try {
 #ifdef _WIN32
     state_replace_regressions(dir);
     state_privacy_regressions(dir);
-    const auto shared = dir / "reader-state.json";
-    const Json old_record = {{"epoch", 1}}, new_record = {{"epoch", 2}};
-    write_private_json(shared, old_record);
-    std::promise<void> attempting, finished;
-    auto attempted = attempting.get_future(), completed = finished.get_future();
-    std::thread blocked_writer;
-    bool blocked = false;
-    {
-        detail::PrivateJsonReader held(shared, 128);
-        blocked_writer = std::thread([&] {
-            attempting.set_value();
-            try {
-                write_private_json(shared, new_record);
-                finished.set_value();
-            } catch (...) {
-                finished.set_exception(std::current_exception());
-            }
-        });
-        attempted.get();
-        blocked = completed.wait_for(std::chrono::milliseconds(100)) == std::future_status::timeout;
-        assert(Json::parse(held.text()) == old_record);
-    }
-    blocked_writer.join();
-
-    if (!blocked) {
-        std::cerr << "held reader failed to fence publication\n";
-
-        return 1;
-    }
-
-    completed.get();
-    assert(read_private_json(shared) == new_record);
-    std::atomic<bool> writer_done = false;
-    std::exception_ptr writer_error, reader_error;
-    std::thread writer([&] {
-        try {
-            for (int epoch = 3; epoch <= 130; ++epoch) {
-                write_private_json(shared, {{"epoch", epoch}});
-            }
-        } catch (...) {
-            writer_error = std::current_exception();
-        }
-
-        writer_done = true;
-    });
-
-    do {
-        try {
-            const auto current = read_private_json(shared, 128);
-            assert(current.at("epoch").is_number_integer());
-        } catch (...) {
-            reader_error = std::current_exception();
-            break;
-        }
-    } while (!writer_done);
-
-    writer.join();
-
-    if (writer_error || reader_error) {
-        try {
-            std::rethrow_exception(writer_error ? writer_error : reader_error);
-        } catch (const std::exception &error) {
-            std::cerr << "concurrent state publication failed: " << error.what() << '\n';
-
-            return 1;
-        }
-    }
-
-    ProcessSpec process;
-    process.executable = std::filesystem::canonical(argv[0]);
-    process.arguments = {"--state-writer", shared.string()};
-    process.directory = dir;
-    process.output = dir / "writer.log";
-    auto child = ChildProcess::launch(process);
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
-    std::exception_ptr process_read_error;
-    std::size_t reads = 0;
-
-    while (child.alive() && std::chrono::steady_clock::now() < deadline) {
-        try {
-            read_private_json(shared, 128);
-            ++reads;
-        } catch (...) {
-            process_read_error = std::current_exception();
-            break;
-        }
-    }
-
-    const bool child_terminal = !child.alive();
-
-    if (!child_terminal) {
-        child.terminate(1000);
-    }
-
-    if (!child_terminal || child.exit_code() != 0 || process_read_error || !reads) {
-        if (process_read_error) {
-            try {
-                std::rethrow_exception(process_read_error);
-            } catch (const std::exception &error) {
-                std::cerr << error.what() << '\n';
-            }
-        }
-
-        std::cerr << "cross-process state coordination failed\n";
-
-        return 1;
-    }
-
-    const auto alias = dir / "hardlink-state.json";
-    std::filesystem::create_hard_link(shared, alias);
-    rejects([&] {
-        read_private_json(shared);
-    });
-    rejects([&] {
-        detail::PrivateJsonReader held(alias, 128);
-    });
-    std::filesystem::remove(alias);
-    rejects([&] {
-        detail::PrivateJsonReader held(shared, 1);
-    });
 #endif
+    state_lock_regressions(dir, argv[0]);
     VehicleModel model(dir / "state.json", VehicleCatalog::qinggan09);
     assert(model.state()["raw_oem"] == initial_raw);
     model.patch({{"soc", 42},
@@ -985,26 +1031,12 @@ int main(int argc, char **argv) try {
     assert(VehicleModel(dir / "passion-state.json", VehicleCatalog::passion).state() ==
                    passion_model.state() &&
            std::filesystem::file_size(dir / "passion-state.json") > 128 * 1024);
-#ifndef _WIN32
     {
         // A writer terminated after creating its staging file leaves it behind.
         const auto file = dir / "replace-state.json", pending = dir / "replace-state.json.pending";
         { std::ofstream(pending, std::ios::binary) << "{\"epoch\":"; }
         write_private_json(file, {{"epoch", 1}});
         assert(read_private_json(file).at("epoch") == 1 && !std::filesystem::exists(pending));
-        assert((std::filesystem::status(file).permissions() & std::filesystem::perms::all) ==
-               (std::filesystem::perms::owner_read | std::filesystem::perms::owner_write));
-        // Writers wait for the lock another writer of the directory holds.
-        const int held = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-        assert(held >= 0 && ::flock(held, LOCK_EX) == 0);
-        auto waiting = std::async(std::launch::async, [&] {
-            write_private_json(file, {{"epoch", 2}});
-        });
-        assert(waiting.wait_for(std::chrono::milliseconds(200)) == std::future_status::timeout &&
-               read_private_json(file).at("epoch") == 1 && !std::filesystem::exists(pending));
-        ::close(held);
-        waiting.get();
-        assert(read_private_json(file).at("epoch") == 2);
         // Concurrent writers of one file publish whole records. They start together and write a few
         // records each, so no writer waits for more fsyncs than a loaded disk does in the lock
         // deadline.
@@ -1029,6 +1061,10 @@ int main(int argc, char **argv) try {
         assert(read_private_json(file).at("epoch").get<int>() % 100 == writes - 1 &&
                !std::filesystem::exists(pending));
     }
+#ifndef _WIN32
+    assert((std::filesystem::status(dir / "replace-state.json").permissions() &
+            std::filesystem::perms::all) ==
+           (std::filesystem::perms::owner_read | std::filesystem::perms::owner_write));
     // Missing parents of a private directory are private as well.
     ensure_private_directory(dir / "missing/parents/leaf");
 

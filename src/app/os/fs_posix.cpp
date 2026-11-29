@@ -4,10 +4,8 @@
 #include <cerrno>
 #include <condition_variable>
 #include <cstdlib>
-#include <deque>
 #include <fcntl.h>
 #include <iterator>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <stdio.h>
@@ -458,20 +456,6 @@ bool FileLock::held() const {
 }
 
 namespace {
-// The arrival order of the threads of this process waiting for each locked directory.
-struct DirectoryQueues {
-    std::mutex mutex;
-    std::condition_variable changed;
-    std::map<std::pair<std::uint64_t, std::uint64_t>, std::deque<std::uint64_t>> waiting;
-    std::uint64_t next = 0;
-};
-
-DirectoryQueues &directory_queues() {
-    static DirectoryQueues queues;
-
-    return queues;
-}
-
 // A blocking flock on a duplicate of the directory handle, which a helper thread waits in so the
 // caller can give up at its deadline; an abandoned attempt releases the lock as soon as it gets it.
 struct KernelWait {
@@ -487,7 +471,7 @@ DirectoryLock::DirectoryLock(const std::filesystem::path &directory,
     : handle_(::open(directory.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)) {
     struct stat info{};
 
-    if (handle_ < 0 || ::fstat(handle_, &info) != 0) {
+    if (handle_ < 0 || ::fstat(int(handle_), &info) != 0) {
         status_ = Status::unavailable;
         leave_queue();
 
@@ -496,31 +480,21 @@ DirectoryLock::DirectoryLock(const std::filesystem::path &directory,
 
     device_ = static_cast<std::uint64_t>(info.st_dev);
     inode_ = static_cast<std::uint64_t>(info.st_ino);
-    auto &queues = directory_queues();
-    {
-        std::unique_lock lock(queues.mutex);
-        ticket_ = ++queues.next;
-        auto &line = queues.waiting[{device_, inode_}];
-        line.push_back(ticket_);
 
-        if (!queues.changed.wait_until(lock, deadline, [&] {
-                return line.front() == ticket_;
-            })) {
-            lock.unlock();
-            status_ = Status::timeout;
-            leave_queue();
+    if (!enter_queue(deadline)) {
+        status_ = Status::timeout;
+        leave_queue();
 
-            return;
-        }
+        return;
     }
 
-    if (::flock(handle_, LOCK_EX | LOCK_NB) == 0) {
+    if (::flock(int(handle_), LOCK_EX | LOCK_NB) == 0) {
         status_ = Status::held;
 
         return;
     }
 
-    const int waiting = errno == EWOULDBLOCK ? ::fcntl(handle_, F_DUPFD_CLOEXEC, 0) : -1;
+    const int waiting = errno == EWOULDBLOCK ? ::fcntl(int(handle_), F_DUPFD_CLOEXEC, 0) : -1;
 
     if (waiting < 0) {
         status_ = Status::failed;
@@ -577,38 +551,11 @@ DirectoryLock::DirectoryLock(const std::filesystem::path &directory,
     }
 }
 
-DirectoryLock::~DirectoryLock() {
-    if (status_ == Status::held) {
-        leave_queue();
-    }
-}
-
-DirectoryLock::Status DirectoryLock::status() const {
-    return status_;
-}
-
-void DirectoryLock::leave_queue() {
+void DirectoryLock::release_handle() {
     if (handle_ >= 0) {
-        ::close(handle_);
+        ::close(int(handle_));
         handle_ = -1;
     }
-
-    if (!ticket_) {
-        return;
-    }
-
-    auto &queues = directory_queues();
-    {
-        std::lock_guard lock(queues.mutex);
-        const auto line = queues.waiting.find({device_, inode_});
-        std::erase(line->second, ticket_);
-
-        if (line->second.empty()) {
-            queues.waiting.erase(line);
-        }
-    }
-    ticket_ = 0;
-    queues.changed.notify_all();
 }
 
 bool link_exclusive(const std::filesystem::path &existing, const std::filesystem::path &link) {
