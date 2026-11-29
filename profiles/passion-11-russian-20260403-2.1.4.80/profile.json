@@ -2520,6 +2520,12 @@
       "mode": "0644"
     },
     {
+      "artifact": "files:car-audio-component-overrides",
+      "type": "file",
+      "target": "/system/etc/sysconfig/voyemu-passion-audio.xml",
+      "mode": "0644"
+    },
+    {
       "artifact": "component:view-observation",
       "type": "file",
       "target": "/system/framework/framework.jar",
@@ -4187,6 +4193,9 @@
   "files": {
     "framework-libraries": {
       "file": "voyemu-framework.xml"
+    },
+    "car-audio-component-overrides": {
+      "file": "car-audio-component-overrides.xml"
     },
     "usb-drive-fstab": {
       "file": "usb-drive.fstab"
