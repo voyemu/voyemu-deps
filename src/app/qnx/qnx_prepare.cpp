@@ -198,12 +198,14 @@ std::string qnx_qinggan09_runtime(std::string_view source, std::string_view pers
         return qnx_kanzi_gauge_runtime(runtime);
     }
 
+    // The guest writes the Gauge launch of the supervisor config; the Kanzi observer is its switch.
     if (cluster_ui) {
-        const std::string marker = R"(if(o=="gauge")f=")";
+        const std::string marker = "VOYEMU_SUPERVISOR_CONFIG=owners ";
         const auto gauge = runtime.find(marker);
-        need(gauge != runtime.npos && runtime.find(marker, gauge + 1) == runtime.npos,
+        need(gauge != runtime.npos && runtime.find(marker, gauge + 1) == runtime.npos &&
+                     runtime.find("VOYEMU_SUPERVISOR_CLUSTER_UI=") == runtime.npos,
              "QNX_QINGGAN09_KANZI_GAUGE");
-        runtime.insert(gauge + marker.size(), "CLUSTER_UI=1 ");
+        runtime.insert(gauge + marker.size(), "VOYEMU_SUPERVISOR_CLUSTER_UI=1 ");
     }
 
     return runtime;

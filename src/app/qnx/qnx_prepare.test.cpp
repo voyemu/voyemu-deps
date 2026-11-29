@@ -6,9 +6,11 @@
 #include "qnx_guest_shell.hpp"
 #include "qnx_imagefs.hpp"
 #include "qnx_qinggan11.hpp"
+#include <array>
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <tuple>
 using namespace voyemu;
 
 int main(int argc, char **argv) {
@@ -407,10 +409,47 @@ function /bin/sleep { qm_test_steps=$((qm_test_steps+1)); }
 
             const auto observed = qnx_qinggan09_runtime(
                     source_text(source_root / "src/guest/qnx/qnx-runtime.sh"), owner_stage, true);
+            // The supervisor stage of each prepared script runs against a stand-in guest module,
+            // which requires the Kanzi Gauge switch exactly when the profile observes Gauge.
+            ensure_private_directory(source_root / ".local/build");
+            const auto scripts = std::filesystem::canonical(source_root / ".local/build") /
+                                 ("qnx-prepare-supervisor-" + random_token());
+            struct Cleanup {
+                std::filesystem::path root;
 
-            if (observed.find("if(o==\"gauge\")f=\"CLUSTER_UI=1 ") == observed.npos ||
-                assembled.find("CLUSTER_UI=1") != assembled.npos) {
-                throw std::runtime_error("A9 Kanzi observer must be scoped to Gauge");
+                ~Cleanup() {
+                    std::error_code ec;
+                    std::filesystem::remove_all(root, ec);
+                }
+            } scripts_cleanup{scripts};
+            ensure_private_directory(scripts);
+
+            for (const auto &[name, script, observer] :
+                 std::array<std::tuple<const char *, const std::string *, bool>, 4>{
+                         {{"assembled.sh", &assembled, false},
+                          {"observed.sh", &observed, true},
+                          {"assembled-as-observed.sh", &assembled, true},
+                          {"observed-as-assembled.sh", &observed, false}}}) {
+                {
+                    std::ofstream stream(scripts / name, std::ios::binary);
+                    stream << *script;
+                }
+                preload_test.arguments = {
+                        (source_root / "src/guest/qnx/persistent-supervisor.test.sh").string(),
+                        (scripts / name).string()};
+
+                if (observer) {
+                    preload_test.arguments.emplace_back("cluster-ui");
+                }
+
+                const auto result = execute(preload_test, 5000, 8192);
+                const bool matching = (script == &observed) == observer;
+
+                if (result.timed_out || (result.exit_code == 0) != matching) {
+                    throw std::runtime_error(
+                            std::string("A9 Kanzi observer must be scoped to Gauge: ") + name +
+                            " " + result.output);
+                }
             }
 
             // Every fetched original of a qinggan09 adapter profile has the ssplash slack.

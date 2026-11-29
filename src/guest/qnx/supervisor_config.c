@@ -2,7 +2,8 @@
  * Existing regular configs, including installed extensions, are never rewritten.
  * Explicit 64-bit ABI fields also keep host mocks correct on Windows LLP64.
  * QNX ABI: libc 0.2.189 unix/nto statvfs, fcntl, mount and mount_parse_generic_args.
- * This helper runs before OEM services. It never generates supervisor XML. */
+ * This helper runs before OEM services. It never generates supervisor XML; the owners mode only
+ * rewrites the config that clusterboot generated, see supervisor_owners.c. */
 #ifdef QSC_TEST
 #define QSC_API(name)
 #else
@@ -1123,6 +1124,8 @@ done:
     return rc;
 }
 
+#include "supervisor_owners.c"
+
 static void qse_supervisor_start(void) {
     const char *mode = qse_getenv("VOYEMU_SUPERVISOR_CONFIG");
 
@@ -1132,6 +1135,10 @@ static void qse_supervisor_start(void) {
 
     if (qsc_string(mode, "abort")) {
         qse_exit(qsc_geteuid() == 0 ? qsc_abort() : 125);
+    }
+
+    if (qsc_string(mode, "owners")) {
+        qse_exit(qsc_geteuid() == 0 ? qso_start() : 125);
     }
 
     if (!qsc_string(mode, "ensure")) {

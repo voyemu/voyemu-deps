@@ -5,7 +5,7 @@ work=${VOYEMU_SUPERVISOR_TEST_TMPDIR:-$root/.local/build/tmp}
 mkdir -p "$work"
 tmp=$(mktemp -d "$work/qnx-preload-test.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-sed -n '/^VOYEMU_STARTUP_EXTENSION=/,/^qm_ox() {/p' "${1:-$root/src/guest/qnx/persistent-runtime.sh}" | sed '$d' > "$tmp/stage.sh"
+sed -n '/^VOYEMU_STARTUP_EXTENSION=/,/^qm_sc() {/p' "${1:-$root/src/guest/qnx/persistent-runtime.sh}" | sed '$d' > "$tmp/stage.sh"
 # Redirect only the guest hook path; every other statement is the production excerpt.
 sed "s|/log/startup-extension.sh|$tmp/hook.sh|g" "$tmp/stage.sh" > "$tmp/source.sh"
 function /bin/ls { [ "$LD_PRELOAD" = /proc/boot/bin/Snapdragon.rgb ] && return "$implant_rc"; }

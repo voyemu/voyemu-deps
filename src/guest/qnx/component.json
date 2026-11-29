@@ -78,6 +78,8 @@
     "startup_extension.c",
     "startup_extension.h",
     "supervisor_config.c",
+    "supervisor_owners.c",
+    "supervisor_owners.h",
     "stream_pacing.h",
     "sysmgr_tool_install.c",
     "sysmgr_tool_launcher.sh",
