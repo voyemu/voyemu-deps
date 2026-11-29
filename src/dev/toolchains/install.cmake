@@ -6,11 +6,13 @@
 #
 # Usage: cmake [-DTOOLS=<group or tool>,...] -P src/dev/toolchains/install.cmake
 # Groups:
-#   voyemu  - everything to build, check and test Voyemu: build, lint and test (the default)
+#   voyemu  - everything to build, check, test and package Voyemu: build, lint, test and package (the
+#             default)
 #   profile - the APK tools of profile authoring: apktool, smali and baksmali
 #   build   - zig, cmake, ninja and jdk
 #   lint    - clangFormat, clangTidy, googleJavaFormat, checkstyle, errorProne and uncrustify
 #   test    - ksh on Linux
+#   package - sevenZip on Linux, the 7-Zip of src/dev/package/zip.cmake that packs every published ZIP
 cmake_minimum_required(VERSION 3.19)
 
 get_filename_component(root "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
@@ -211,6 +213,16 @@ function(install_tool tool)
         pin(url optionalTools jars ${tool} url)
         get_filename_component(jar "${url}" NAME)
         install_file("${tool}" ".local/toolchains/${tool}-${version}" "${jar}" optionalTools jars ${tool})
+    elseif(tool STREQUAL "sevenZip")
+        if(NOT host STREQUAL "linux-x64")
+            message(STATUS "The ZIP packer runs on Linux x64; no 7-Zip pin for ${host}")
+            return()
+        endif()
+        # The release tarball holds 7zz and its texts without a top-level directory.
+        pin(directory optionalTools linuxBuild sevenZip directory)
+        pin(binary optionalTools linuxBuild sevenZip binary)
+        install_archive("${tool}" "${directory}" optionalTools linuxBuild sevenZip)
+        executable("${root}/${directory}/${binary}")
     elseif(tool STREQUAL "ksh")
         if(NOT host STREQUAL "linux-x64")
             message(STATUS "KornShell comes with ${host}; no pin to install")
@@ -249,7 +261,7 @@ set(selected)
 foreach(entry IN LISTS TOOLS)
     if(entry STREQUAL "voyemu")
         list(APPEND selected zig cmake ninja jdk clangFormat clangTidy googleJavaFormat checkstyle errorProne
-             uncrustify ksh)
+             uncrustify ksh sevenZip)
     elseif(entry STREQUAL "profile")
         list(APPEND selected apktool smali baksmali)
     elseif(entry STREQUAL "build")
@@ -258,6 +270,8 @@ foreach(entry IN LISTS TOOLS)
         list(APPEND selected clangFormat clangTidy googleJavaFormat checkstyle errorProne uncrustify)
     elseif(entry STREQUAL "test")
         list(APPEND selected ksh)
+    elseif(entry STREQUAL "package")
+        list(APPEND selected sevenZip)
     else()
         list(APPEND selected "${entry}")
     endif()

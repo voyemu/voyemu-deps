@@ -91,7 +91,7 @@ for set in macos linux; do
     test -f ".local/toolchains/downloads/native/$sha.blob"
     grep -Fq -- '--retry 6 --retry-max-time 90 --max-time 60 -o .local/toolchains/java/libraries/library.jar' "$CALLS"
     expected=build
-    [[ "$set" == linux ]] && expected=build,test
+    [[ "$set" == linux ]] && expected=build,test,package
     test "$(head -n 1 "$CALLS")" == "install $expected"
     test ! -e .local/build/tmp/ci-fixture-ndk
     rm -rf .local

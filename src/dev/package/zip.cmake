@@ -1,0 +1,192 @@
+# Packs the tree INPUT into the new ZIP OUTPUT with the pinned 7-Zip of the developer tools; every ZIP that
+# Voyemu publishes is written here, so equal trees give equal bytes on every run, host time zone and
+# input time. A private copy of INPUT gets mode 755 for directories and for files the owner may execute,
+# 644 for other files, and the time TIME, seconds since 1970 in UTC, by default 1980-01-01 00:00. 7zz
+# packs the copy from a sorted list file with Deflate at level 9 or stores a file that Deflate does not
+# shrink, on one thread, with UTF-8 names, a DOS time and Unix modes and no extra fields; it orders the
+# entries by path components. Symbolic links stay links. Directory entries are written only with
+# DIRECTORIES=ON; without them an empty directory is an error. The result must list exactly the inputs
+# with the Store or Deflate method only, the two that the launcher reads, or OUTPUT is not written.
+#
+# 7zz is the sevenZip pin of src/app/toolchain.json, installed by
+# `cmake -DTOOLS=package -P src/dev/toolchains/install.cmake`; packing runs on Linux x64.
+#
+# Usage: cmake -DINPUT=<directory> -DOUTPUT=<zip> [-DTIME=<seconds>] [-DDIRECTORIES=ON]
+#        -P src/dev/package/zip.cmake
+cmake_minimum_required(VERSION 3.19)
+
+get_filename_component(root "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+
+if(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "The ZIP packer runs on Linux x64")
+endif()
+if(NOT INPUT OR NOT OUTPUT)
+    message(FATAL_ERROR "Usage: cmake -DINPUT=<directory> -DOUTPUT=<zip> [-DTIME=<seconds>] "
+                        "[-DDIRECTORIES=ON] -P src/dev/package/zip.cmake")
+endif()
+get_filename_component(input "${INPUT}" ABSOLUTE)
+get_filename_component(output "${OUTPUT}" ABSOLUTE)
+if(NOT IS_DIRECTORY "${input}" OR IS_SYMLINK "${input}")
+    message(FATAL_ERROR "INPUT is not a directory: ${input}")
+endif()
+if(EXISTS "${output}" OR IS_SYMLINK "${output}")
+    message(FATAL_ERROR "OUTPUT already exists: ${output}")
+endif()
+if(NOT DEFINED TIME)
+    set(TIME 315532800)
+endif()
+# A DOS time counts two-second steps from 1980-01-01.
+if(NOT TIME MATCHES "^[0-9]+$" OR TIME LESS 315532800 OR TIME GREATER 4354819198)
+    message(FATAL_ERROR "TIME must be whole seconds from 1980 to 2107: ${TIME}")
+endif()
+math(EXPR odd "${TIME} % 2")
+if(odd)
+    message(FATAL_ERROR "TIME must be even: a DOS time has two-second steps")
+endif()
+
+file(READ "${root}/src/app/toolchain.json" pins)
+string(JSON directory GET "${pins}" optionalTools linuxBuild sevenZip directory)
+string(JSON binary GET "${pins}" optionalTools linuxBuild sevenZip binary)
+string(JSON sha256 GET "${pins}" optionalTools linuxBuild sevenZip sha256)
+set(sevenzip "${root}/${directory}/${binary}")
+set(record "${root}/.local/toolchains/downloads/installed/sevenZip.sha256")
+set(recorded "")
+if(EXISTS "${record}")
+    file(READ "${record}" recorded)
+    string(STRIP "${recorded}" recorded)
+endif()
+if(NOT EXISTS "${sevenzip}" OR NOT recorded STREQUAL sha256)
+    message(FATAL_ERROR "The pinned 7-Zip is not installed: "
+                        "cmake -DTOOLS=package -P src/dev/toolchains/install.cmake")
+endif()
+
+get_filename_component(parent "${output}" DIRECTORY)
+get_filename_component(name "${output}" NAME)
+file(MAKE_DIRECTORY "${parent}")
+string(RANDOM LENGTH 12 token)
+set(work "${parent}/.${name}.${token}")
+set(stage "${work}/tree")
+set(list "${work}/entries")
+set(partial "${work}/archive.zip")
+
+function(fail message)
+    file(REMOVE_RECURSE "${work}")
+    message(FATAL_ERROR "${message}")
+endfunction()
+
+function(run)
+    execute_process(COMMAND ${ARGN} RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(NOT result EQUAL 0)
+        fail("${ARGV0} failed: ${out}${err}")
+    endif()
+    set(out "${out}" PARENT_SCOPE)
+endfunction()
+
+file(MAKE_DIRECTORY "${stage}")
+file(COPY "${input}/" DESTINATION "${stage}")
+# The input modes and times never reach the archive.
+run(find "${stage}" -type d -exec chmod 755 {} +)
+run(find "${stage}" -type f -perm -u=x -exec chmod 755 {} +)
+run(find "${stage}" -type f ! -perm -u=x -exec chmod 644 {} +)
+run(find "${stage}" -exec touch -h -d "@${TIME}" {} +)
+
+# One line per entry: its type (d, f or l), then its path. A name that a list file or a CMake list
+# cannot carry is refused.
+run(find "${stage}" -mindepth 1 -printf "%y %P\\n")
+if(out MATCHES "[;\\\\*?\r]")
+    fail("INPUT has a name with ; \\ * ? or a carriage return")
+endif()
+string(REPLACE "\n" ";" entries "${out}")
+list(SORT entries)
+set(expected)
+foreach(entry IN LISTS entries)
+    if(entry STREQUAL "")
+        continue()
+    endif()
+    string(SUBSTRING "${entry}" 0 1 type)
+    string(SUBSTRING "${entry}" 2 -1 path)
+    if(NOT type MATCHES "^[dfl]$")
+        fail("INPUT has an entry that is no file, directory or link: ${path}")
+    endif()
+    if(type STREQUAL "d" AND NOT DIRECTORIES)
+        continue()
+    endif()
+    list(APPEND expected "${path}")
+endforeach()
+list(SORT expected)
+if(NOT DIRECTORIES)
+    run(find "${stage}" -mindepth 1 -type d -empty -printf "%P\\n")
+    if(NOT out STREQUAL "")
+        fail("Empty directories need DIRECTORIES=ON: ${out}")
+    endif()
+endif()
+if(NOT expected)
+    fail("INPUT has no files: ${input}")
+endif()
+string(JOIN "\n" lines ${expected})
+file(WRITE "${list}" "${lines}\n")
+
+# 7zz writes local time; UTC keeps the DOS time equal to TIME.
+run("${CMAKE_COMMAND}" -E env TZ=UTC0 LC_ALL=C.UTF-8 "${sevenzip}" a -tzip -mm=Deflate -mx=9 -mmt=1 -mcu=on
+    -mtm=on -mtc=off -mta=off -mtp=2 -snl -scsUTF-8 -bd -bso0 -bsp0 "${partial}" "@${list}"
+    WORKING_DIRECTORY "${stage}")
+
+# The listing of 7zz: one Path and one Method per entry.
+run("${CMAKE_COMMAND}" -E env TZ=UTC0 LC_ALL=C.UTF-8 "${sevenzip}" l -ba -slt -scsUTF-8 "${partial}")
+string(REPLACE "\n" ";" lines "${out}")
+set(listed)
+foreach(line IN LISTS lines)
+    if(line MATCHES "^Path = (.*)$")
+        list(APPEND listed "${CMAKE_MATCH_1}")
+    elseif(line MATCHES "^Method = (.*)$" AND NOT CMAKE_MATCH_1 MATCHES "^(Store|Deflate)$")
+        fail("7zz used the method ${CMAKE_MATCH_1}, which the launcher does not read")
+    endif()
+endforeach()
+list(SORT listed)
+if(NOT listed STREQUAL expected)
+    fail("The archive does not list exactly the inputs")
+endif()
+
+# The central directory: method 0 or 8 and no extra field or comment in any entry.
+file(SIZE "${partial}" size)
+math(EXPR at "${size} - 22")
+file(READ "${partial}" end OFFSET ${at} LIMIT 22 HEX)
+if(NOT end MATCHES "^504b0506")
+    fail("The archive has a comment or no end of central directory")
+endif()
+function(number hex offset bytes out)
+    set(value 0)
+    math(EXPR index "${offset} + ${bytes} - 1")
+    while(index GREATER_EQUAL offset)
+        math(EXPR position "${index} * 2")
+        string(SUBSTRING "${hex}" ${position} 2 byte)
+        math(EXPR value "${value} * 256 + 0x${byte}")
+        math(EXPR index "${index} - 1")
+    endwhile()
+    set("${out}" "${value}" PARENT_SCOPE)
+endfunction()
+number("${end}" 10 2 count)
+number("${end}" 12 4 central_size)
+number("${end}" 16 4 central_offset)
+list(LENGTH expected inputs)
+if(NOT count EQUAL inputs)
+    fail("The archive has ${count} entries for ${inputs} inputs")
+endif()
+file(READ "${partial}" central OFFSET ${central_offset} LIMIT ${central_size} HEX)
+set(at 0)
+foreach(index RANGE 1 ${count})
+    math(EXPR position "${at} * 2")
+    string(SUBSTRING "${central}" ${position} 92 header)
+    number("${header}" 10 2 method)
+    number("${header}" 28 2 name_bytes)
+    number("${header}" 30 2 extra_bytes)
+    number("${header}" 32 2 comment_bytes)
+    if(NOT header MATCHES "^504b0102" OR NOT (method EQUAL 0 OR method EQUAL 8) OR extra_bytes OR
+       comment_bytes)
+        fail("Central directory entry ${index} is not a plain Store or Deflate entry")
+    endif()
+    math(EXPR at "${at} + 46 + ${name_bytes}")
+endforeach()
+
+file(RENAME "${partial}" "${output}")
+file(REMOVE_RECURSE "${work}")
