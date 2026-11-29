@@ -374,6 +374,28 @@ int main(int argc, char **argv) {
         write_qnx_host_asset(scratch / "moved", scratch / "again.zip", false, "macos-arm64");
         const auto asset = text(scratch / "asset.zip");
         check(text(scratch / "again.zip") == asset, "equal engines give equal assets");
+        // The tree that the workflow packs holds the same members as the stored archive.
+        write_qnx_host_tree(scratch / "moved", scratch / "tree", true, "macos-arm64");
+        check(failure([&] {
+                  write_qnx_host_tree(scratch / "moved", scratch / "tree", true, "macos-arm64");
+              }).starts_with("QNX_HOST:"),
+              "existing tree path rejected");
+        std::vector<std::string> members;
+
+        for (const auto &entry : std::filesystem::recursive_directory_iterator(scratch / "tree")) {
+            if (entry.is_regular_file()) {
+                members.push_back(
+                        entry.path().lexically_relative(scratch / "tree").generic_string());
+            }
+        }
+
+        std::sort(members.begin(), members.end());
+        check(members == std::vector<std::string>{"SOURCE-INFO.txt", "licenses/qemu/COPYING",
+                                                  "qemu-system-aarch64", "qnx-host.json"},
+              "the tree holds the engine files, the receipt and SOURCE-INFO.txt");
+        check(text(scratch / "tree/SOURCE-INFO.txt") == qnx_host_source_info("macos-arm64") &&
+                      text(scratch / "tree/qemu-system-aarch64") == files.at("qemu-system-aarch64"),
+              "the tree holds the member bytes");
         const auto sha = sha256_bytes(asset);
         const Json pin{{"url", "https://example.invalid/qnx-host.zip"}, {"sha256", sha}};
         check(qnx_host_prebuilt_pin(Json{{"prebuilt", {{"macos_arm64", pin}}}}, "macos_arm64") ==

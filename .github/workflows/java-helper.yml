@@ -27,8 +27,8 @@ jobs:
             - name: Select the pinned helper
               id: select
               run: bash src/dev/ci/java-helper-select.sh .local/build/java-helper/SHA256SUMS
-            # Restores or installs the JDK of the linux set and, as source-fixture inputs, the pinned Maven
-            # libraries, build tools and platform JAR.
+            # Restores or installs the JDK and the 7-Zip of the ZIP packer of the linux set and, as source-fixture
+            # inputs, the pinned Maven libraries, build tools and platform JAR.
             - uses: ./.github/actions/toolchains
               with:
                   set: linux

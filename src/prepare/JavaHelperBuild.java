@@ -686,10 +686,31 @@ public final class JavaHelperBuild {
 
     private record Dep(String name, String filename, String sha, Path path) {}
 
+    // Packs the tree into the new archive zip with the ZIP packer src/dev/package/zip.cmake of
+    // ROOT on the pinned CMake of Linux, where every published ZIP is packed.
+    private static void pack(Path root, Path tree, Path zip) throws Exception {
+        Path manifest = root.resolve("src/app/toolchain.json");
+        Map<String, Object> tools =
+                Json.obj(Json.object(Json.parse(Files.readString(manifest))), "optionalTools");
+        String directory = Json.str(Json.obj(Json.obj(tools, "linuxBuild"), "cmake"), "directory");
+        Path cmake = root.resolve(directory).resolve("bin/cmake");
+
+        need(Files.isExecutable(cmake), "the pinned CMake of Linux packs the archive: " + cmake);
+        Process process =
+                new ProcessBuilder(
+                                cmake.toString(),
+                                "-DINPUT=" + tree,
+                                "-DOUTPUT=" + zip,
+                                "-P",
+                                root.resolve("src/dev/package/zip.cmake").toString())
+                        .inheritIO()
+                        .start();
+        need(process.waitFor() == 0, "the ZIP packer failed for " + zip.getFileName());
+    }
+
     // The java-helper asset: the helper of ROOT built offline from LIBRARIES and the SDK JARs of
-    // ROOT/.local/toolchains/java-sdk, written as OUTPUT/java-helper.zip with sorted entries and
-    // the earliest ZIP time. d8.jar and apksigner.jar stay out; preparation adds them from its
-    // own Java SDK.
+    // ROOT/.local/toolchains/java-sdk, packed by the ZIP packer as OUTPUT/java-helper.zip.
+    // d8.jar and apksigner.jar stay out; preparation adds them from its own Java SDK.
     private static void asset(Path root, Path libraries, Path output) throws Exception {
         need(!Files.exists(output, LinkOption.NOFOLLOW_LINKS), "fresh asset output required");
         Path helper = output.resolve("helper");
@@ -716,27 +737,23 @@ public final class JavaHelperBuild {
             }
         }
 
-        try (var out =
-                new java.util.zip.ZipOutputStream(
-                        Files.newOutputStream(
-                                output.resolve("java-helper.zip"),
-                                StandardOpenOption.CREATE_NEW))) {
-            for (var e : entries.entrySet()) {
-                ZipEntry entry = new ZipEntry(e.getKey());
-                entry.setTimeLocal(java.time.LocalDateTime.of(1980, 1, 1, 0, 0));
-                out.putNextEntry(entry);
-                out.write(Files.readAllBytes(e.getValue()));
-                out.closeEntry();
-            }
+        Path tree = output.resolve("java-helper");
+
+        for (var e : entries.entrySet()) {
+            Path file = tree.resolve(e.getKey());
+            Files.createDirectories(file.getParent());
+            Files.copy(e.getValue(), file);
         }
 
         removeOwned(helper);
+        pack(root, tree, output.resolve("java-helper.zip"));
+        removeOwned(tree);
         System.out.println(sha(output.resolve("java-helper.zip")) + "  java-helper.zip");
     }
 
     public static void main(String[] args) throws Exception {
-        // ZipOutputStream writes entry times through the default time zone; UTC keeps the archive
-        // bytes the same on every host and runner.
+        // JarOutputStream writes entry times through the default time zone; UTC keeps the JAR bytes
+        // the same on every host and runner.
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
 
         if (args.length == 4 && args[0].equals("asset")) {

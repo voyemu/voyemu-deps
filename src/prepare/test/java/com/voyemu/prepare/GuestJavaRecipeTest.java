@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.TreeMap;
 
 public final class GuestJavaRecipeTest {
     private static void check(boolean value, String message) {
@@ -117,7 +118,16 @@ public final class GuestJavaRecipeTest {
 
         Path output = root.resolve("recipe");
         GuestJavaRecipe.main(new String[] {root.toString(), sdk.toString(), output.toString()});
-        Map<String, byte[]> entries = NativeCore.entries(output.resolve("android-java.zip"));
+        // The recipe writes the tree that the workflow packs into android-java.zip.
+        check(
+                !Files.exists(output.resolve("android-java.zip")),
+                "the recipe leaves packing to the ZIP packer");
+        Map<String, byte[]> entries = new TreeMap<>();
+
+        for (var file : FilesSupport.tree(output.resolve("android-java")).entrySet()) {
+            entries.put(file.getKey(), Files.readAllBytes(file.getValue()));
+        }
+
         String indexText = new String(entries.get("index.json"), StandardCharsets.UTF_8);
         Map<String, Object> index = Json.object(Json.parse(indexText));
         check(

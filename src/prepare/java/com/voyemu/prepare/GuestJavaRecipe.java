@@ -11,9 +11,10 @@ import java.util.TreeMap;
 
 /**
  * The android-java recipe: compiles the guest Java units of every public profile and the UI
- * observer with javac and D8 of the JDK it runs on and writes OUTPUT/android-java.zip with
- * KEY/classes*.dex, observer/classes.dex and index.json. The workflow runs it with the pinned JDK;
- * no OEM input is read.
+ * observer with javac and D8 of the JDK it runs on and writes the tree OUTPUT/android-java with
+ * KEY/classes*.dex, observer/classes.dex and index.json, which the workflow packs into
+ * android-java.zip with the ZIP packer src/dev/package/zip.cmake. The workflow runs it with the
+ * pinned JDK; no OEM input is read.
  */
 public final class GuestJavaRecipe {
     private GuestJavaRecipe() {}
@@ -136,7 +137,15 @@ public final class GuestJavaRecipe {
         observerEntry.put("sources", observerSources);
         index.put("observer", observerEntry);
         entries.put("index.json", (Json.write(index) + "\n").getBytes(StandardCharsets.UTF_8));
-        NativeCore.zip(output.resolve("android-java.zip"), entries, false);
+        Path tree = output.resolve("android-java");
+
+        for (var entry : entries.entrySet()) {
+            NativeCore.safeEntry(entry.getKey());
+            Path file = Storage.confined(tree, entry.getKey());
+            Storage.directory(file.getParent());
+            Files.write(file, entry.getValue());
+        }
+
         remove(work);
     }
 

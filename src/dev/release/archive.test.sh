@@ -5,11 +5,11 @@
 # info operation with the version and release date, list, check of a fixture machine, deps --offline and
 # build --offline; then the archive times of the release date without SOURCE_DATE_EPOCH; last, the
 # Homebrew formula and the release notes of a beta and a stable version.
-# Usage: archive.test.sh CMAKE BUILD JAR
+# Usage: archive.test.sh CMAKE BUILD
 set -euo pipefail
-cmake=${1:?cmake required}
+export CMAKE=${1:?cmake required}
+cmake=$CMAKE
 build=${2:?build directory required}
-export JAR=${3:?jar tool required}
 project=$(cd "$(dirname "$0")/../../.." && pwd -P)
 script="$project/src/dev/release/archive.sh"
 mkdir -p "$project/.local/build/jobs"
@@ -54,7 +54,11 @@ grep -qx "$top/voyemu" "$work/entries" || fail "tar launcher"
     fail "tar times"
 [[ "$(tar -tvJf "$tarball" | grep " $top/voyemu$" | cut -c1-10)" == -rwxr-xr-x ]] || fail "launcher mode"
 unzip -Z1 "$work/first/$windows.zip" > "$work/zip-entries"
-LC_ALL=C sort -c "$work/zip-entries" || fail "zip entries are not sorted"
+# The ZIP packer orders the entries by path components: a directory before a sibling that extends its name.
+sed 's|/|\x01|g' "$work/zip-entries" | LC_ALL=C sort -c || fail "zip entries are not sorted"
+zipinfo -T "$work/first/$windows.zip" | grep '^-' > "$work/zip-listing"
+[[ "$(awk '{print $7}' "$work/zip-listing" | sort -u)" == 20260101.000000 ]] || fail "zip times"
+[[ "$(grep " $top/voyemu.exe$" "$work/zip-listing" | cut -c1-10)" == -rwxr-xr-x ]] || fail "zip launcher mode"
 listed=$(cut -d/ -f2 "$work/zip-entries" | grep -vx voyemu.exe | LC_ALL=C sort -u)
 [[ "$listed" == "$expected" ]] || fail "zip top level: $listed"
 grep -qx "$top/voyemu.exe" "$work/zip-entries" || fail "zip launcher"

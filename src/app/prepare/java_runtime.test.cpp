@@ -173,8 +173,17 @@ int main(int argc, char **) {
               "a recipe output that differs from the pin is rejected");
         std::cout << "PASS recipe\n";
 
-        // The fake developer JDK is a pair of POSIX shell scripts.
-        if (!voyemu::os::host_windows) {
+        // The recipe packs with the ZIP packer of Linux; other hosts need the published asset.
+        if (voyemu::os::platform_name != "Linux") {
+            const auto foreign_host = scratch / "foreign-host";
+            ensure_private_directory(foreign_host / "src");
+            check(failure([&] {
+                      install_java_runtime(foreign_host, pins, false, 0, missing);
+                  }).starts_with("JAVA_RUNTIME_ASSET_MISSING:"),
+                  "the recipe runs on Linux only");
+            std::cout << "PASS recipe host\n";
+        } else {
+            // The fake developer JDK is a pair of POSIX shell scripts.
             // The recipe itself runs javac and java of the developer JDK within the bounds of
             // artifact preparation; this JDK only writes the pinned archive.
             const auto linked = scratch / "linked";

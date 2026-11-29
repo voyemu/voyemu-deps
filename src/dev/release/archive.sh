@@ -1,12 +1,14 @@
 #!/bin/bash
 # Builds the release archive of one host: the launcher and notices/ that
 # `cmake --install BUILD --component Runtime --prefix STAGE` installs, and profiles/ and the root texts
-# of the HEAD commit under the top-level directory voyemu-VERSION. Entries are sorted, directories have
-# mode 755, files 644 and the launcher 755, owner and group are 0, and every time is 00:00 UTC of the
-# VOYEMU_RELEASE_DATE of src/app/CMakeLists.txt in HEAD, or SOURCE_DATE_EPOCH when it is set, so a rerun
-# writes the same bytes. OUTPUT receives voyemu-VERSION-HOST.tar.xz for macos-arm64 and linux-x64 or
-# voyemu-VERSION-HOST.zip for windows-x64 and its .sha256 file. Runs on Linux with git, GNU tar and xz;
-# the zip needs the jar tool of the pinned JDK in $JAR.
+# of the HEAD commit under the top-level directory voyemu-VERSION. Entries are sorted, in the zip by path
+# components, directories have mode 755, files 644 and the launcher 755, owner and group are 0, and every
+# time is 00:00 UTC of the VOYEMU_RELEASE_DATE of src/app/CMakeLists.txt in HEAD, or SOURCE_DATE_EPOCH
+# when it is set, in the zip in the 2-second steps of a DOS time, so a rerun writes the same bytes.
+# OUTPUT receives voyemu-VERSION-HOST.tar.xz for macos-arm64 and linux-x64 or voyemu-VERSION-HOST.zip for
+# windows-x64 and its .sha256 file. Runs on Linux with git, GNU tar and xz; the ZIP packer
+# src/dev/package/zip.cmake packs the zip with the CMake in $CMAKE, by default cmake, and the pinned
+# 7-Zip of the package tools.
 # Usage: archive.sh VERSION HOST STAGE OUTPUT
 set -euo pipefail
 version=${1:?version required}
@@ -47,10 +49,11 @@ if [[ "$extension" == tar.xz ]]; then
     tar --create --format=gnu --no-recursion --owner=0 --group=0 --numeric-owner --mtime="@$epoch" \
         --files-from=entries | xz --threads=1 > "$archive.part"
 else
-    # jar writes only the listed files, in list order, with the given time and no owner.
-    find "$name" -type f | LC_ALL=C sort > entries
-    "${JAR:?jar tool of the pinned JDK required}" --create --no-manifest \
-        --date="$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)" --file "$archive.part" @entries
+    # The ZIP packer of every published ZIP writes file entries only, ordered by path components.
+    mkdir zip
+    mv "$name" zip/
+    "${CMAKE:-cmake}" "-DINPUT=$work/zip" "-DOUTPUT=$archive.part" "-DTIME=$((epoch - epoch % 2))" \
+        -P "$project/src/dev/package/zip.cmake"
 fi
 mv "$archive.part" "$archive"
 (cd "$output" && sha256sum "$file" > "$file.sha256")

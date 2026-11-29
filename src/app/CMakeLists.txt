@@ -698,8 +698,8 @@ if(BUILD_TESTING)
     if(VOYEMU_LINUX)
         # Every published ZIP is packed on Linux by the pinned 7-Zip of the package tools.
         voyemu_add_test(zip_packer LABELS host TIMEOUT 60 COMMAND ${CMAKE_COMMAND} "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/zip-packer" -P "${voyemu_project_root}/src/dev/package/zip.test.cmake")
-        # The release workflow packs every archive on Linux with git, GNU tar, xz and the jar of the pinned JDK.
-        voyemu_add_test(release_archive LABELS host TIMEOUT 300 COMMAND bash "${voyemu_project_root}/src/dev/release/archive.test.sh" "${CMAKE_COMMAND}" "${CMAKE_BINARY_DIR}" "${voyemu_jdk}/bin/jar")
+        # The release workflow packs every archive on Linux with git, GNU tar, xz and the ZIP packer.
+        voyemu_add_test(release_archive LABELS host TIMEOUT 300 COMMAND bash "${voyemu_project_root}/src/dev/release/archive.test.sh" "${CMAKE_COMMAND}" "${CMAKE_BINARY_DIR}")
     endif()
     add_executable(source_edits_test prepare/source_edits.test.cpp)
     target_link_libraries(source_edits_test PRIVATE voyemu_zip)

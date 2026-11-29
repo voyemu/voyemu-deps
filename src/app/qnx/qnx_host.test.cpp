@@ -1051,7 +1051,7 @@ int main(int argc, char **argv) {
             }
 
             // The qnx-host workflow builds the engine from the recipe even when a prebuilt pin
-            // exists and packs the installed directory with its receipt into the release asset.
+            // exists and writes the installed directory with its receipt as the asset tree.
             if ((argc == 3 || argc == 4) && std::string(argv[1]) == "--source-root") {
                 const auto actual = std::filesystem::canonical(argv[2]);
                 const auto installed = install_qnx_host_engine(actual, false, 0, true);
@@ -1059,8 +1059,8 @@ int main(int argc, char **argv) {
                       "Mac recipe source install");
 
                 if (argc == 4) {
-                    write_qnx_host_asset(installed.at("directory").get<std::string>(), argv[3],
-                                         true, "macos-arm64");
+                    write_qnx_host_tree(installed.at("directory").get<std::string>(), argv[3], true,
+                                        "macos-arm64");
                 }
 
                 std::cout << installed.dump() << '\n';
@@ -1147,8 +1147,8 @@ int main(int argc, char **argv) {
             check(linux_failed && read_private_json(binding) == tampered,
                   "changed Linux ANGLE pin accepted");
 
-            // The qnx-host workflow builds the engine from the recipe and packs the installed
-            // directory with its receipt into the release asset.
+            // The qnx-host workflow builds the engine from the recipe and writes the installed
+            // directory with its receipt as the tree of the release asset.
             if ((argc == 3 || argc == 4) && std::string(argv[1]) == "--source-root") {
                 const auto actual = std::filesystem::canonical(argv[2]);
                 const auto installed = install_qnx_host_engine(actual, false, 0, true);
@@ -1156,8 +1156,8 @@ int main(int argc, char **argv) {
                       "Linux recipe source install");
 
                 if (argc == 4) {
-                    write_qnx_host_asset(installed.at("directory").get<std::string>(), argv[3],
-                                         true, "linux-x64");
+                    write_qnx_host_tree(installed.at("directory").get<std::string>(), argv[3], true,
+                                        "linux-x64");
                 }
 
                 std::cout << installed.dump() << '\n';

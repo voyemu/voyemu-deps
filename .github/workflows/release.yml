@@ -87,7 +87,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            # The JDK of the linux set provides jar for the Windows zip.
+            # The linux set provides CMake and the 7-Zip of the ZIP packer for the Windows zip.
             - uses: ./.github/actions/toolchains
               with:
                   set: linux
@@ -138,14 +138,10 @@ jobs:
               run: |
                   if [[ "$MACOS_ONLY" == true ]]; then
                       hosts=(macos-arm64)
+                  elif [[ "$WINDOWS_ONLY" == true ]]; then
+                      hosts=(windows-x64)
                   else
-                      jdk_dir=$(cmake -DPIN=linux-jdk-directory -P src/dev/ci/workflow-pin.cmake)
-                      export JAR="$PWD/$jdk_dir/bin/jar"
-                      if [[ "$WINDOWS_ONLY" == true ]]; then
-                          hosts=(windows-x64)
-                      else
-                          hosts=(macos-arm64 linux-x64 windows-x64)
-                      fi
+                      hosts=(macos-arm64 linux-x64 windows-x64)
                   fi
                   for host in "${hosts[@]}"; do
                       bash src/dev/release/archive.sh "$VERSION" "$host" ".local/build/stages/stage-$host" .local/build/release

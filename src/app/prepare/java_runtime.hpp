@@ -7,7 +7,8 @@ namespace voyemu {
 // Home of the pinned JDK of the developer tools of this host, installed or not.
 std::filesystem::path java_developer_jdk(const std::filesystem::path &root);
 // Links the java-runtime archives of every host into output with src/prepare/JavaRuntimeBuild.java
-// on the pinned JDK of the developer tools of this host; the recipe downloads the pinned jmods.
+// on the pinned JDK of the developer tools of this host; the recipe downloads the pinned jmods and
+// packs the archives with the ZIP packer, so it runs on Linux x64 only.
 void build_java_runtimes(const std::filesystem::path &root, const std::filesystem::path &output);
 // Installs the Java runtime of this host, pinned in pins (javaRuntime of toolchain.json), into
 // .local/toolchains/java-runtime/<sha256>/ and returns its java executable. It downloads the

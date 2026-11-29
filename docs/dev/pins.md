@@ -32,3 +32,5 @@ System libraries that a host loads at run time are not downloads and have no pin
 The CI workflows install their tools from the same pins, so a pin change takes effect in [CI](ci.md) without editing the workflow.
 
 The Linux executables built in CI, the e2fsprogs image helpers and Uncrustify, take the glibc baseline of the launcher from `src/dev/toolchains/zig-linux-x64.cmake`. A change of that baseline, like a change of the Zig pin, changes their bytes: rebuild them and update their pins and release tags as [CI](ci.md) describes.
+
+Every ZIP that Voyemu publishes is packed by the [ZIP packer](ci.md#packing-zip-archives) with the pinned 7-Zip, so a change of that pin changes their bytes as well: rebuild them and update their pins and release tags.

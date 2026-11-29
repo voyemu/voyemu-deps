@@ -27,8 +27,8 @@ jobs:
             - name: Select the pinned guest Java
               id: select
               run: bash src/dev/ci/android-java-select.sh .local/build/android-java/SHA256SUMS
-            # Restores or installs the JDK of the linux set and, as source-fixture inputs, the pinned Maven
-            # libraries, build tools and platform JAR; the recipe downloads the pinned external sources.
+            # Restores or installs the JDK and the 7-Zip of the ZIP packer of the linux set and, as source-fixture
+            # inputs, the pinned Maven libraries, build tools and platform JAR; the recipe downloads the pinned external sources.
             - uses: ./.github/actions/toolchains
               with:
                   set: linux
@@ -62,6 +62,10 @@ jobs:
                           echo "Pinned download returned HTTP 429. Retrying in $delay seconds."
                           sleep "$delay"
                       done
+                      # The ZIP packer of every published ZIP, with the 7-Zip of the linux set.
+                      cmake "-DINPUT=$out/$copy/android-java" "-DOUTPUT=$out/$copy/android-java.zip" \
+                          -P src/dev/package/zip.cmake
+                      rm -r "$out/$copy/android-java"
                   done
                   diff -r "$out/asset" "$out/repeat"
             - name: Check the guest Java against the pin

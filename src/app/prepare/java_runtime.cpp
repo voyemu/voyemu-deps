@@ -31,6 +31,13 @@ void build_java_runtimes(const std::filesystem::path &root, const std::filesyste
                           "no project sources for its recipe");
     }
 
+    // The recipe packs its archives with the ZIP packer, which runs only on Linux.
+    if (os::platform_name != "Linux") {
+        throw VoyemuError("JAVA_RUNTIME_ASSET_MISSING",
+                          "the java-runtime asset cannot be downloaded and its recipe packs the "
+                          "archives on Linux x64 only");
+    }
+
     const auto jdk = java_developer_jdk(root);
     const auto javac = jdk / "bin" / (std::string("javac") + std::string(os::executable_suffix));
 

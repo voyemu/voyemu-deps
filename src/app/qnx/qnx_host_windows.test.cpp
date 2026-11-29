@@ -650,8 +650,8 @@ int main(int argc, char **argv) {
         std::cout << "QNX Windows source builder shared validations passed\n";
 
         if (voyemu::os::host_windows) {
-            // The qnx-host workflow packs the runtime files of the installed engine, without its
-            // receipt, into the release asset that deps checks against verified_runtime.
+            // The qnx-host workflow writes the runtime files of the installed engine, without its
+            // receipt, as the tree of the release asset that deps checks against verified_runtime.
             if ((argc == 3 || argc == 4) && std::string(argv[1]) == "--source-root") {
                 const auto actual = std::filesystem::canonical(argv[2]);
                 const auto result = install_qnx_host_windows_source(actual, false, 0);
@@ -664,8 +664,8 @@ int main(int argc, char **argv) {
                       "actual source install offline reuse");
 
                 if (argc == 4) {
-                    write_qnx_host_asset(result.at("directory").get<std::string>(), argv[3], false,
-                                         "windows-x64");
+                    write_qnx_host_tree(result.at("directory").get<std::string>(), argv[3], false,
+                                        "windows-x64");
                 }
 
                 std::cout << result.dump() << '\n';

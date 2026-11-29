@@ -178,12 +178,13 @@ jobs:
                       mkdir -p "$root/.local/toolchains/native-sdk"
                       cp -R .local/toolchains/native-sdk/cmake "$root/.local/toolchains/native-sdk/"
                       root=$(cd "$root" && pwd -P)
-                      out="$PWD/.local/build/qnx-host/out/${{ needs.select.outputs.asset }}"
-                      .local/build/qnx-host/qnx_host_test --source-root "$root" "$out"
+                      .local/build/qnx-host/qnx_host_test --source-root "$root" "$PWD/.local/build/qnx-host/tree"
                   else
-                      out=$(cygpath -w "$PWD/.local/build/qnx-host/out/${{ needs.select.outputs.asset }}")
-                      .local/build/qnx-host/qnx_host_windows_test.exe --source-root "$(cygpath -w "$root")" "$out"
+                      tree=$(cygpath -w "$PWD/.local/build/qnx-host/tree")
+                      .local/build/qnx-host/qnx_host_windows_test.exe --source-root "$(cygpath -w "$root")" "$tree"
                   fi
+                  # The tar keeps the modes of the tree for the pack job; macOS adds no AppleDouble files.
+                  COPYFILE_DISABLE=1 tar -C .local/build/qnx-host -cf .local/build/qnx-host/out/tree.tar tree
             - name: Retain Windows source diagnostics
               if: failure() && runner.os == 'Windows' && env.QNX_BUILD_ROOT != ''
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -194,23 +195,58 @@ jobs:
                   retention-days: 7
             # The macOS recipe uses the compiler and Python of the runner, the Linux recipe its Python and make;
             # the Windows recipe pins all its tools.
+            # The pack job adds the archive and its SHA-256 to these runner fields of build.json.
             - name: Record the build
               run: |
-                  out=.local/build/qnx-host/out
-                  asset=${{ needs.select.outputs.asset }}
                   if [[ "$RUNNER_OS" == macOS ]]; then
-                      sha=$(shasum -a 256 "$out/$asset" | cut -d' ' -f1)
                       tools="\"macOS $(sw_vers --productVersion)\", \"$(xcrun clang --version | sed -n 1p)\", \"$(/usr/bin/python3 --version)\""
                   elif [[ "$RUNNER_OS" == Linux ]]; then
-                      sha=$(sha256sum "$out/$asset" | cut -d' ' -f1)
                       tools="\"$(/usr/bin/python3 --version)\", \"$(/usr/bin/make --version | sed -n 1p)\""
                   else
-                      sha=$(sha256sum "$out/$asset" | cut -d' ' -f1)
                       tools=
                   fi
-                  printf '{"schema": 1, "commit": "%s", "runner": "%s %s", "tools": [%s], "asset": "%s", "sha256": "%s"}\n' \
-                      "$GITHUB_SHA" "$ImageOS" "$ImageVersion" "$tools" "$asset" "$sha" > "$out/build.json"
-                  cat "$out/build.json"
+                  printf '"runner": "%s %s", "tools": [%s]\n' "$ImageOS" "$ImageVersion" "$tools" \
+                      > .local/build/qnx-host/out/runner.txt
+                  cat .local/build/qnx-host/out/runner.txt
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: ${{ needs.select.outputs.tag }}-${{ matrix.copy }}-tree
+                  path: .local/build/qnx-host/out/
+                  if-no-files-found: error
+
+    # Every published ZIP is packed on Linux by src/dev/package/zip.cmake with the pinned 7-Zip.
+    pack:
+        name: Pack ${{ needs.select.outputs.host }} (${{ matrix.copy }})
+        needs: [select, build]
+        strategy:
+            fail-fast: false
+            matrix:
+                copy: ${{ fromJSON(needs.select.outputs.reproducible == 'true' && '["asset","repeat"]' || '["asset"]') }}
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  ref: ${{ needs.select.outputs.commit }}
+            - name: Install the 7-Zip of the ZIP packer
+              run: cmake -DTOOLS=package -P src/dev/toolchains/install.cmake
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: ${{ needs.select.outputs.tag }}-${{ matrix.copy }}-tree
+                  path: .local/build/qnx-host/built
+            - name: Pack the engine archive
+              env:
+                  ASSET: ${{ needs.select.outputs.asset }}
+              run: |
+                  work=.local/build/qnx-host
+                  mkdir -p "$work/out"
+                  tar -C "$work" -xf "$work/built/tree.tar"
+                  cmake "-DINPUT=$PWD/$work/tree" "-DOUTPUT=$PWD/$work/out/$ASSET" -P src/dev/package/zip.cmake
+                  sha=$(sha256sum "$work/out/$ASSET" | cut -d' ' -f1)
+                  printf '{"schema": 1, "commit": "%s", %s, "asset": "%s", "sha256": "%s"}\n' \
+                      "$GITHUB_SHA" "$(cat "$work/built/runner.txt")" "$ASSET" "$sha" > "$work/out/build.json"
+                  cat "$work/out/build.json"
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: ${{ needs.select.outputs.tag }}-${{ matrix.copy }}
@@ -219,11 +255,11 @@ jobs:
 
     check:
         name: Check ${{ needs.select.outputs.tag }}
-        needs: [select, reuse, build, sources]
+        needs: [select, reuse, pack, sources]
         if: >-
             ${{ !cancelled() && needs.select.result == 'success' && needs.reuse.result == 'success' &&
-                needs.sources.result == 'success' && (needs.build.result == 'success' ||
-                (needs.reuse.outputs.reused == 'true' && needs.build.result == 'skipped')) }}
+                needs.sources.result == 'success' && (needs.pack.result == 'success' ||
+                (needs.reuse.outputs.reused == 'true' && needs.pack.result == 'skipped')) }}
         runs-on: ubuntu-24.04
         timeout-minutes: 10
         steps:

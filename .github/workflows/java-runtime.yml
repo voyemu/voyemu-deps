@@ -27,7 +27,8 @@ jobs:
             - name: Select the pinned runtimes
               id: select
               run: bash src/dev/ci/java-runtime-select.sh .local/build/java-runtime/SHA256SUMS
-            # Restores or installs Zig, CMake, Ninja and the JDK of the linux set; the recipe downloads the pinned jmods.
+            # Restores or installs Zig, CMake, Ninja, the JDK and the 7-Zip of the ZIP packer of the linux set; the recipe
+            # downloads the pinned jmods.
             - uses: ./.github/actions/toolchains
               with:
                   set: linux

@@ -196,14 +196,12 @@ inline Json install_prebuilt_qnx_host(const std::filesystem::path &root, const J
     return result(false);
 }
 
-// Writes the release asset of the installed engine in directory to the new file output: a stored
-// ZIP of its regular files in name order with a fixed time and no owner, so equal engines give
-// equal assets. SOURCE-INFO.txt is synthetic archive metadata. The installation receipt
-// qnx-host.json is left out unless receipt is set.
-inline void write_qnx_host_asset(const std::filesystem::path &directory,
-                                 const std::filesystem::path &output, bool receipt,
-                                 const std::string &host) {
-    const auto info = qnx_host_source_info(host);
+// The members of the release asset of the installed engine in directory in name order: its regular
+// files and the synthetic archive metadata SOURCE-INFO.txt. The installation receipt qnx-host.json
+// is left out unless receipt is set. output must not exist yet.
+inline std::vector<std::string> qnx_host_asset_names(const std::filesystem::path &directory,
+                                                     const std::filesystem::path &output,
+                                                     bool receipt) {
     std::vector<std::string> names;
 
     for (const auto &entry : std::filesystem::recursive_directory_iterator(directory)) {
@@ -228,6 +226,47 @@ inline void write_qnx_host_asset(const std::filesystem::path &directory,
 
     names.push_back("SOURCE-INFO.txt");
     std::sort(names.begin(), names.end());
+
+    return names;
+}
+
+// Writes the tree of the release asset of the installed engine in directory to the new directory
+// output: the members of qnx_host_asset_names. The qnx-host workflow packs it on Linux with the
+// ZIP packer src/dev/package/zip.cmake into qnx-host-HOST.zip.
+inline void write_qnx_host_tree(const std::filesystem::path &directory,
+                                const std::filesystem::path &output, bool receipt,
+                                const std::string &host) {
+    const auto info = qnx_host_source_info(host);
+    const auto names = qnx_host_asset_names(directory, output, receipt);
+
+    std::filesystem::create_directories(output);
+
+    for (const auto &name : names) {
+        const auto target = output / std::filesystem::path(name);
+        std::filesystem::create_directories(target.parent_path());
+
+        if (name == "SOURCE-INFO.txt") {
+            std::ofstream out(target, std::ios::binary);
+            out << info;
+            out.close();
+
+            if (!out) {
+                throw VoyemuError("QNX_HOST", "engine asset write failed");
+            }
+        } else {
+            std::filesystem::copy_file(directory / std::filesystem::path(name), target);
+        }
+    }
+}
+
+// Writes a stored ZIP of the members of qnx_host_asset_names to the new file output in name order
+// with a fixed time and no owner, so equal engines give equal archives. Tests and developer
+// packaging read it; the published asset is packed from write_qnx_host_tree.
+inline void write_qnx_host_asset(const std::filesystem::path &directory,
+                                 const std::filesystem::path &output, bool receipt,
+                                 const std::string &host) {
+    const auto info = qnx_host_source_info(host);
+    const auto names = qnx_host_asset_names(directory, output, receipt);
     std::string local, central;
     const auto word = [](std::string &out, std::uint64_t value, unsigned bytes) {
         for (unsigned i = 0; i < bytes; i++) {

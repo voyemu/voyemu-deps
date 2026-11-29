@@ -1,9 +1,7 @@
 package com.voyemu.prepare;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.URI;
@@ -15,7 +13,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -26,20 +23,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.spi.ToolProvider;
-import java.util.zip.CRC32;
-import java.util.zip.Deflater;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipInputStream;
 
 /**
  * Recipe of the java-runtime release assets: links the pinned modules of src/app/toolchain.json
  * javaRuntime from the pinned Temurin jmods of each host with the jlink of the same JDK and writes
- * one deterministic ZIP per host. Runs on the pinned JDK of the developer tools.
+ * one ZIP per host with the ZIP packer src/dev/package/zip.cmake, which runs on Linux. Runs on the
+ * pinned JDK of the developer tools.
  */
 public final class JavaRuntimeBuild {
     static final List<String> HOSTS = List.of("darwin-arm64", "linux-x64", "win32-x64");
-    // MS-DOS date 1980-01-01, time 00:00:00: the earliest ZIP timestamp.
-    private static final int ZIP_DATE = (1 << 5) | 1;
 
     private static void need(boolean value, String message) {
         if (!value) {
@@ -229,130 +223,28 @@ public final class JavaRuntimeBuild {
         return image;
     }
 
-    // Deterministic ZIP of a directory under its own name: sorted entries, the earliest DOS time,
-    // Unix modes 755/644, symbolic links as links, deflate level 9.
-    static void zip(Path tree, Path output) throws Exception {
-        List<Path> paths;
+    // Packs tree, the directory that holds java-runtime/, into the new archive zip with the ZIP
+    // packer src/dev/package/zip.cmake of ROOT on the pinned CMake of Linux, where every published
+    // ZIP is packed; the archive keeps its directory entries.
+    private static void pack(Path root, Path tree, Path zip) throws Exception {
+        Path manifest = root.resolve("src/app/toolchain.json");
+        Map<String, Object> tools =
+                Json.obj(Json.object(Json.parse(Files.readString(manifest))), "optionalTools");
+        String directory = Json.str(Json.obj(Json.obj(tools, "linuxBuild"), "cmake"), "directory");
+        Path cmake = root.resolve(directory).resolve("bin/cmake");
 
-        try (var walk = Files.walk(tree)) {
-            paths =
-                    walk.filter(p -> !p.equals(tree))
-                            .sorted(Comparator.comparing(p -> tree.relativize(p).toString()))
-                            .toList();
-        }
-
-        ByteArrayOutputStream central = new ByteArrayOutputStream();
-        int count = 0;
-
-        try (OutputStream out = Files.newOutputStream(output)) {
-            long offset = 0;
-
-            for (Path path : paths) {
-                String name =
-                        tree.getFileName()
-                                + "/"
-                                + tree.relativize(path).toString().replace('\\', '/');
-                boolean link = Files.isSymbolicLink(path),
-                        directory = !link && Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS);
-                byte[] data =
-                        link
-                                ? Files.readSymbolicLink(path)
-                                        .toString()
-                                        .replace('\\', '/')
-                                        .getBytes(StandardCharsets.UTF_8)
-                                : directory ? new byte[0] : Files.readAllBytes(path);
-                int mode =
-                        link
-                                ? 0120777
-                                : directory
-                                        ? 040755
-                                        : Files.getPosixFilePermissions(path)
-                                                        .contains(PosixFilePermission.OWNER_EXECUTE)
-                                                ? 0100755
-                                                : 0100644;
-
-                if (directory) {
-                    name += "/";
-                }
-
-                CRC32 crc = new CRC32();
-                crc.update(data);
-                byte[] stored = data;
-                int method = 0;
-
-                if (!link && data.length > 0) {
-                    Deflater deflater = new Deflater(9, true);
-                    deflater.setInput(data);
-                    deflater.finish();
-                    ByteArrayOutputStream packed = new ByteArrayOutputStream();
-                    byte[] buffer = new byte[1 << 16];
-
-                    while (!deflater.finished()) {
-                        packed.write(buffer, 0, deflater.deflate(buffer));
-                    }
-
-                    deflater.end();
-                    stored = packed.toByteArray();
-                    method = 8;
-                }
-
-                byte[] encoded = name.getBytes(StandardCharsets.UTF_8);
-                need(offset + stored.length < 0xFFFFFFFFL && count < 0xFFFF, "ZIP64 not needed");
-                ByteArrayOutputStream local = new ByteArrayOutputStream();
-                le(local, 0x04034b50, 4);
-                le(local, 20, 2);
-                le(local, 0x0800, 2);
-                le(local, method, 2);
-                le(local, 0, 2);
-                le(local, ZIP_DATE, 2);
-                le(local, crc.getValue(), 4);
-                le(local, stored.length, 4);
-                le(local, data.length, 4);
-                le(local, encoded.length, 2);
-                le(local, 0, 2);
-                local.write(encoded);
-                out.write(local.toByteArray());
-                out.write(stored);
-                le(central, 0x02014b50, 4);
-                le(central, (3 << 8) | 20, 2);
-                le(central, 20, 2);
-                le(central, 0x0800, 2);
-                le(central, method, 2);
-                le(central, 0, 2);
-                le(central, ZIP_DATE, 2);
-                le(central, crc.getValue(), 4);
-                le(central, stored.length, 4);
-                le(central, data.length, 4);
-                le(central, encoded.length, 2);
-                le(central, 0, 2);
-                le(central, 0, 2);
-                le(central, 0, 2);
-                le(central, 0, 2);
-                le(central, ((long) mode << 16) | (directory ? 0x10 : 0), 4);
-                le(central, offset, 4);
-                central.write(encoded);
-                offset += local.size() + stored.length;
-                count++;
-            }
-
-            byte[] directory = central.toByteArray();
-            out.write(directory);
-            ByteArrayOutputStream end = new ByteArrayOutputStream();
-            le(end, 0x06054b50, 4);
-            le(end, 0, 4);
-            le(end, count, 2);
-            le(end, count, 2);
-            le(end, directory.length, 4);
-            le(end, offset, 4);
-            le(end, 0, 2);
-            out.write(end.toByteArray());
-        }
-    }
-
-    private static void le(ByteArrayOutputStream out, long value, int bytes) {
-        for (int i = 0; i < bytes; i++) {
-            out.write((int) (value >>> (8 * i)) & 0xff);
-        }
+        need(Files.isExecutable(cmake), "the pinned CMake of Linux packs the archive: " + cmake);
+        Process process =
+                new ProcessBuilder(
+                                cmake.toString(),
+                                "-DINPUT=" + tree,
+                                "-DOUTPUT=" + zip,
+                                "-DDIRECTORIES=ON",
+                                "-P",
+                                root.resolve("src/dev/package/zip.cmake").toString())
+                        .inheritIO()
+                        .start();
+        need(process.waitFor() == 0, "the ZIP packer failed for " + zip.getFileName());
     }
 
     private static void remove(Path path) throws IOException {
@@ -455,7 +347,7 @@ public final class JavaRuntimeBuild {
         for (String host : HOSTS) {
             Path image = build(pins, host, downloads, work);
             Path archive = output.resolve("java-runtime-" + host + ".zip");
-            zip(image, archive);
+            pack(root, image.getParent(), archive);
             System.out.println(sha(archive) + "  " + archive.getFileName());
         }
 
