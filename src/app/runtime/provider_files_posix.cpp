@@ -138,30 +138,4 @@ ProviderDirectory::ProviderDirectory(const std::filesystem::path &path, bool pri
 }
 
 ProviderDirectory::~ProviderDirectory() = default;
-
-void provider_request(const std::filesystem::path &pending, const std::filesystem::path &request,
-                      const std::string &bytes) {
-    {
-        FD fd(open(pending.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
-        std::size_t pos = 0;
-
-        while (pos < bytes.size()) {
-            auto n = write(fd.n, bytes.data() + pos, bytes.size() - pos);
-
-            if (n <= 0) {
-                invalid();
-            }
-
-            pos += n;
-        }
-
-        if (fsync(fd.n)) {
-            invalid();
-        }
-    }
-
-    if (rename(pending.c_str(), request.c_str())) {
-        invalid();
-    }
-}
 } // namespace voyemu::runtime::detail

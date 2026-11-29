@@ -199,7 +199,7 @@ Json ProviderRegistry::collect(const std::string &id, const ProviderContext &c, 
                         {"capabilities", m["capabilities"]}};
         auto bytes = payload.dump();
 
-        if (bytes.size() > 16384) {
+        if (bytes.size() > detail::provider_request_limit) {
             invalid();
         }
 

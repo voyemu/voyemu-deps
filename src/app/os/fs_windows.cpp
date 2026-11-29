@@ -460,6 +460,12 @@ FileSync sync_file(const std::filesystem::path &path) {
     return synced && closed ? FileSync::synced : FileSync::sync_failed;
 }
 
+bool sync_directory(const std::filesystem::path &path) {
+    const auto attributes = ::GetFileAttributesW(win32_file_path(path).c_str());
+
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+}
+
 JunctionResult create_junction(const std::filesystem::path &target,
                                const std::filesystem::path &link) {
     if (!std::filesystem::create_directory(link)) {

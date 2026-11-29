@@ -198,21 +198,4 @@ std::string provider_read(const std::filesystem::path &path, std::size_t limit,
 
     return file.text();
 }
-
-void provider_request(const std::filesystem::path &pending, const std::filesystem::path &request,
-                      const std::string &bytes) {
-    provider_require(pending.parent_path() == request.parent_path() && bytes.size() <= 16384);
-    {
-        voyemu::detail::PrivateStateSecurity security;
-        ProviderHandle file(CreateFileW(pending.c_str(), GENERIC_WRITE | READ_CONTROL, 0,
-                                        &security.attributes, CREATE_NEW,
-                                        FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
-        provider_object(file.value, false, true);
-        DWORD count = 0;
-        provider_require(WriteFile(file.value, bytes.data(), static_cast<DWORD>(bytes.size()),
-                                   &count, nullptr) &&
-                         count == bytes.size() && FlushFileBuffers(file.value));
-    }
-    provider_require(MoveFileExW(pending.c_str(), request.c_str(), MOVEFILE_WRITE_THROUGH));
-}
 } // namespace voyemu::runtime::detail

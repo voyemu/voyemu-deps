@@ -220,6 +220,12 @@ enum class FileSync {
 };
 // Flushes the data and metadata of the existing file at path to the device.
 FileSync sync_file(const std::filesystem::path &path);
+// Makes the names created, removed or renamed in the existing directory at path durable: an fsync
+// of the directory on POSIX. Win32 has no directory flush; there the creating and renaming calls of
+// os/ commit the entry before they return, through FILE_FLAG_WRITE_THROUGH, MOVEFILE_WRITE_THROUGH
+// and the NTFS metadata journal, so the call only checks that path is a directory. False on
+// failure.
+bool sync_directory(const std::filesystem::path &path);
 // The outcome of publish_new_name.
 enum class Publication {
     published,

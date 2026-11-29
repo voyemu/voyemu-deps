@@ -370,6 +370,18 @@ FileSync sync_file(const std::filesystem::path &path) {
     return synced || closed ? FileSync::sync_failed : FileSync::synced;
 }
 
+bool sync_directory(const std::filesystem::path &path) {
+    const int fd = ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+
+    if (fd < 0) {
+        return false;
+    }
+
+    const auto synced = ::fsync(fd), closed = ::close(fd);
+
+    return !synced && !closed;
+}
+
 JunctionResult create_junction(const std::filesystem::path &, const std::filesystem::path &) {
     return JunctionResult::unsupported;
 }
