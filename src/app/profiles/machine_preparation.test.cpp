@@ -6725,6 +6725,46 @@ int main(int argc, char **argv) {
                                 "ro.build.display.id=Fixture.1\n"
                                 "persist.bluetooth.bluetooth_audio_hal.disabled=true\n");
 
+        std::string sdk_header(64, '\0');
+        sdk_header.replace(0, 7, "\x7f"
+                                 "ELF\x02\x01\x01",
+                           7);
+        sdk_header[16] = 3;
+        sdk_header[18] = 62;
+        const auto sdk_input = sdk_header + "abcdef", sdk_output = sdk_header + "aZZdef";
+        const Json sdk_recipe = {{"bytes", sdk_input.size()},
+                                 {"inputSha256", sha256_bytes(sdk_input)},
+                                 {"outputSha256", sha256_bytes(sdk_output)},
+                                 {"edits",
+                                  Json::array({{{"offset", 65},
+                                                {"expected", "6263"},
+                                                {"replacement", "5a5a"}}})}};
+        check(android_candidate_patch_sdk_elf(sdk_input, sdk_recipe) == sdk_output);
+        const auto reject_sdk_elf = [](const std::string &input, const Json &recipe) {
+            bool rejected = false;
+            try {
+                (void)android_candidate_patch_sdk_elf(input, recipe);
+            } catch (const VoyemuError &) {
+                rejected = true;
+            }
+            check(rejected);
+        };
+        auto wrong_sdk = sdk_recipe;
+        wrong_sdk["inputSha256"] = sdk_recipe.at("outputSha256");
+        reject_sdk_elf(sdk_input, wrong_sdk);
+        wrong_sdk = sdk_recipe;
+        wrong_sdk["edits"][0]["expected"] = "0000";
+        reject_sdk_elf(sdk_input, wrong_sdk);
+        wrong_sdk = sdk_recipe;
+        wrong_sdk["outputSha256"] = sdk_recipe.at("inputSha256");
+        reject_sdk_elf(sdk_input, wrong_sdk);
+        auto foreign_sdk = sdk_input, foreign_output = sdk_output;
+        foreign_sdk[18] = foreign_output[18] = static_cast<char>(183);
+        wrong_sdk = sdk_recipe;
+        wrong_sdk["inputSha256"] = sha256_bytes(foreign_sdk);
+        wrong_sdk["outputSha256"] = sha256_bytes(foreign_output);
+        reject_sdk_elf(foreign_sdk, wrong_sdk);
+
         for (const auto &bad : std::vector<Json>{{{"ro.hardware", "unsafe"}},
                                                  {{"ro.product.board", "has spaces"}},
                                                  {{"ro.product.board", 1}}}) {

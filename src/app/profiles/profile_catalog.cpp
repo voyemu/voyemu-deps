@@ -58,7 +58,7 @@ Json resolve_target(Json definition, std::string_view name,
     const auto entry = targets.at(std::string(name));
     need(only_fields(entry,
                      {"guestAbi", "preparation", "androidBase", "developmentKernel", "emulator",
-                      "bootProperties"}),
+                      "bootProperties", "sdkElfPatch"}),
          "unknown build target field");
     const auto abi = entry.value("guestAbi", std::string{}),
                preparation = entry.value("preparation", std::string{});
@@ -133,6 +133,18 @@ Json resolve_target(Json definition, std::string_view name,
                                               "persist.bluetooth.bluetooth_audio_hal.disabled"}),
              "invalid x86 target boot properties");
         definition["configure"]["bootProperties"].update(properties);
+    }
+
+    if (entry.contains("sdkElfPatch")) {
+        const auto &patch = entry.at("sdkElfPatch");
+        need(abi == "x86_64" &&
+                     only_fields(patch, {"target", "bytes", "inputSha256", "outputSha256", "edits"}) &&
+                     patch.size() == 5 && patch.at("target").is_string() &&
+                     patch.at("bytes").is_number_integer() &&
+                     patch.at("inputSha256").is_string() && patch.at("outputSha256").is_string() &&
+                     patch.at("edits").is_array(),
+             "invalid x86 SDK ELF patch");
+        target["sdkElfPatch"] = patch;
     }
 
     definition.erase("targets");

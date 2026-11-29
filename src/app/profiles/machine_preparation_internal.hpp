@@ -813,6 +813,7 @@ std::pair<Json, Json> data_install_phases(const Json &entries);
 void install_entries(Candidate &c, const Json &entries, const Json &artifacts,
                      const std::filesystem::path &aapt2, std::vector<Installed> &installed,
                      progress::Meter *meter = nullptr);
+void install_sdk_elf_patch(Candidate &c, const Json &profile, std::vector<Installed> &installed);
 // Installs the donated Native Bridge files and enables it in the property files of the base.
 void install_native_bridge(Candidate &c, const NativeBridge &bridge,
                            std::vector<Installed> &installed);

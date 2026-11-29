@@ -39,6 +39,18 @@
         "ro.build.display.id": "V2.1.4.80-20260403174306",
         "persist.bluetooth.bluetooth_audio_hal.disabled": "true"
       },
+      "sdkElfPatch": {
+        "target": "/system/lib64/libaudiopolicymanagerdefault.so",
+        "bytes": 615080,
+        "inputSha256": "4a3ca5d54a7fe79a8adf1a9a2584e50edf536a9bb4cb266462b3b781a699c0c6",
+        "outputSha256": "df032d6c188d9e2ce7619073f0f7ed86145345297f75e6e89ed113b644ee341e",
+        "edits": [
+          {"offset": 262313, "expected": "8b44240c34018944240c", "replacement": "8074240c01c604240190"},
+          {"offset": 262518, "expected": "31c948837c2460000f95c1c7042401000000", "replacement": "48837c24600119c90a4c240d0f94c10fb6c9"},
+          {"offset": 325798, "expected": "be01000000", "replacement": "be01010000"},
+          {"offset": 326007, "expected": "be01000000", "replacement": "be01010000"}
+        ]
+      },
       "emulator": {
         "acceleration": "required",
         "gpuMode": "host",

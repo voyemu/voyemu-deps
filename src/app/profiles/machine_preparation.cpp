@@ -1,5 +1,6 @@
 #include "machine_preparation_internal.hpp"
 #include "selinux_patch.hpp"
+#include <charconv>
 
 namespace voyemu {
 using namespace machine_preparation_detail;
@@ -1574,6 +1575,57 @@ std::string android_candidate_boot_properties(std::string_view source, const Jso
     }
 
     return output;
+}
+
+std::string android_candidate_patch_sdk_elf(std::string input, const Json &recipe) {
+    need(input.size() >= 64 && input.size() <= 16U << 20 &&
+                 input.size() == recipe.at("bytes") &&
+                 input.compare(0, 7, "\x7f"
+                                     "ELF\x02\x01\x01",
+                               7) == 0 &&
+                 input[16] == 3 && input[17] == 0 && input[18] == 62 && input[19] == 0,
+         "expected a bounded little-endian x86-64 SDK shared object");
+    need(sha256_bytes(input) == recipe.at("inputSha256").get_ref<const std::string &>(),
+         "SDK ELF input SHA-256 differs");
+    const auto &edits = recipe.at("edits");
+    need(edits.is_array() && !edits.empty() && edits.size() <= 16, "invalid SDK ELF edits");
+    const auto binary = [](const Json &value) {
+        need(value.is_string(), "invalid SDK ELF bytes");
+        const auto &hex = value.get_ref<const std::string &>();
+        need(!hex.empty() && hex.size() <= 128 && hex.size() % 2 == 0, "invalid SDK ELF bytes");
+        std::string bytes;
+
+        for (std::size_t index = 0; index < hex.size(); index += 2) {
+            unsigned byte = 0;
+            const auto first = hex.data() + index, last = first + 2;
+            const auto result = std::from_chars(first, last, byte, 16);
+            need(result.ec == std::errc{} && result.ptr == last, "invalid SDK ELF hex byte");
+            bytes.push_back(static_cast<char>(byte));
+        }
+
+        return bytes;
+    };
+    std::size_t end = 64;
+
+    for (const auto &edit : edits) {
+        const auto &where = edit.at("offset");
+        need(where.is_number_integer(), "SDK ELF edit offset must be an integer");
+        const auto offset = where.get<std::uint64_t>();
+        const auto expected = binary(edit.at("expected"));
+        const auto replacement = binary(edit.at("replacement"));
+        need(offset >= end && offset <= input.size() && expected.size() <= input.size() - offset &&
+                     expected.size() == replacement.size(),
+             "overlapping or out-of-range SDK ELF edit");
+        need(input.compare(offset, expected.size(), expected) == 0,
+             "SDK ELF input bytes differ at offset " + std::to_string(offset));
+        input.replace(offset, expected.size(), replacement);
+        end = offset + replacement.size();
+    }
+
+    need(sha256_bytes(input) == recipe.at("outputSha256").get_ref<const std::string &>(),
+         "SDK ELF output SHA-256 differs");
+
+    return input;
 }
 
 Json android_candidate_can_check(std::string_view reply, std::string_view boot) {
