@@ -316,7 +316,8 @@ public final class Api30RecipesTest {
     }
 
     public static void main(String[] args) throws Exception {
-        checkTranslatedVehicleRuntime();
+        checkTranslatedRuntime("api30-vehicle-air-translated-runtime.json", "original:VehicleAir");
+        checkTranslatedRuntime("api30-video-translated-runtime.json", "original:Video");
         checkGallery();
         checkSystemPolicy();
         var remove = call("removePinnedEntry", ENTRY, NativeCore.hash(BYTES));
@@ -342,13 +343,13 @@ public final class Api30RecipesTest {
                         + " acceptance");
     }
 
-    private static void checkTranslatedVehicleRuntime() throws Exception {
-        String name = "api30-vehicle-air-translated-runtime.json";
+    private static void checkTranslatedRuntime(String name, String inputReference)
+            throws Exception {
         String entry = "lib/arm64-v8a/libqg_runtime.so";
-        Path work = Files.createTempDirectory("translated-vehicle-runtime-");
+        Path work = Files.createTempDirectory("translated-qinggan-runtime-");
 
         try {
-            Path input = Files.write(work.resolve("VehicleAir.apk"), BYTES);
+            Path input = Files.write(work.resolve("input.apk"), BYTES);
             Path library = work.resolve("libqg_runtime.so");
             byte[] arm = new byte[64];
             arm[0] = 0x7f;
@@ -360,8 +361,13 @@ public final class Api30RecipesTest {
             arm[18] = (byte) 183;
             Files.write(library, arm);
             String pin = FilesSupport.hash(input);
-            var metadata = recipe(List.of(pin), List.of(call("addTranslatedVehicleRuntime")));
-            var fixture = Map.of("AndroidManifest.xml", BYTES, "classes.dex", new byte[] {5});
+            var metadata = recipe(List.of(pin), List.of(call("addTranslatedQingganRuntime")));
+            var fixture =
+                    Map.of(
+                            "AndroidManifest.xml", BYTES,
+                            "classes.dex", new byte[] {5},
+                            "lib/arm64-v8a/liboem.so", new byte[] {9},
+                            "lib/armeabi-v7a/liboem.so", new byte[] {7});
             Map<String, Object> android =
                     Map.of(
                             "package", "system-images;android-30;default;x86_64",
@@ -398,14 +404,19 @@ public final class Api30RecipesTest {
                             "");
             Map<String, Path> uses = Map.of("component:qg-runtime-arm64", library);
             var armEntries = new HashMap<>(fixture);
-            Recipes.apply(name, metadata, vehicleRuntimeTarget(nativeArm, input, uses, armEntries));
+            Recipes.apply(
+                    name,
+                    metadata,
+                    translatedRuntimeTarget(nativeArm, inputReference, input, uses, armEntries));
 
             if (!armEntries.equals(fixture)) {
                 throw new AssertionError("Native ARM APK entries changed");
             }
 
             var translatedEntries = new HashMap<>(fixture);
-            var target = vehicleRuntimeTarget(translated, input, uses, translatedEntries);
+            var target =
+                    translatedRuntimeTarget(
+                            translated, inputReference, input, uses, translatedEntries);
             Recipes.validateApi30(name, metadata, target);
 
             if (!translatedEntries.equals(fixture)) {
@@ -437,8 +448,9 @@ public final class Api30RecipesTest {
         }
     }
 
-    private static PatchTarget vehicleRuntimeTarget(
+    private static PatchTarget translatedRuntimeTarget(
             ProfileRegistry.Profile profile,
+            String inputReference,
             Path input,
             Map<String, Path> uses,
             Map<String, byte[]> entries) {
@@ -451,7 +463,7 @@ public final class Api30RecipesTest {
                         "arm64-v8a",
                         null,
                         "apk",
-                        "original:VehicleAir",
+                        inputReference,
                         input,
                         work,
                         work,

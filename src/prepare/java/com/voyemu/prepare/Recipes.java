@@ -157,9 +157,10 @@ final class Recipes {
             removeEntry(name);
         }
 
-        default void addTranslatedVehicleRuntime(boolean apply) throws Exception {
+        default void addTranslatedQingganRuntime(String inputReference, boolean apply)
+                throws Exception {
             throw new Failure(
-                    "PATCH_OPERATION_UNSUPPORTED", "Translated Vehicle runtime missing", 5);
+                    "PATCH_OPERATION_UNSUPPORTED", "Translated Qinggan runtime missing", 5);
         }
 
         void useLibraries(List<String> names) throws Exception;
@@ -809,7 +810,7 @@ final class Recipes {
             return;
         }
 
-        RecipesApi30.applyOperations(target, calls);
+        validation.applyOperations();
     }
 
     static void literalCalls(String name, Map<String, Object> metadata, Target target)

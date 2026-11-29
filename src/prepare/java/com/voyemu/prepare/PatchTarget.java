@@ -187,7 +187,7 @@ final class PatchTarget implements Recipes.Target {
     }
 
     @Override
-    public void addTranslatedVehicleRuntime(boolean apply) throws Exception {
+    public void addTranslatedQingganRuntime(String inputReference, boolean apply) throws Exception {
         var android = Json.obj(profile.data(), "android");
 
         if (!Json.str(android, "package").endsWith(";x86_64")) {
@@ -202,7 +202,7 @@ final class PatchTarget implements Recipes.Target {
                         && profile.platform().equals("qinggan11")
                         && profile.board().equals("8155")
                         && type.equals("apk")
-                        && reference.equals("original:VehicleAir")
+                        && reference.equals(inputReference)
                         && abi.equals("arm64-v8a")
                         && abi.equals(target.get("oemRecipeAbi"))
                         && "x86_64".equals(target.get("guestAbi"))
@@ -211,7 +211,7 @@ final class PatchTarget implements Recipes.Target {
                         && entries.keySet().stream()
                                 .noneMatch(n -> n.endsWith("/libqg_runtime.so")),
                 "PATCH_NATIVE_RUNTIME",
-                "Expected one translated Vehicle APK and its pinned ARM runtime",
+                "Expected the pinned translated OEM APK and its ARM64 runtime",
                 5);
         Artifacts.elf(library, abi);
 

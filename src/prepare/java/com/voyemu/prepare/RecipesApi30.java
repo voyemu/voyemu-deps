@@ -1098,13 +1098,11 @@ final class RecipesApi30 {
                         "Exact ARM64 library archive operation required");
                 target.guardGalleryArm64(false);
             }
-            case "addTranslatedVehicleRuntime" -> {
+            case "addTranslatedQingganRuntime" -> {
                 require(
-                        name.equals("api30-vehicle-air-translated-runtime.json")
-                                && args.isEmpty()
-                                && calls.size() == 1,
-                        "Exact translated Vehicle APK operation required");
-                target.addTranslatedVehicleRuntime(false);
+                        args.isEmpty() && calls.size() == 1,
+                        "Exact translated OEM APK operation required");
+                target.addTranslatedQingganRuntime(translatedRuntimeInput(name), false);
             }
             case "useLibraries" -> {
                 require(args.size() == 1, "Library arguments differ");
@@ -1141,13 +1139,14 @@ final class RecipesApi30 {
         return true;
     }
 
-    static void applyOperations(Recipes.Target target, List<Object> calls) throws Exception {
+    void applyOperations() throws Exception {
         for (Object value : calls) {
             Map<String, Object> call = Json.object(value);
             List<Object> args = Json.list(call.get("args"));
 
             switch (Json.str(call, "operation")) {
-                case "addTranslatedVehicleRuntime" -> target.addTranslatedVehicleRuntime(true);
+                case "addTranslatedQingganRuntime" ->
+                        target.addTranslatedQingganRuntime(translatedRuntimeInput(name), true);
                 case "useLibraries" ->
                         target.useLibraries(
                                 Json.list(args.get(0)).stream().map(n -> (String) n).toList());
@@ -1233,6 +1232,14 @@ final class RecipesApi30 {
                 default -> target.removePinnedEntry((String) args.get(0), (String) args.get(1));
             }
         }
+    }
+
+    private static String translatedRuntimeInput(String recipe) throws Failure {
+        return switch (recipe) {
+            case "api30-vehicle-air-translated-runtime.json" -> "original:VehicleAir";
+            case "api30-video-translated-runtime.json" -> "original:Video";
+            default -> throw new Failure("PATCH_SCHEMA", "Unknown translated runtime recipe", 5);
+        };
     }
 
     private static void require(boolean condition, String message) {

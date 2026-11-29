@@ -8,7 +8,7 @@
   },
   "calls": [
     {
-      "operation": "addTranslatedVehicleRuntime",
+      "operation": "addTranslatedQingganRuntime",
       "args": []
     }
   ]

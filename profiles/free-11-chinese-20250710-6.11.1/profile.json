@@ -1413,10 +1413,12 @@
       "type": "apk",
       "input": "original:Video",
       "uses": [
-        "component:gallery-arm64-libraries"
+        "component:gallery-arm64-libraries",
+        "component:qg-runtime-arm64"
       ],
       "steps": [
-        "api30-gallery-arm64.json"
+        "api30-gallery-arm64.json",
+        "api30-video-translated-runtime.json"
       ]
     },
     "Dvr": {

@@ -29,6 +29,8 @@ The guard is the exact original bytes: each OEM input is pinned by SHA-256 in `p
 
 For an Android 11 x86_64 target with Native Bridge, recipes for original ARM64 OEM APKs and JARs, and their ARM64 library archives, retain the ABI of the OEM recipe. Recipes for the SDK system image use the guest ABI. File hashes and the expected instructions in each recipe are checked for both ABIs.
 
+A pinned recipe for a translated ARM64 APK can place an ARM64 JNI library inside that APK so its own class loader resolves the library. The native guest recipes keep their existing layout.
+
 ## Installation and guest configuration
 
 After recipes, three sections of `profile.json` finish the guest:
