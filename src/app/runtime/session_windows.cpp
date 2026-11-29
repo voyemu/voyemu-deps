@@ -26,214 +26,6 @@ std::filesystem::path session_sdk_registration_directory(const std::filesystem::
     return sdk_registration_directory(home, home);
 }
 
-bool qmp_continue_windows(const Json &qmp, bool checkpoint,
-                          const std::function<void()> &verify_owner,
-                          std::optional<bool> persistence_paused) {
-    if (!qmp.is_object() || qmp.value("host", std::string("127.0.0.1")) != "127.0.0.1") {
-        throw VoyemuError("QMP_OWNER", "Windows QMP must bind loopback");
-    }
-
-    auto port = qmp.at("port").get<unsigned>();
-
-    if (port < 1024 || port > 65535) {
-        throw VoyemuError("QMP_PORT", "invalid port");
-    }
-
-    WSADATA data{};
-
-    if (WSAStartup(MAKEWORD(2, 2), &data) != 0) {
-        throw VoyemuError("QMP_SOCKET", "Winsock unavailable");
-    }
-
-    SOCKET socket = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-
-    if (socket == INVALID_SOCKET) {
-        WSACleanup();
-        throw VoyemuError("QMP_SOCKET", "socket creation failed");
-    }
-
-    try {
-        u_long nonblocking = 1;
-        ioctlsocket(socket, FIONBIO, &nonblocking);
-        sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        address.sin_port = htons(static_cast<unsigned short>(port));
-        int connected = ::connect(socket, reinterpret_cast<sockaddr *>(&address), sizeof address);
-
-        if (connected != 0 && WSAGetLastError() != WSAEWOULDBLOCK) {
-            throw VoyemuError("QMP_CONNECT", "unavailable");
-        }
-
-        auto ready = [&](bool write) {
-            fd_set selected;
-            FD_ZERO(&selected);
-            FD_SET(socket, &selected);
-            timeval timeout{0, 300000};
-
-            if (::select(0, write ? nullptr : &selected, write ? &selected : nullptr, nullptr,
-                         &timeout) <= 0) {
-                throw VoyemuError("QMP_TIMEOUT", "bounded I/O timeout");
-            }
-        };
-
-        if (connected != 0) {
-            ready(true);
-            int error = 0;
-            int length = sizeof error;
-            getsockopt(socket, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&error), &length);
-
-            if (error) {
-                throw VoyemuError("QMP_CONNECT", "refused");
-            }
-        }
-
-        std::string carry;
-        auto line = [&]() {
-            while (carry.size() < 65536) {
-                auto end = carry.find('\n');
-
-                if (end != std::string::npos) {
-                    auto output = carry.substr(0, end);
-                    carry.erase(0, end + 1);
-
-                    return Json::parse(output);
-                }
-
-                ready(false);
-                char bytes[4096];
-                auto count = ::recv(socket, bytes, sizeof bytes, 0);
-
-                if (count <= 0) {
-                    throw VoyemuError("QMP_READ", "incomplete reply");
-                }
-
-                carry.append(bytes, count);
-            }
-
-            throw VoyemuError("QMP_EXTENT", "oversized reply");
-        };
-        auto send = [&](const Json &value) {
-            auto text = value.dump() + "\n";
-            std::size_t offset = 0;
-
-            while (offset < text.size()) {
-                ready(true);
-                auto count = ::send(socket, text.data() + offset,
-                                    static_cast<int>(text.size() - offset), 0);
-
-                if (count <= 0) {
-                    throw VoyemuError("QMP_WRITE", "failed");
-                }
-
-                offset += count;
-            }
-        };
-
-        if (verify_owner) {
-            verify_owner();
-        }
-
-        if (!line().contains("QMP")) {
-            throw VoyemuError("QMP_GREETING", "invalid server");
-        }
-
-        send({{"execute", "qmp_capabilities"}});
-
-        if (!line().contains("return")) {
-            throw VoyemuError("QMP_CAPABILITIES", "rejected");
-        }
-
-        auto query = [&](const char *command, Json arguments = Json{}) {
-            const std::string id = std::string("qnx-") + command;
-            Json request{{"execute", command}, {"id", id}};
-
-            if (!arguments.is_null()) {
-                request["arguments"] = std::move(arguments);
-            }
-
-            send(request);
-
-            for (unsigned i = 0; i < 8; ++i) {
-                auto reply = line();
-
-                if (reply.value("id", std::string{}) == id) {
-                    if (reply.contains("error")) {
-                        throw VoyemuError("QMP_QUERY", "owned query rejected");
-                    }
-
-                    return reply.at("return");
-                }
-            }
-
-            throw VoyemuError("QMP_QUERY", "missing owned query reply");
-        };
-
-        if (persistence_paused) {
-            if (verify_owner) {
-                verify_owner();
-            }
-
-            query(*persistence_paused ? "stop" : "cont");
-            const auto status = query("query-status");
-
-            if (!status.contains("running") || !status.at("running").is_boolean() ||
-                status.at("running").get<bool>() == *persistence_paused) {
-                throw VoyemuError("QNX_PERSISTENCE", "QMP pause state unverified");
-            }
-
-            if (verify_owner) {
-                verify_owner();
-            }
-
-            closesocket(socket);
-            WSACleanup();
-
-            return true;
-        }
-
-        if (checkpoint) {
-            const auto migration = query("query-migrate"), status = query("query-status");
-
-            if (!qnx_checkpoint_migration_ready(migration, status)) {
-                closesocket(socket);
-                WSACleanup();
-
-                return false;
-            }
-        }
-
-        send({{"execute", "cont"}});
-        bool done = false;
-
-        for (unsigned i = 0; i < 4; ++i) {
-            auto reply = line();
-
-            if (reply.contains("return")) {
-                done = true;
-                break;
-            }
-
-            if (reply.contains("error")) {
-                throw VoyemuError("QMP_CONT", "rejected");
-            }
-        }
-
-        if (!done) {
-            throw VoyemuError("QMP_CONT", "missing reply");
-        }
-    } catch (...) {
-        closesocket(socket);
-        WSACleanup();
-        throw;
-    }
-
-    closesocket(socket);
-    WSACleanup();
-
-    return true;
-}
-
 bool android_windows_renderer(const Json &specification, bool diagnostic_native) {
     return !diagnostic_native && windows_android_renderer_policy(specification);
 }
@@ -859,38 +651,48 @@ void Session::configure_qnx_event_monitor(ProcessSpec &qemu, const std::string &
     }
 }
 
-bool Session::continue_qnx_guest() {
-    if (qnx_shutdown_monitor_) {
-        if (!qnx_.owns_tcp_listener(qnx_events_port_)) {
-            return false;
-        }
-
-        qnx_shutdown_monitor_->connect_owned(qnx_.pid(), [this] {
-            if (!qnx_.alive() || !qnx_.owns_tcp_listener(qnx_events_port_)) {
-                throw VoyemuError("QNX_SHUTDOWN_MONITOR", "owned QMP events listener required");
-            }
-        });
+bool Session::connect_qnx_shutdown_monitor() {
+    if (!qnx_shutdown_monitor_) {
+        return true;
     }
 
+    if (!qnx_.owns_tcp_listener(qnx_events_port_)) {
+        return false;
+    }
+
+    qnx_shutdown_monitor_->connect_owned(qnx_.pid(), [this] {
+        if (!qnx_.alive() || !qnx_.owns_tcp_listener(qnx_events_port_)) {
+            throw VoyemuError("QNX_SHUTDOWN_MONITOR", "owned QMP events listener required");
+        }
+    });
+
+    return true;
+}
+
+std::unique_ptr<QmpStream> Session::connect_qnx_qmp(std::function<void()> &verify_owner) {
     const auto &qmp = cluster_spec_.at("qmp");
 
-    if (!qmp.is_object() || !qmp.contains("port")) {
-        throw VoyemuError("QMP_OWNER", "owned Windows loopback listener required");
+    if (!qmp.is_object() || qmp.value("host", std::string("127.0.0.1")) != "127.0.0.1" ||
+        !qmp.contains("port") || !qmp.at("port").is_number_unsigned() ||
+        qmp.at("port").get<std::uint64_t>() < 1024 || qmp.at("port").get<std::uint64_t>() > 65535) {
+        throw VoyemuError("QMP_ENDPOINT", "owned loopback QMP port required");
     }
 
     const auto port = qmp.at("port").get<unsigned>();
 
-    if (port < 1024 || port > 65535) {
-        throw VoyemuError("QMP_PORT", "invalid port");
+    // A loopback listener has no file owner: the owned QEMU must hold it.
+    if (!qnx_.alive() || !qnx_.owns_tcp_listener(port)) {
+        return nullptr;
     }
 
-    if (!qnx_.owns_tcp_listener(port)) {
-        return false;
-    }
+    auto stream = qmp_connect({{"host", "127.0.0.1"}, {"port", port}}, QmpClient::read_timeout_ms);
+    verify_owner = [this, port] {
+        if (!qnx_.alive() || !qnx_.owns_tcp_listener(port)) {
+            throw VoyemuError("QMP_OWNER", "QMP listener is not owned QEMU");
+        }
+    };
 
-    qmp_cont_ = qmp_continue_windows(qmp, qnx_checkpoint_.resume);
-
-    return qmp_cont_;
+    return stream;
 }
 
 void Session::start_qnx_ring_collector(const std::filesystem::path &, std::uint64_t, std::size_t,
@@ -911,34 +713,6 @@ void Session::configure_graphics_environment(ProcessSpec &spec, const Json &grap
                      "vk_swiftshader_icd.json";
     spec.environment["VK_DRIVER_FILES"] = icd.string();
     spec.environment["VK_ICD_FILENAMES"] = icd.string();
-}
-
-void Session::set_qnx_persistence_paused(bool paused) {
-    const auto &qmp = cluster_spec_.at("qmp");
-
-    if (!qmp.is_object() || !qmp.contains("port") || !qmp.at("port").is_number_unsigned()) {
-        throw VoyemuError("QNX_PERSISTENCE", "owned QMP endpoint required");
-    }
-
-    const auto port = qmp.at("port").get<unsigned>();
-
-    if (port < 1024 || port > 65535) {
-        throw VoyemuError("QNX_PERSISTENCE", "invalid QMP port");
-    }
-
-    auto owned = [&] {
-        if (!qnx_.alive() || !qnx_.owns_tcp_listener(port)) {
-            throw VoyemuError("QNX_PERSISTENCE", "QMP listener is not owned QEMU");
-        }
-    };
-    owned();
-
-    if (paused) {
-        qnx_persistence_paused_ = true;
-    }
-
-    qmp_continue_windows(qmp, false, owned, paused);
-    qnx_persistence_paused_ = paused;
 }
 
 void Session::stop_qnx_ready_collector() {}

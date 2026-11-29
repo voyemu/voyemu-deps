@@ -539,111 +539,73 @@ void Session::configure_qnx_event_monitor(ProcessSpec &qemu, const std::string &
     }
 }
 
-bool Session::continue_qnx_guest() {
+bool Session::connect_qnx_shutdown_monitor() {
     if (qnx_shutdown_monitor_) {
         qnx_shutdown_monitor_->connect_owned(qnx_.pid());
     }
 
-    auto path = expand_session_path(cluster_spec_.at("qmp").get<std::string>(), directory_,
-                                    session_id_);
-    Fd fd(unix_connect(path, 300, false));
-    std::string carry;
-    auto greeting = Json::parse(receive_line(fd.value, 300, &carry));
-
-    if (!greeting.contains("QMP")) {
-        throw VoyemuError("QMP_GREETING", "invalid server");
-    }
-
-    send_text(fd.value, bounded_message({{"execute", "qmp_capabilities"}}), 300);
-    auto capabilities = Json::parse(receive_line(fd.value, 300, &carry));
-
-    if (!capabilities.contains("return")) {
-        throw VoyemuError("QMP_CAPABILITIES", "rejected");
-    }
-
-    if (qnx_checkpoint_.resume) {
-        auto query = [&](const char *command, Json arguments = Json{}) {
-            const std::string id = std::string("checkpoint-") + command;
-            Json request{{"execute", command}, {"id", id}};
-
-            if (!arguments.is_null()) {
-                request["arguments"] = std::move(arguments);
-            }
-
-            send_text(fd.value, bounded_message(request), 300);
-
-            for (unsigned i = 0; i < 8; ++i) {
-                auto reply = Json::parse(receive_line(fd.value, 300, &carry));
-
-                if (reply.value("id", std::string{}) == id) {
-                    if (reply.contains("error")) {
-                        throw VoyemuError("QNX_CHECKPOINT", "query rejected");
-                    }
-
-                    return reply.at("return");
-                }
-            }
-
-            throw VoyemuError("QNX_CHECKPOINT", "missing query reply");
-        };
-        const auto migration = query("query-migrate"), status = query("query-status");
-
-        if (qnx_checkpoint_.external_ram &&
-            migration.value("status", std::string{"none"}) == "none") {
-            if (status.value("running", true) ||
-                status.value("status", std::string{}) != "inmigrate") {
-                throw VoyemuError("QNX_CACHE_RAM", "deferred guest must remain paused");
-            }
-
-            const auto roms = query("human-monitor-command", {{"command-line", "info roms"}});
-            restore_qnx_checkpoint_boot_roms(
-                    qnx_checkpoint_,
-                    std::filesystem::path(expand_session_path(
-                            cluster_spec_.at("ram").get<std::string>(), directory_, session_id_)),
-                    roms.get<std::string>());
-            query("migrate-set-parameters", {{"mode", "cpr-reboot"}});
-            query("migrate-set-capabilities",
-                  {{"capabilities",
-                    Json::array({{{"capability", "x-ignore-shared"}, {"state", true}}})}});
-            query("migrate-incoming",
-                  {{"uri", "file:" + (qnx_checkpoint_.directory / "vmstate.bin").string()}});
-
-            return false;
-        }
-
-        if (!qnx_checkpoint_migration_ready(migration, status)) {
-            return false;
-        }
-
-        logging::write(logging::Level::info, "qnx", "checkpoint.vm_ready",
-                       {{"host_elapsed_ms", std::chrono::duration<double, std::milli>(
-                                                    std::chrono::steady_clock::now() - qnx_started_)
-                                                    .count()}});
-    }
-
-    send_text(fd.value, bounded_message({{"execute", "cont"}}), 300);
-    bool continued = false;
-
-    for (unsigned attempt = 0; attempt < 4; ++attempt) {
-        auto response = Json::parse(receive_line(fd.value, 300, &carry));
-
-        if (response.contains("return")) {
-            continued = true;
-            break;
-        }
-
-        if (response.contains("error")) {
-            throw VoyemuError("QMP_CONT", "rejected");
-        }
-    }
-
-    if (!continued) {
-        throw VoyemuError("QMP_CONT", "missing reply");
-    }
-
-    qmp_cont_ = true;
-
     return true;
+}
+
+std::unique_ptr<QmpStream> Session::connect_qnx_qmp(std::function<void()> &verify_owner) {
+    const auto path = std::filesystem::path(expand_session_path(
+            cluster_spec_.at("qmp").get<std::string>(), directory_, session_id_));
+    const auto expected = std::filesystem::absolute(directory_).lexically_normal() / "qmp.sock";
+
+    if (path != expected && path != native_socket_root() / (session_id_ + "-qmp.sock")) {
+        throw VoyemuError("QMP_ENDPOINT", "unexpected QMP path");
+    }
+
+    terminal_path_guard(path);
+    const auto parent = path.parent_path();
+    struct stat parent_identity{}, socket_identity{};
+    {
+        Fd folder(::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+
+        if (folder.value < 0 || ::fstat(folder.value, &parent_identity) ||
+            !S_ISDIR(parent_identity.st_mode) || parent_identity.st_uid != ::geteuid() ||
+            (parent_identity.st_mode & 0077)) {
+            throw VoyemuError("QMP_OWNER", "private owned QMP directory required");
+        }
+    }
+
+    if (::lstat(path.c_str(), &socket_identity) != 0) {
+        if (errno == ENOENT) {
+            return nullptr;
+        }
+
+        throw VoyemuError("QMP_OWNER", "owned QMP socket required");
+    }
+
+    // QEMU creates a 0755 socket under its private 0700 parent. IPC socket policy stays strict
+    // elsewhere.
+    if (!S_ISSOCK(socket_identity.st_mode) || socket_identity.st_uid != ::geteuid() ||
+        (socket_identity.st_mode & 0022)) {
+        throw VoyemuError("QMP_OWNER", "owned QMP socket required");
+    }
+
+    const int fd = unix_connect(path, QmpClient::read_timeout_ms, false);
+    auto stream = qmp_stream(fd);
+    // The connected peer is the owned QEMU and the pathname still names the socket first seen.
+    verify_owner = [this, path, parent, parent_identity, socket_identity, fd] {
+        struct stat folder_now{}, socket_now{};
+
+        if (::lstat(parent.c_str(), &folder_now) || !S_ISDIR(folder_now.st_mode) ||
+            folder_now.st_dev != parent_identity.st_dev ||
+            folder_now.st_ino != parent_identity.st_ino || folder_now.st_uid != ::geteuid() ||
+            (folder_now.st_mode & 0077) || ::lstat(path.c_str(), &socket_now) ||
+            !S_ISSOCK(socket_now.st_mode) || socket_now.st_dev != socket_identity.st_dev ||
+            socket_now.st_ino != socket_identity.st_ino || socket_now.st_uid != ::geteuid() ||
+            (socket_now.st_mode & 0022)) {
+            throw VoyemuError("QMP_OWNER", "QMP pathname identity changed");
+        }
+
+        if (os::unix_peer_pid(fd) != qnx_.pid()) {
+            throw VoyemuError("QMP_OWNER", "QMP peer is not owned QEMU");
+        }
+    };
+
+    return stream;
 }
 
 void Session::start_qnx_ring_collector(const std::filesystem::path &ram, std::uint64_t address,
@@ -667,97 +629,6 @@ void Session::add_retained_qnx_producers(
             origin(producer.address, "retained_collector");
         }
     }
-}
-
-void Session::set_qnx_persistence_paused(bool paused) {
-    if (!qnx_.alive()) {
-        throw VoyemuError("QNX_PERSISTENCE", "owned QEMU unavailable");
-    }
-
-    const auto path = std::filesystem::path(expand_session_path(
-            cluster_spec_.at("qmp").get<std::string>(), directory_, session_id_));
-    const auto expected = std::filesystem::absolute(directory_).lexically_normal() / "qmp.sock";
-
-    if (path != expected && path != native_socket_root() / (session_id_ + "-qmp.sock")) {
-        throw VoyemuError("QNX_PERSISTENCE", "unexpected QMP path");
-    }
-
-    terminal_path_guard(path);
-    const auto parent = path.parent_path();
-    Fd folder(::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-    struct stat parent_identity{}, socket_identity{};
-
-    if (folder.value < 0 || ::fstat(folder.value, &parent_identity) ||
-        !S_ISDIR(parent_identity.st_mode) || parent_identity.st_uid != ::geteuid() ||
-        (parent_identity.st_mode & 0077)) {
-        throw VoyemuError("QNX_PERSISTENCE", "private owned QMP directory required");
-    }
-
-    if (::lstat(path.c_str(), &socket_identity) || !S_ISSOCK(socket_identity.st_mode) ||
-        socket_identity.st_uid != ::geteuid() || (socket_identity.st_mode & 0022)) {
-        throw VoyemuError("QNX_PERSISTENCE", "owned QMP socket required");
-    }
-
-    auto unchanged = [&] {
-        struct stat folder_now{}, socket_now{};
-
-        if (::lstat(parent.c_str(), &folder_now) || !S_ISDIR(folder_now.st_mode) ||
-            folder_now.st_dev != parent_identity.st_dev ||
-            folder_now.st_ino != parent_identity.st_ino || folder_now.st_uid != ::geteuid() ||
-            (folder_now.st_mode & 0077) || ::lstat(path.c_str(), &socket_now) ||
-            !S_ISSOCK(socket_now.st_mode) || socket_now.st_dev != socket_identity.st_dev ||
-            socket_now.st_ino != socket_identity.st_ino || socket_now.st_uid != ::geteuid() ||
-            (socket_now.st_mode & 0022)) {
-            throw VoyemuError("QNX_PERSISTENCE", "QMP pathname identity changed");
-        }
-    };
-    // QEMU creates a 0755 socket under its private 0700 parent. IPC socket policy stays strict
-    // elsewhere.
-    Fd fd(unix_connect(path, 300, false));
-    unchanged();
-
-    if (os::unix_peer_pid(fd.value) != qnx_.pid()) {
-        throw VoyemuError("QNX_PERSISTENCE", "QMP peer is not owned QEMU");
-    }
-
-    std::string carry;
-
-    if (!Json::parse(receive_line(fd.value, 300, &carry)).contains("QMP")) {
-        throw VoyemuError("QNX_PERSISTENCE", "invalid QMP greeting");
-    }
-
-    unchanged();
-    auto query = [&](const char *command) {
-        const auto id = std::string("persistent-") + command;
-        send_text(fd.value, bounded_message({{"execute", command}, {"id", id}}), 300);
-
-        for (unsigned i = 0; i < 8; ++i) {
-            const auto reply = Json::parse(receive_line(fd.value, 300, &carry));
-
-            if (reply.value("id", std::string{}) == id) {
-                if (reply.contains("error") || !reply.contains("return")) {
-                    throw VoyemuError("QNX_PERSISTENCE", "QMP command rejected");
-                }
-
-                return reply.at("return");
-            }
-        }
-
-        throw VoyemuError("QNX_PERSISTENCE", "QMP acknowledgement missing");
-    };
-    query("qmp_capabilities");
-
-    if (paused) {
-        qnx_persistence_paused_ = true;
-    }
-
-    query(paused ? "stop" : "cont");
-
-    if (query("query-status").value("running", paused) != !paused) {
-        throw VoyemuError("QNX_PERSISTENCE", "QMP pause state unverified");
-    }
-
-    qnx_persistence_paused_ = paused;
 }
 
 void Session::stop_qnx_ready_collector() {

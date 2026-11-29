@@ -37,6 +37,9 @@ namespace frames {
 class GrpcServer;
 }
 class QnxShutdownMonitor;
+namespace session_detail {
+class QmpStream;
+}
 class AndroidEmbeddedAdb;
 class AndroidSdkAdbSink;
 bool android_nonce_matches(std::string_view observed, std::string_view session_id,
@@ -601,6 +604,14 @@ private:
     // sockets on macOS and Linux, over loopback TCP on Windows.
     void configure_qnx_event_monitor(ProcessSpec &qemu, const std::string &ram_backend);
     bool continue_qnx_guest();
+    // Subscribes the shutdown event monitor to the owned QEMU; false while QEMU does not serve
+    // its event endpoint yet.
+    bool connect_qnx_shutdown_monitor();
+    // Connects to the QMP command endpoint of the owned QEMU and sets verify_owner to the check
+    // that the endpoint still belongs to it; null while QEMU does not serve the endpoint yet.
+    // QMP_ENDPOINT reports an endpoint outside the owned session paths or ports, QMP_OWNER a
+    // foreign or changed one.
+    std::unique_ptr<session_detail::QmpStream> connect_qnx_qmp(std::function<void()> &verify_owner);
     // macOS and Linux also sample the RAM console ring between ticks on a bounded reader thread.
     void start_qnx_ring_collector(const std::filesystem::path &ram, std::uint64_t address,
                                   std::size_t extent, std::uint64_t mailbox_end);

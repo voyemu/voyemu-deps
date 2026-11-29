@@ -228,6 +228,10 @@ private:
 };
 } // namespace
 
+std::unique_ptr<QmpStream> qmp_stream(int fd) {
+    return std::make_unique<SocketQmpStream>(fd);
+}
+
 std::unique_ptr<QmpStream> qmp_connect(const Json &endpoint, int timeout_ms) {
     const std::filesystem::path path = endpoint.get<std::string>();
     struct stat status{};
@@ -238,7 +242,7 @@ std::unique_ptr<QmpStream> qmp_connect(const Json &endpoint, int timeout_ms) {
         throw VoyemuError("IPC_OWNER", "owned QMP socket required");
     }
 
-    return std::make_unique<SocketQmpStream>(unix_connect(path, timeout_ms, false));
+    return qmp_stream(unix_connect(path, timeout_ms, false));
 }
 
 Json android_qmp_endpoint(const std::string &session_id, unsigned) {

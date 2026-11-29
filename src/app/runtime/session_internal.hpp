@@ -38,6 +38,7 @@
 #include "qinggan09_owned_packages.hpp"
 #include "qinggan09_phone_package.hpp"
 #include "qinggan11_startup.hpp"
+#include "qmp_client.hpp"
 #include "qnx_cluster_ui_wire.hpp"
 #include "qnx_frame_grpc.hpp"
 #include "qnx_interguest_binding.hpp"
@@ -138,14 +139,8 @@ std::filesystem::path session_control_endpoint(const std::filesystem::path &dire
                                                const std::string &session_id);
 // The directory of ${RUNTIME} in launch paths; IPC_PATH on Windows, which has no runtime sockets.
 std::filesystem::path session_runtime_root();
-// A line channel to the QMP endpoint of the SDK process: a Unix-domain socket path on macOS and
-// Linux, {host, port} on loopback TCP on Windows. Failures are IPC_* codes.
-class QmpStream {
-public:
-    virtual ~QmpStream() = default;
-    virtual void write(const std::string &text, int timeout_ms) = 0;
-    virtual std::string read_line(int timeout_ms) = 0;
-};
+// The QMP stream of the SDK process: a Unix-domain socket path on macOS and Linux, {host, port} on
+// loopback TCP on Windows. Failures are IPC_* codes.
 std::unique_ptr<QmpStream> qmp_connect(const Json &endpoint, int timeout_ms);
 // The QMP endpoint of the SDK process of a session: a private socket of the session on macOS and
 // Linux, the first free loopback port after the ADB port on Windows.

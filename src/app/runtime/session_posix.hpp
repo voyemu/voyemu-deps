@@ -26,4 +26,6 @@ void send_text(int fd, const std::string &text, int timeout);
 std::string receive_line(int fd, int timeout, std::string *remainder = nullptr,
                          std::size_t limit = maximum_message);
 int unix_connect(const std::filesystem::path &endpoint, int timeout, bool owned);
+// The QMP stream over a connected Unix-domain socket, which it then owns.
+std::unique_ptr<QmpStream> qmp_stream(int fd);
 } // namespace voyemu::session_detail
