@@ -407,7 +407,14 @@ Json declared_patch_plan(const Json &definition) {
                                 {"input", "android:/system/framework/services.jar"},
                                 {"steps", Json::array({"passion-api30-secondary-navigation.json",
                                                        "passion-api30-display-power.json",
-                                                       "passion-api30-startup-volume.json"})}}));
+                                                       "passion-api30-startup-volume.json"})}}) ||
+                 (passion &&
+                  patch == Json{{"type", "jar"},
+                                {"input", "android:/system/framework/services.jar"},
+                                {"steps", Json::array({"passion-api30-secondary-navigation.json",
+                                                       "passion-api30-display-power.json",
+                                                       "passion-api30-startup-volume.json",
+                                                       "passion-api30-audio-render-mix.json"})}}));
         const bool startup_volume_jar =
                 qinggan11 && api30 && id == "api30-startup-volume" &&
                 patch == Json{{"type", "jar"},

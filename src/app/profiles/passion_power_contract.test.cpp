@@ -277,12 +277,24 @@ int main() try {
            "b8d882888bd7575d78db9797a9b8f81e1897f786b0687d59ac79dffb40eba558");
     assert(validate_passion_power_candidate(composed, current, images, std::string(64, 'c')) ==
            media::PassionPowerOwner::capability());
+
     // The machine keeps cold evidence beyond 128 KiB up to the 1 MiB that start reads.
     auto large = current;
     large["events"] = Json::array({std::string(200 * 1024, 'e')});
     assert(export_passion_power(composed, large, root / "large-evidence", std::string(64, 'c'))
                    .at("bytes")
                    .get<std::uint64_t>() > 128 * 1024);
+
+    auto with_render_mix = composed;
+    auto &render_steps = with_render_mix["patches"]["passion-api30-secondary-navigation"]["steps"];
+    render_steps.push_back("passion-api30-audio-render-mix.json");
+    assert(validate_passion_power_candidate(with_render_mix, current, images,
+                                            std::string(64, 'c')) ==
+           media::PassionPowerOwner::capability());
+    std::swap(render_steps[2], render_steps[3]);
+    rejects([&] {
+        passion_power_contract(with_render_mix, current, pins, helpers);
+    });
     rejects([&] {
         validate_passion_power_candidate(definition, current, images, std::string(64, 'c'));
     });
@@ -314,6 +326,22 @@ int main() try {
     assert(validate_passion_power_candidate(x86_definition, x86_candidate, x86_images,
                                             std::string(64, 'c')) ==
            media::PassionPowerOwner::capability());
+
+    auto x86_render = x86_definition;
+    x86_render["patches"]["passion-api30-secondary-navigation"]["steps"].push_back(
+            "passion-api30-audio-render-mix.json");
+    auto x86_render_candidate = x86_candidate;
+    x86_render_candidate["display_power"] = passion_power_contract(x86_render, x86_render_candidate,
+                                                                   pins, helpers);
+    assert(x86_render_candidate["display_power"]["sdk_hook_dex_sha256"] ==
+           "bd53930b4074ba5442a9f1c2d529be5dbdbc824a6e6e95ff2869aed9c449ab67");
+    assert(validate_passion_power_candidate(x86_render, x86_render_candidate, x86_images,
+                                            std::string(64, 'c')) ==
+           media::PassionPowerOwner::capability());
+    rejects([&] {
+        validate_passion_power_candidate(x86_render, x86_candidate, x86_images,
+                                         std::string(64, 'c'));
+    });
 
     auto failed_check = x86_candidate;
     failed_check["checks"].back()["passed"] = false;

@@ -118,10 +118,18 @@ inline std::string passion_power_sdk_hook_pin(const Json &definition) {
         return "96df9b766b226c67f138232e1716a7d372dd1adf4d691b5ae471f2c31deb83e7";
     }
 
-    power_need(steps == Json::array({"passion-api30-secondary-navigation.json",
-                                     "passion-api30-display-power.json",
-                                     "passion-api30-startup-volume.json"}),
+    const auto composed =
+            Json::array({"passion-api30-secondary-navigation.json",
+                         "passion-api30-display-power.json", "passion-api30-startup-volume.json"});
+    auto with_audio = composed;
+    with_audio.push_back("passion-api30-audio-render-mix.json");
+    power_need(steps == composed || steps == with_audio,
                "exact composed navigation/power/startup-volume order required");
+
+    if (steps == with_audio &&
+        definition.at("android").at("package") == "system-images;android-30;default;x86_64") {
+        return "bd53930b4074ba5442a9f1c2d529be5dbdbc824a6e6e95ff2869aed9c449ab67";
+    }
 
     return "b8d882888bd7575d78db9797a9b8f81e1897f786b0687d59ac79dffb40eba558";
 }
