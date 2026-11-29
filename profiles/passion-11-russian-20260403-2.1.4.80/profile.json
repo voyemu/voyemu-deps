@@ -2516,7 +2516,7 @@
     {
       "artifact": "component:audio-focus-overlay",
       "type": "file",
-      "target": "/product/overlay/VoyemuPassionAudioFocus.apk",
+      "target": "/system/product/overlay/VoyemuPassionAudioFocus.apk",
       "mode": "0644"
     },
     {
