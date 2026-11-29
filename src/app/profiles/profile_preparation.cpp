@@ -1,7 +1,6 @@
 #include "profile_preparation.hpp"
 #include "android_java.hpp"
 #include "apk_base.hpp"
-#include "apk_identity.hpp"
 #include "base_image.hpp"
 #include "check.hpp"
 #include "cli_messages.hpp"
@@ -526,8 +525,8 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
                                        .at("sha256")
                                        .get<std::string>();
     const auto base_cert = sha256_bytes(pinned_apk_v2_certificate(framework, framework_pin));
-    load_pinned_apk_identity(inputs.key, inputs.key_sha256, inputs.certificate,
-                             inputs.certificate_sha256, base_cert);
+    // The helper binds the platform signing pair to this certificate before it signs.
+    inputs.base_certificate_sha256 = base_cert;
     const std::string exe(os::executable_suffix);
     const auto manifest = project_file_json(root, "src/app/toolchain.json", 128 * 1024);
     const auto build_version = manifest.at("sdk").at("buildTools").get<std::string>();
@@ -645,6 +644,8 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
     request.build = inputs;
     need(sha256_bytes(authoring_profile_bytes(root, name, target)) == profile_pin,
          "profile changed before artifact preparation");
+    // Only a helper that checks the signing pair against base_certificate_sha256 may sign.
+    require_java_helper_signing(embedded_toolchain_manifest().at("javaHelper"), jdk);
     progress::report("build_components",
                      {{"count", std::to_string(profile.at("components").size())}});
     output.result = prepare_java_artifacts(root, tools.runtime, request, output.transport,

@@ -43,6 +43,11 @@ std::filesystem::path java_helper_recipe_jdk(const std::filesystem::path &root,
 std::filesystem::path profile_preparation_jdk(const std::filesystem::path &root,
                                               const std::filesystem::path &requested,
                                               const Json &helper_pin, bool target);
+// Whether the pinned helper checks the platform signing pair against the base certificate.
+bool java_helper_checks_signing(const Json &helper_pin);
+// Stops with JAVA_HELPER_ASSET_MISSING when preparation would run the pinned helper (no jdk) and
+// that helper does not check the platform signing identity.
+void require_java_helper_signing(const Json &helper_pin, const std::filesystem::path &jdk);
 // The java that runs the helper: that of the JDK25+ jdk when given, otherwise that of the Java
 // runtime of this host which install_java_runtime installs from runtime (javaRuntime pins).
 std::filesystem::path java_preparation_java(const std::filesystem::path &root,

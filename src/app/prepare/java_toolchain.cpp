@@ -714,6 +714,21 @@ std::filesystem::path profile_preparation_jdk(const std::filesystem::path &root,
     return java_helper_recipe_jdk(root, requested);
 }
 
+bool java_helper_checks_signing(const Json &helper_pin) {
+    return helper_pin.value("signingIdentitySchema", Json{}) == 1;
+}
+
+void require_java_helper_signing(const Json &helper_pin, const std::filesystem::path &jdk) {
+    // The launcher no longer checks the platform signing pair itself: a helper that ignores
+    // signing.base_certificate_sha256 would sign with a key that the base does not trust.
+    if (jdk.empty() && !java_helper_checks_signing(helper_pin)) {
+        throw VoyemuError("JAVA_HELPER_ASSET_MISSING",
+                          "the pinned release helper does not check the platform signing identity "
+                          "against the base; in the Voyemu source checkout, --jdk builds a helper "
+                          "that does");
+    }
+}
+
 std::filesystem::path java_preparation_java(const std::filesystem::path &root,
                                             const std::filesystem::path &jdk, const Json &runtime,
                                             bool offline, std::uint64_t reserve,

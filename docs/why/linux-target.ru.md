@@ -2,7 +2,7 @@
 
 ## Решение
 
-Linux x64 — такой же хост, как macOS на Apple Silicon и Windows x64. Лаунчер собирается под glibc 2.34. HTTPS на всех хостах, включая Linux, идёт через одну реализацию: закреплённый curl с nghttp2 и Mbed TLS, статически связанный с лаунчером и доверяющий корневым центрам сертификации хоста. На Linux это пакет сертификатов CA дистрибутива. Для подписи APK Linux загружает системный libcrypto из OpenSSL 3 (`libcrypto.so.3`).
+Linux x64 — такой же хост, как macOS на Apple Silicon и Windows x64. Лаунчер собирается под glibc 2.34. HTTPS на всех хостах, включая Linux, идёт через одну реализацию: закреплённый curl с nghttp2 и Mbed TLS, статически связанный с лаунчером и доверяющий корневым центрам сертификации хоста. На Linux это пакет сертификатов CA дистрибутива.
 
 ## Контекст
 
@@ -22,4 +22,4 @@ Linux x64 — такой же хост, как macOS на Apple Silicon и Windo
 
 ## Последствия
 
-У Linux свои бэкенды `os/`: `root_certificates_linux` читает первый пакет сертификатов CA из обычных путей дистрибутивов, например `/etc/ssl/certs/ca-certificates.crt` и `/etc/pki/tls/certs/ca-bundle.crt`, а `rsa_linux` загружает libcrypto. Без пакета сертификатов CA загрузки останавливаются с `DOWNLOAD_TRUST`, без libcrypto `build` останавливается с `APK_CRYPTO_LIBRARY`; см. [deps](../how/preparation.ru.md#deps). Движок QNX выполняет приборку однопоточным TCG с часами движка Windows и держит RAM гостя в общем файле, как на macOS; это QEMU по рецепту `linux_x64` из `src/app/qnx-host.json`. Графический обработчик запускает ANGLE из закреплённого Emulator на бэкенде Vulkan, который рисует через драйвер Vulkan системы с дисплейным сервером и без него. Окно открывается на X11 или Wayland через SDL3, который загружает библиотеки X11, Wayland, xkbcommon и libdecor из системы. Страница [Сборка](../dev/build.ru.md) приводит файлы набора инструментов и базу glibc.
+У Linux свои бэкенды `os/`: `root_certificates_linux` читает первый пакет сертификатов CA из обычных путей дистрибутивов, например `/etc/ssl/certs/ca-certificates.crt` и `/etc/pki/tls/certs/ca-bundle.crt`. Без пакета сертификатов CA загрузки останавливаются с `DOWNLOAD_TRUST`; см. [deps](../how/preparation.ru.md#deps). Движок QNX выполняет приборку однопоточным TCG с часами движка Windows и держит RAM гостя в общем файле, как на macOS; это QEMU по рецепту `linux_x64` из `src/app/qnx-host.json`. Графический обработчик запускает ANGLE из закреплённого Emulator на бэкенде Vulkan, который рисует через драйвер Vulkan системы с дисплейным сервером и без него. Окно открывается на X11 или Wayland через SDL3, который загружает библиотеки X11, Wayland, xkbcommon и libdecor из системы. Страница [Сборка](../dev/build.ru.md) приводит файлы набора инструментов и базу glibc.

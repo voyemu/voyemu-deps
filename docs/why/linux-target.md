@@ -2,7 +2,7 @@
 
 ## Decision
 
-Linux x64 is a host like macOS on Apple Silicon and Windows x64. The launcher targets glibc 2.34. HTTPS on every host, Linux included, goes through one implementation: the pinned curl with nghttp2 and Mbed TLS, linked statically into the launcher, trusting the root certificate authorities of the host. On Linux these are the CA bundle of the distribution. For APK signing Linux loads OpenSSL 3 libcrypto (`libcrypto.so.3`) of the system.
+Linux x64 is a host like macOS on Apple Silicon and Windows x64. The launcher targets glibc 2.34. HTTPS on every host, Linux included, goes through one implementation: the pinned curl with nghttp2 and Mbed TLS, linked statically into the launcher, trusting the root certificate authorities of the host. On Linux these are the CA bundle of the distribution.
 
 ## Context
 
@@ -22,4 +22,4 @@ The [single implementation](single-implementation.md) keeps host code in thin `o
 
 ## Consequences
 
-Linux has its own `os/` backends: `root_certificates_linux` reads the first CA bundle of the usual distribution paths, such as `/etc/ssl/certs/ca-certificates.crt` and `/etc/pki/tls/certs/ca-bundle.crt`, and `rsa_linux` loads libcrypto. Without a CA bundle downloads stop with `DOWNLOAD_TRUST`, without libcrypto `build` stops with `APK_CRYPTO_LIBRARY`; see [deps](../how/preparation.md#deps). The QNX engine runs the cluster with single-thread TCG and the clock of the Windows engine and keeps the guest RAM in a shared file, as on macOS; it is QEMU from the `linux_x64` recipe of `src/app/qnx-host.json`. The graphics worker runs ANGLE of the pinned Emulator on its Vulkan backend, which renders through the Vulkan driver of the system with or without a display server. The window opens on X11 or Wayland through SDL3, which loads the X11, Wayland, xkbcommon and libdecor libraries of the system. [Build](../dev/build.md) gives the toolchain files and the glibc baseline.
+Linux has its own `os/` backends: `root_certificates_linux` reads the first CA bundle of the usual distribution paths, such as `/etc/ssl/certs/ca-certificates.crt` and `/etc/pki/tls/certs/ca-bundle.crt`. Without a CA bundle downloads stop with `DOWNLOAD_TRUST`; see [deps](../how/preparation.md#deps). The QNX engine runs the cluster with single-thread TCG and the clock of the Windows engine and keeps the guest RAM in a shared file, as on macOS; it is QEMU from the `linux_x64` recipe of `src/app/qnx-host.json`. The graphics worker runs ANGLE of the pinned Emulator on its Vulkan backend, which renders through the Vulkan driver of the system with or without a display server. The window opens on X11 or Wayland through SDL3, which loads the X11, Wayland, xkbcommon and libdecor libraries of the system. [Build](../dev/build.md) gives the toolchain files and the glibc baseline.

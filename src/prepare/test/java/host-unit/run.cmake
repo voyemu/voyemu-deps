@@ -15,7 +15,7 @@ set(ROOT_TESTS
     PassionLauncherAppsRecipeTest PassionMusicDayDrawableRecipeTest PassionMusicForegroundRecipeTest
     PassionSidebarRecipeTest PassionStatusBarRecipeTest PassionSystemExtReceiptTest
     PassionVehicleAnimationRecipeTest
-    PreparationMainTest QnxFileClientTest QnxOriginalsTest SigningIntermediateTest SourceEditsTest
+    PreparationMainTest QnxFileClientTest QnxOriginalsTest SigningIdentityTest SigningIntermediateTest SourceEditsTest
     VehicleCaptureTest Api30BootstrapTest ActivationPublisherTest RecipeCoverageTest SecondDonorApkTest)
 # Classes that take no arguments and read the repository from the working directory.
 set(PLAIN_TESTS

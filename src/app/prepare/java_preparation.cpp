@@ -455,6 +455,7 @@ static Json request_document(const std::filesystem::path &root,
          "tool manifest changed during invocation");
     pinned(b.key, b.key_sha256, 65536);
     pinned(b.certificate, b.certificate_sha256, 65536);
+    need(sha256_text(b.base_certificate_sha256), "base platform certificate pin required");
     need(b.tool_files.size() <= 256 && !b.tool_files.empty(), "bounded SDK tool pins required");
     Json files = Json::object();
 
@@ -608,7 +609,8 @@ static Json request_document(const std::filesystem::path &root,
                         {{"key", b.key.string()},
                          {"key_sha256", b.key_sha256},
                          {"certificate", b.certificate.string()},
-                         {"certificate_sha256", b.certificate_sha256}}}};
+                         {"certificate_sha256", b.certificate_sha256},
+                         {"base_certificate_sha256", b.base_certificate_sha256}}}};
 
     if (!platform.empty()) {
         result["tools"]["platform"] = platform;

@@ -187,6 +187,9 @@ int deps_command(const Arguments &args, const Emit &emit) {
     // Without --jdk the Java helper runs on the Java runtime; while its asset or that of the helper
     // can be neither downloaded nor built, deps reports preparation unavailable.
     try {
+        // A pinned helper that cannot check the signing identity never prepares.
+        voyemu::require_java_helper_signing(voyemu::embedded_toolchain_manifest().at("javaHelper"),
+                                            jdk);
         result["java_preparation"] = step("java_tools", [&] {
                                          return voyemu::ensure_java_preparation_tools(
                                                  args.root, jdk, args.offline, preparation_margin);

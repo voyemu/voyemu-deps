@@ -840,6 +840,9 @@ public final class PreparationMain {
                 pinned.verify(
                         absolute(Json.str(signing, "certificate")),
                         Json.str(signing, "certificate_sha256"));
+        // The launcher reads the v2 signer certificate of the base framework-res.apk.
+        SigningIdentity.requireBase(
+                key, certificate, Json.str(signing, "base_certificate_sha256", null));
         Path platformOverride = null;
 
         if (tools.containsKey("platform")) {

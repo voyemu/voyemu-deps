@@ -35,6 +35,8 @@ struct JavaPreparationBuildInputs {
     std::filesystem::path guest_java;
     std::string guest_java_sha256;
     std::string patch_data_sha256, tool_manifest_sha256, key_sha256, certificate_sha256;
+    // The v2 signer certificate of the base framework-res.apk, which the signing pair must match.
+    std::string base_certificate_sha256;
     std::map<std::string, std::string> tool_files;
     std::map<std::string, JavaPreparationAndroidInput> android_inputs;
 };

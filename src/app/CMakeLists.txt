@@ -158,19 +158,11 @@ if(VOYEMU_LINUX)
 endif()
 target_compile_options(voyemu_core PRIVATE -Wall -Wextra -Wpedantic)
 # Archive preparation must not add dependencies to the window/graphics runtime.
-add_library(voyemu_zip STATIC qnx/qnx_update.cpp qnx/qnx_update_import.cpp cli/vehicle_capture.cpp profiles/profile_build.cpp profiles/profile_build_validate.cpp profiles/profile_build_finalize.cpp profiles/portable_fonts.cpp profiles/profile_preparation.cpp profiles/machine_preparation.cpp profiles/machine_preparation_candidate.cpp profiles/machine_preparation_verify.cpp profiles/machine_preparation_build.cpp prepare/java_toolchain.cpp prepare/java_toolchain_identity_${voyemu_host_backend}.cpp prepare/java_runtime.cpp prepare/android_java.cpp profiles/portable_runtime.cpp profiles/portable_runtime_bind.cpp profiles/portable_runtime_publish.cpp profiles/portable_runtime_activate.cpp prepare/java_preparation.cpp profiles/profile_file_nodes.cpp profiles/profile_step_inputs.cpp prepare/source_edits.cpp prepare/ext4_image.cpp prepare/update_image.cpp prepare/lp_image.cpp prepare/android_vbmeta.cpp prepare/native_bridge.cpp prepare/offline_system.cpp prepare/base_image.cpp prepare/native_component.cpp prepare/zip_layout.cpp cli/fetch.cpp cli/fetch_segmented.cpp cli/fetch_snapshot.cpp prepare/pinned_update_source.cpp cli/deps.cpp cli/deps_metadata_${voyemu_host_backend}.cpp qnx/qnx_host.cpp prepare/sdk_archive.cpp prepare/zip_archive.cpp prepare/apk_crypto.cpp prepare/apk_identity.cpp)
+add_library(voyemu_zip STATIC qnx/qnx_update.cpp qnx/qnx_update_import.cpp cli/vehicle_capture.cpp profiles/profile_build.cpp profiles/profile_build_validate.cpp profiles/profile_build_finalize.cpp profiles/portable_fonts.cpp profiles/profile_preparation.cpp profiles/machine_preparation.cpp profiles/machine_preparation_candidate.cpp profiles/machine_preparation_verify.cpp profiles/machine_preparation_build.cpp prepare/java_toolchain.cpp prepare/java_toolchain_identity_${voyemu_host_backend}.cpp prepare/java_runtime.cpp prepare/android_java.cpp profiles/portable_runtime.cpp profiles/portable_runtime_bind.cpp profiles/portable_runtime_publish.cpp profiles/portable_runtime_activate.cpp prepare/java_preparation.cpp profiles/profile_file_nodes.cpp profiles/profile_step_inputs.cpp prepare/source_edits.cpp prepare/ext4_image.cpp prepare/update_image.cpp prepare/lp_image.cpp prepare/android_vbmeta.cpp prepare/native_bridge.cpp prepare/offline_system.cpp prepare/base_image.cpp prepare/native_component.cpp prepare/zip_layout.cpp cli/fetch.cpp cli/fetch_segmented.cpp cli/fetch_snapshot.cpp prepare/pinned_update_source.cpp cli/deps.cpp cli/deps_metadata_${voyemu_host_backend}.cpp qnx/qnx_host.cpp prepare/sdk_archive.cpp prepare/zip_archive.cpp)
 target_link_libraries(voyemu_zip PUBLIC voyemu_core)
 target_sources(voyemu_zip PRIVATE prepare/owner_update_archive.cpp)
 # The OEM startup videos decode at preparation through the host's own H.264 decoder.
 target_sources(voyemu_zip PRIVATE prepare/startup_video_frames.cpp)
-# APK signing uses the host's RSA: Security.framework, CNG or the system OpenSSL 3 libcrypto.
-if(APPLE)
-    target_sources(voyemu_zip PRIVATE os/rsa_macos.cpp)
-elseif(WIN32)
-    target_sources(voyemu_zip PRIVATE os/rsa_windows.cpp)
-else()
-    target_sources(voyemu_zip PRIVATE os/rsa_linux.cpp)
-endif()
 if(APPLE)
     target_sources(voyemu_zip PRIVATE os/video_decoder_macos.cpp)
     target_link_libraries(voyemu_zip PRIVATE "-framework VideoToolbox" "-framework CoreMedia" "-framework CoreVideo" "-framework CoreFoundation")
@@ -776,9 +768,6 @@ if(BUILD_TESTING)
     voyemu_add_test(deps LABELS host TIMEOUT 60 COMMAND deps_test $<TARGET_FILE:voyemu>)
     # Unit fixtures select their own external NDK without auditing the host installation.
     set_property(TEST deps APPEND PROPERTY ENVIRONMENT_MODIFICATION "NDK_HOME=unset:")
-    add_executable(apk_crypto_test prepare/apk_crypto.test.cpp)
-    target_link_libraries(apk_crypto_test PRIVATE voyemu_zip)
-    voyemu_add_test(apk_crypto LABELS host TIMEOUT 60 COMMAND apk_crypto_test "${CMAKE_CURRENT_SOURCE_DIR}/prepare/testdata/apk-signing")
     # HTTPS downloads through the pinned curl against a local TLS server on the pinned Mbed TLS
     # with the fixture certificate for 127.0.0.1.
     add_executable(https_curl_test os/https_curl.test.cpp)
@@ -788,10 +777,6 @@ if(BUILD_TESTING)
         add_executable(root_certificates_linux_test os/root_certificates_linux.test.cpp)
         target_link_libraries(root_certificates_linux_test PRIVATE voyemu_core)
         voyemu_add_test(root_certificates_linux LABELS host TIMEOUT 60 COMMAND root_certificates_linux_test)
-        # The OpenSSL 3 libcrypto that Linux loads at run time for APK signing.
-        add_executable(libcrypto_test os/libcrypto.test.cpp)
-        target_link_libraries(libcrypto_test PRIVATE voyemu_zip)
-        voyemu_add_test(libcrypto LABELS host TIMEOUT 60 COMMAND libcrypto_test)
     endif()
     # A stalled HTTPS transfer stops at Ctrl+C, also during the TLS handshake.
     add_executable(https_test os/https.test.cpp)
@@ -802,9 +787,6 @@ if(BUILD_TESTING)
         target_link_libraries(sdk_archive_test PRIVATE voyemu_zip)
         voyemu_add_test(sdk_archive LABELS host TIMEOUT 60 COMMAND sdk_archive_test)
     endif()
-    add_executable(apk_identity_test prepare/apk_identity.test.cpp)
-    target_link_libraries(apk_identity_test PRIVATE voyemu_zip)
-    voyemu_add_test(apk_identity LABELS host TIMEOUT 60 COMMAND apk_identity_test)
     # The pinned ZIP reader is portable: metadata via the structural index, payload
     # via the native macOS backend or the vendored miniz codec. Both hosts run the same guards.
     add_executable(zip_archive_test prepare/zip_archive.test.cpp)

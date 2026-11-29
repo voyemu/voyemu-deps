@@ -20,7 +20,7 @@ The Passion field catalog `src/app/core/passion_catalog.inc` is generated from a
 
 During Passion preparation the SOME/IP gateway takes the service ID and the `instance`, `major` and `minor` values from the ELF service descriptors of the pinned OEM clients. These include `usr/bin/ic_service` from `system_la.img`. A retained gateway configuration without a minor version uses zero.
 
-System libraries that a host loads at run time are not downloads and have no pin: on Linux this is OpenSSL 3 libcrypto, loaded by its stable name `libcrypto.so.3`. The root certificate authorities of the host are not pinned either; the launcher reads them at run time, see [Linux x64 as a host](../why/linux-target.md).
+The launcher loads no system library that would need a pin. The root certificate authorities of the host are not pinned either; the launcher reads them at run time, see [Linux x64 as a host](../why/linux-target.md).
 
 ## Updating a dependency
 

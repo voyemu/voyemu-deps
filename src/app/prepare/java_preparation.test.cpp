@@ -399,6 +399,7 @@ int main(int argc, char **argv) {
             b.key_sha256 = signing.at("key_sha256");
             b.certificate = signing.at("certificate").get<std::string>();
             b.certificate_sha256 = signing.at("certificate_sha256");
+            b.base_certificate_sha256 = signing.at("base_certificate_sha256");
             b.platform = tools.at("platform").at("file").get<std::string>();
             b.platform_sha256 = tools.at("platform").at("sha256");
 
@@ -824,6 +825,7 @@ int main(int argc, char **argv) {
         b.key_sha256 = file(b.key, "test key bytes");
         b.certificate = fixture / "platform.pem";
         b.certificate_sha256 = file(b.certificate, "test certificate bytes");
+        b.base_certificate_sha256 = std::string(64, 'b');
         b.tool_manifest_sha256 = sha256_file(root / "src/app/toolchain.json");
         const auto specs = read_private_json(root / "src/app/toolchain.json", 1 << 20);
         const auto tools = specs.at("sdk").at("buildTools").get<std::string>();
@@ -841,6 +843,16 @@ int main(int argc, char **argv) {
               overlay.at("tools").at("platform").at("sha256") == b.platform_sha256 &&
               overlay.at("tools").at("files").size() == 2 &&
               !overlay.at("tools").contains("guest_java"));
+        // The helper receives the base certificate that the signing pair must match.
+        check(overlay.at("tools").at("signing").at("base_certificate_sha256") ==
+              b.base_certificate_sha256);
+
+        for (const auto &invalid : {std::string(), std::string(64, 'B'), std::string(63, 'b')}) {
+            auto unbound = build;
+            unbound.build->base_certificate_sha256 = invalid;
+            reject(overlay_root, unbound);
+        }
+
         // The installed android-java asset reaches the helper with its pin; another path does not.
         auto guest = build;
         guest.build->guest_java = overlay_root / ".local/toolchains/android-java" /

@@ -386,8 +386,24 @@ void selection_checks(const std::filesystem::path &scratch, const std::filesyste
     check(failure([&] {
               java_helper_recipe_jdk(installation, jdk);
           }).starts_with("JAVA_HELPER_ASSET_MISSING:"));
-    const Json legacy_helper = Json::object();
+    // The pinned helper signs only when it checks the signing identity; --jdk builds the helper
+    // from the sources, which check it.
+    const Json unchecked_helper = Json::object();
+    const Json legacy_helper = {{"signingIdentitySchema", 1}};
     auto compatible_helper = legacy_helper;
+    check(java_helper_checks_signing(legacy_helper) &&
+          !java_helper_checks_signing(unchecked_helper) &&
+          !java_helper_checks_signing({{"signingIdentitySchema", 2}}));
+    check(failure([&] {
+              require_java_helper_signing(unchecked_helper, {});
+          })
+                  .starts_with(
+                          "JAVA_HELPER_ASSET_MISSING: the pinned release helper does not check the "
+                          "platform signing identity"));
+    require_java_helper_signing(unchecked_helper, jdk);
+    require_java_helper_signing(legacy_helper, {});
+    check(profile_preparation_jdk(installation, {}, unchecked_helper, false).empty());
+    check(profile_preparation_jdk(root, jdk, unchecked_helper, false) == jdk);
     check(profile_preparation_jdk(installation, {}, legacy_helper, false).empty());
     check(profile_preparation_jdk(installation, jdk, legacy_helper, false) == jdk);
     check(failure([&] {
@@ -400,6 +416,13 @@ void selection_checks(const std::filesystem::path &scratch, const std::filesyste
     ensure_private_directory(local_jdk / "bin");
     std::ofstream(local_jdk / "bin" / ("javac" + std::string(os::executable_suffix))) << "fixture";
     check(profile_preparation_jdk(root, {}, legacy_helper, true) == local_jdk);
+    // Even a source checkout with its developer JDK keeps the unchecked asset, which then never
+    // signs: only --jdk builds the helper from its sources.
+    check(profile_preparation_jdk(root, {}, unchecked_helper, false).empty());
+    check(failure([&] {
+              require_java_helper_signing(
+                      unchecked_helper, profile_preparation_jdk(root, {}, unchecked_helper, false));
+          }).starts_with("JAVA_HELPER_ASSET_MISSING:"));
     std::cout << "PASS --jdk selects its java; missing runtime and helper assets reported\n";
 }
 } // namespace
