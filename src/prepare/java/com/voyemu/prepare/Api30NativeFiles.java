@@ -102,12 +102,12 @@ final class Api30NativeFiles {
                             "passion-services",
                             "/system/etc/selinux/plat_sepolicy.cil",
                             "f6d5316e443b6830d5331e6586cc0fc1df2ea8a59853ae3b0870945990145a17",
-                            "57318bdd8386beec4f5ed7f132edc4a242507ec2892e2d242fff6f8f6e4f43e4"),
+                            "0c41938bfd24998590d71d1f6dffca838f35262fffbb0f16ce4e859b79cb86f5"),
                     new Spec(
                             "passion-service-contexts",
                             "/system/etc/selinux/plat_service_contexts",
                             "e4a9f3406dc9c3ff5a03c4b478941e02bede17ee95798bdbce1a31cc33f40959",
-                            "b1af4cfdeefa89902eabacc4aed886a056d9998d2a4245bf9ca204784f4bb4b6"),
+                            "bcca24e892c3d9299152d2ab731e54608e8aed3146146e8aa34f3cc9e3254f7e"),
                     new Spec(
                             "passion-property-contexts",
                             "/system/etc/selinux/plat_property_contexts",
@@ -127,7 +127,7 @@ final class Api30NativeFiles {
                             "passion-policy-hash",
                             "/system/etc/selinux/plat_sepolicy_and_mapping.sha256",
                             "391829e0167f44415e54ba64692ad410b1398b16263869beb22e427130eae766",
-                            "aa338ff0e22d938573508ca9daa49374126819ed30379471e0e9c4b49a1a0d4d"));
+                            "bcca148387555f31068c9a273c764bc8a8da34da3056d789c73e5622f6a4919c"));
 
     /** Exact multi-step native recipe order mirrored with native_file_patch_steps. */
     static List<String> nodeSteps(String id) {

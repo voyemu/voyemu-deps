@@ -977,7 +977,7 @@ std::string apply_passion_selinux_patch(ProfileScope scope, unsigned api, std::s
 
     if (id == "services") {
         source_pin = "f6d5316e443b6830d5331e6586cc0fc1df2ea8a59853ae3b0870945990145a17";
-        output_pin = "57318bdd8386beec4f5ed7f132edc4a242507ec2892e2d242fff6f8f6e4f43e4";
+        output_pin = "0c41938bfd24998590d71d1f6dffca838f35262fffbb0f16ce4e859b79cb86f5";
         domains = "; voyemu Passion OEM vendor domains\n";
 
         for (const auto line : passion_oem_domains) {
@@ -989,7 +989,7 @@ std::string apply_passion_selinux_patch(ProfileScope scope, unsigned api, std::s
                 "\n; voyemu Passion API30 services\n(type voyemu_car_service)\n(roletype object_r voyemu_car_service)\n(type voyemu_nexus_service)\n(roletype object_r voyemu_nexus_service)\n(type voyemu_mega_car_service)\n(roletype object_r voyemu_mega_car_service)\n(typeattributeset service_manager_type (voyemu_car_service voyemu_nexus_service voyemu_mega_car_service))\n(allow system_app voyemu_car_service (service_manager (add find)))\n(allow platform_app voyemu_car_service (service_manager (find)))\n(allow system_app voyemu_nexus_service (service_manager (add find)))\n(allow platform_app voyemu_nexus_service (service_manager (find)))\n(allow system_app voyemu_mega_car_service (service_manager (add find)))\n(allow platform_app voyemu_mega_car_service (service_manager (find)))\n; voyemu Passion API30 message center over the Voyemu libuhab\n(allow message_center_default self (tcp_socket (create connect read write getattr setopt getopt shutdown)))\n(allow message_center_default port (tcp_socket (name_connect)))\n(allow system_app hwservicemanager (binder (call transfer)))\n(allow hwservicemanager system_app (binder (call transfer)))\n(allow hwservicemanager system_app (dir (search)))\n(allow hwservicemanager system_app (file (read map open)))\n(allow hwservicemanager system_app (process (getattr)))\n(allow system_app hwservicemanager_prop (file (read getattr map open)))\n(allow system_app hidl_manager_hwservice (hwservice_manager (find)))\n";
     } else if (id == "service-contexts") {
         source_pin = "e4a9f3406dc9c3ff5a03c4b478941e02bede17ee95798bdbce1a31cc33f40959";
-        output_pin = "b1af4cfdeefa89902eabacc4aed886a056d9998d2a4245bf9ca204784f4bb4b6";
+        output_pin = "bcca24e892c3d9299152d2ab731e54608e8aed3146146e8aa34f3cc9e3254f7e";
         addition =
                 "car_service u:object_r:voyemu_car_service:s0\ncom.mega.NexusService u:object_r:voyemu_nexus_service:s0\ncom.mega.car.CarService u:object_r:voyemu_mega_car_service:s0\n";
     } else if (id == "file-contexts") {
@@ -1006,8 +1006,8 @@ std::string apply_passion_selinux_patch(ProfileScope scope, unsigned api, std::s
         addition = "vendor.mega.message_center::IMessageCenter "
                    "u:object_r:message_center_hwservice:s0\n";
     } else if (id == "policy-hash") {
-        source_pin = "4954d1404111d78f59456cd77166a79648208ae7d2417889657c2f0feec0ffe7";
-        output_pin = "aa338ff0e22d938573508ca9daa49374126819ed30379471e0e9c4b49a1a0d4d";
+        source_pin = "e65cd3a68482aee7da2d8adc51010e4c27431ea0c39043dbbb7927daea14eb24";
+        output_pin = "bcca148387555f31068c9a273c764bc8a8da34da3056d789c73e5622f6a4919c";
     } else {
         throw VoyemuError("SELINUX_PATCH_NOT_FOUND", "unsupported Passion policy recipe");
     }
@@ -1114,6 +1114,18 @@ ro.carwatchdog.periodic_collection_buffer_size u:object_r:voyemu_carwatchdog_pro
     } else if (id == "service-contexts") {
         output += R"VOYEMU_CIL(android.automotive.watchdog.ICarWatchdog/default u:object_r:carwatchdogd_service:s0
 )VOYEMU_CIL";
+    }
+
+    if (id == "services") {
+        output += R"MEGACONFIG(; OEM MegaConfig provider is installed by SystemServer before Android starts CarService.
+(type mega_config_service)
+(roletype object_r mega_config_service)
+(typeattributeset service_manager_type (mega_config_service))
+(allow system_server mega_config_service (service_manager (add find)))
+(allow system_app mega_config_service (service_manager (find)))
+)MEGACONFIG";
+    } else if (id == "service-contexts") {
+        output += "com.mega.ConfigService u:object_r:mega_config_service:s0\n";
     }
 
     if (sha256_bytes(output) != output_pin) {

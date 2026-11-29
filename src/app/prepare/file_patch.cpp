@@ -447,7 +447,7 @@ std::vector<std::string> prepare_file_patches(std::span<const PinnedFilePatch> p
                             "391829e0167f44415e54ba64692ad410b1398b16263869beb22e427130eae766" ||
                     patch.patched_dependency != "passion-services" ||
                     patch.dependency_sha256 !=
-                            "57318bdd8386beec4f5ed7f132edc4a242507ec2892e2d242fff6f8f6e4f43e4") {
+                            "0c41938bfd24998590d71d1f6dffca838f35262fffbb0f16ce4e859b79cb86f5") {
                     throw VoyemuError("FILE_PATCH_DEPENDENCY",
                                       "exact Passion CIL/mapping/hash provenance required");
                 }

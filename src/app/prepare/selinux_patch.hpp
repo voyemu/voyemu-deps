@@ -99,10 +99,10 @@ inline constexpr std::array<Api30FileRecipe, 8> qinggan11_api30_file_recipes = {
 inline constexpr std::array<Api30FileRecipe, 6> passion_api30_file_recipes = {
         {{"passion-services", "/system/etc/selinux/plat_sepolicy.cil",
           "f6d5316e443b6830d5331e6586cc0fc1df2ea8a59853ae3b0870945990145a17",
-          "57318bdd8386beec4f5ed7f132edc4a242507ec2892e2d242fff6f8f6e4f43e4"},
+          "0c41938bfd24998590d71d1f6dffca838f35262fffbb0f16ce4e859b79cb86f5"},
          {"passion-service-contexts", "/system/etc/selinux/plat_service_contexts",
           "e4a9f3406dc9c3ff5a03c4b478941e02bede17ee95798bdbce1a31cc33f40959",
-          "b1af4cfdeefa89902eabacc4aed886a056d9998d2a4245bf9ca204784f4bb4b6"},
+          "bcca24e892c3d9299152d2ab731e54608e8aed3146146e8aa34f3cc9e3254f7e"},
          {"passion-property-contexts", "/system/etc/selinux/plat_property_contexts",
           "a49213f01ea1f8ec19b41311116bc9324c682af1482297e4bbbc05265dfd623e",
           "d6b314b5d29155a91a163755551f4a5be6fec6643c2aeeded7fc758075ed568b"},
@@ -114,7 +114,7 @@ inline constexpr std::array<Api30FileRecipe, 6> passion_api30_file_recipes = {
           "cb664e130cc34ce76f3805fafaf1e43389a487d991e1981d54978a0c5bbb737f"},
          {"passion-policy-hash", "/system/etc/selinux/plat_sepolicy_and_mapping.sha256",
           "391829e0167f44415e54ba64692ad410b1398b16263869beb22e427130eae766",
-          "aa338ff0e22d938573508ca9daa49374126819ed30379471e0e9c4b49a1a0d4d"}}};
+          "bcca148387555f31068c9a273c764bc8a8da34da3056d789c73e5622f6a4919c"}}};
 
 // The rooted UI observer appends one su lookup of accessibility_service to the early policy of a
 // qinggan11 graph, which changes its policy, policy-and-mapping and hash file pins.
