@@ -10,7 +10,7 @@ Every external input has an exact version, a URL and a SHA-256, recorded in one 
 | `src/app/qnx-host.json` | The QEMU engine for QNX per host with its patches and extractor, and under `prebuilt` the engine of each host built in CI |
 | `src/app/dependencies.lock.json` | Native third-party sources compiled into Voyemu, with the SHA-256 of each file |
 | `src/prepare/toolchain.json` and `src/prepare/libraries.json` | Java libraries and Android build tool JARs used by preparation |
-| `component.json` | Third-party sources of one component: SDL3 and the X11 and Wayland headers of its Linux drivers in `src/app/platform/`, HTTP/2 libraries in `src/app/api/`, guest components in profiles |
+| `component.json` | Third-party sources of one component: SDL3 and the X11 and Wayland headers of its Linux drivers in `src/app/platform/`, the HTTP client libraries curl, nghttp2 and Mbed TLS in `src/app/api/`, guest components in profiles |
 | `profile.json` | The Android system image with the pins of its contents in `android.clean_base` (the file list of the extracted archive, the boot files, the system and vendor images, the logical partitions of an API 30 image and single guest files), the development kernel image, OEM inputs and their acquisition from firmware archives |
 | `profile-qnx.json` | OEM QNX images of a profile |
 
@@ -20,7 +20,7 @@ The Passion field catalog `src/app/core/passion_catalog.inc` is generated from a
 
 During Passion preparation the SOME/IP gateway takes the service ID and the `instance`, `major` and `minor` values from the ELF service descriptors of the pinned OEM clients. These include `usr/bin/ic_service` from `system_la.img`. A retained gateway configuration without a minor version uses zero.
 
-System libraries that a host loads at run time are not downloads and have no pin: on Linux these are libcurl and OpenSSL 3 libcrypto, loaded by their stable names `libcurl.so.4` and `libcrypto.so.3`.
+System libraries that a host loads at run time are not downloads and have no pin: on Linux this is OpenSSL 3 libcrypto, loaded by its stable name `libcrypto.so.3`. The root certificate authorities of the host are not pinned either; the launcher reads them at run time, see [Linux x64 as a host](../why/linux-target.md).
 
 ## Updating a dependency
 

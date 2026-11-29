@@ -21,13 +21,13 @@ The commands run from the project root; on Windows they run in PowerShell with `
 | `zig-windows-x64.cmake` | Windows x64 with MinGW-w64, natively on Windows or cross-built on Linux |
 | `zig-linux-x64.cmake` | Linux x86-64 with a glibc 2.34 baseline |
 
-The glibc 2.34 baseline is the oldest glibc of the supported Linux distributions: RHEL 9 has 2.34, Ubuntu 22.04 has 2.35 and Debian 12 has 2.36. Each of them ships libcurl and OpenSSL 3, which the launcher loads at run time instead of linking a TLS library of its own; see [deps](../how/preparation.md#deps).
+The glibc 2.34 baseline is the oldest glibc of the supported Linux distributions: RHEL 9 has 2.34, Ubuntu 22.04 has 2.35 and Debian 12 has 2.36. Each of them ships a CA bundle, which the HTTPS downloads of the launcher trust, and OpenSSL 3, which the launcher loads at run time for APK signing; see [deps](../how/preparation.md#deps). The launcher links the pinned curl, nghttp2 and Mbed TLS statically on every host.
 
 The toolchain files turn off debug information and PDB files. Diagnose with [logs](../how/logs.md), not a debugger.
 
 ## Optimization
 
-Release compiles every target with `-Os`, the pinned third-party sources included; `src/app/CMakeLists.txt` sets the flags. Every function and data object gets its own section (`-ffunction-sections -fdata-sections`), so the linkers drop what nothing references: ld.lld through the `--gc-sections` that Zig always passes, lld-link through its default `/OPT:REF`, and the Zig Mach-O linker per symbol. lld-link also folds identical functions by default (`/OPT:ICF`). On Linux and macOS the C sources, which are only the pinned SDL3, curl, nghttp2 and miniz, compile without unwind tables (`-fno-asynchronous-unwind-tables -fno-unwind-tables`): no exception may unwind through them, so every C++ callback that they call is `noexcept` or catches its exceptions.
+Release compiles every target with `-Os`, the pinned third-party sources included; `src/app/CMakeLists.txt` sets the flags. Every function and data object gets its own section (`-ffunction-sections -fdata-sections`), so the linkers drop what nothing references: ld.lld through the `--gc-sections` that Zig always passes, lld-link through its default `/OPT:REF`, and the Zig Mach-O linker per symbol. lld-link also folds identical functions by default (`/OPT:ICF`). On Linux and macOS the C sources, which are only the pinned SDL3, curl, nghttp2, Mbed TLS and miniz, compile without unwind tables (`-fno-asynchronous-unwind-tables -fno-unwind-tables`): no exception may unwind through them, so every C++ callback that they call is `noexcept` or catches its exceptions.
 
 C++ and Objective-C++ compile without RTTI (`-fno-rtti`), the pinned third-party sources included: no source uses `dynamic_cast` or `typeid`, and the `catch` block that receives an exception tells its kind, because thrown and caught types keep their type information without RTTI.
 

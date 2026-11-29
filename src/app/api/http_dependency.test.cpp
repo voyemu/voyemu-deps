@@ -1,8 +1,4 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <winsock2.h>
-#include <ws2tcpip.h>
-
+#include "os/socket.hpp"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -78,15 +74,20 @@ int frame(nghttp2_session *session, const nghttp2_frame *frame, void *user) {
     return 0;
 }
 
-void serve(SOCKET listener, Server &state) {
-    SOCKET client = accept(listener, nullptr, nullptr);
+// One receive that waits at most five seconds for the client.
+long long receive_from(voyemu::os::SocketHandle client, std::array<std::uint8_t, 65536> &input) {
+    if (voyemu::os::poll_socket(client, false, 5000) <= 0) {
+        return -1;
+    }
 
-    assert(client != INVALID_SOCKET);
-    DWORD timeout = 5000;
-    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char *>(&timeout),
-               sizeof(timeout));
-    setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char *>(&timeout),
-               sizeof(timeout));
+    return voyemu::os::receive_socket(client, reinterpret_cast<char *>(input.data()), input.size());
+}
+
+void serve(voyemu::os::SocketHandle listener, Server &state) {
+    assert(voyemu::os::poll_socket(listener, false, 5000) > 0);
+    const auto client = voyemu::os::accept_socket(listener);
+
+    assert(client != voyemu::os::no_socket && voyemu::os::suppress_socket_signal(client));
     nghttp2_session_callbacks *callbacks = nullptr;
     assert(nghttp2_session_callbacks_new(&callbacks) == 0);
     nghttp2_session_callbacks_set_on_frame_recv_callback(callbacks, frame);
@@ -103,8 +104,9 @@ void serve(SOCKET listener, Server &state) {
             ssize_t offset = 0;
 
             while (offset < size) {
-                const auto count = send(client, reinterpret_cast<const char *>(bytes + offset),
-                                        static_cast<int>(size - offset), 0);
+                const auto count = voyemu::os::send_socket(
+                        client, reinterpret_cast<const char *>(bytes + offset),
+                        static_cast<std::size_t>(size - offset));
                 assert(count > 0);
                 offset += count;
             }
@@ -116,8 +118,7 @@ void serve(SOCKET listener, Server &state) {
     std::array<std::uint8_t, 65536> input{};
 
     while (!state.replied) {
-        const auto count = recv(client, reinterpret_cast<char *>(input.data()),
-                                static_cast<int>(input.size()), 0);
+        const auto count = receive_from(client, input);
         assert(count > 0);
         assert(nghttp2_session_mem_recv(session, input.data(), count) == count);
         flush();
@@ -127,12 +128,11 @@ void serve(SOCKET listener, Server &state) {
     nghttp2_session_del(session);
     // Keep the receive side open for pending client control frames. Closing
     // with unread data can reset TCP before the client reads the trailers.
-    assert(shutdown(client, SD_SEND) == 0);
+    assert(voyemu::os::shutdown_socket(client, false));
 
-    while (recv(client, reinterpret_cast<char *>(input.data()), static_cast<int>(input.size()), 0) >
-           0) {}
+    while (receive_from(client, input) > 0) {}
 
-    closesocket(client);
+    voyemu::os::close_socket(client);
 }
 
 size_t receive(char *bytes, size_t size, size_t count, void *user) {
@@ -153,22 +153,29 @@ size_t headers(char *bytes, size_t size, size_t count, void *user) {
 int main() try {
     assert(curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
     const auto *version = curl_version_info(CURLVERSION_NOW);
+    // The pinned curl of every host: HTTP/2 through nghttp2, TLS through Mbed TLS with its threaded
+    // PSA core, proxies, a threaded resolver, and only the HTTP and HTTPS protocols.
     assert(version && std::string_view(version->version) == "8.23.0" &&
-           (version->features & CURL_VERSION_HTTP2) && !(version->features & CURL_VERSION_SSL));
+           (version->features & CURL_VERSION_HTTP2) && (version->features & CURL_VERSION_SSL) &&
+           (version->features & CURL_VERSION_ASYNCHDNS) &&
+           (version->features & CURL_VERSION_THREADSAFE));
+    assert(version->ssl_version && std::string_view(version->ssl_version) == "mbedTLS/4.3.0");
     assert(version->nghttp2_version && std::string_view(version->nghttp2_version) == "1.70.0");
-    assert(version->protocols && version->protocols[0] &&
-           std::string_view(version->protocols[0]) == "http" && !version->protocols[1]);
-    WSADATA winsock{};
-    assert(WSAStartup(MAKEWORD(2, 2), &winsock) == 0);
-    SOCKET listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    assert(listener != INVALID_SOCKET);
+    assert(version->protocols && version->protocols[0] && version->protocols[1] &&
+           std::string_view(version->protocols[0]) == "http" &&
+           std::string_view(version->protocols[1]) == "https" && !version->protocols[2]);
+    const voyemu::os::SocketLibrary sockets;
+    assert(!sockets.error());
+    const auto listener = voyemu::os::open_stream_socket(AF_INET);
+    assert(listener != voyemu::os::no_socket);
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    assert(bind(listener, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == 0);
-    int length = sizeof(address);
-    assert(getsockname(listener, reinterpret_cast<sockaddr *>(&address), &length) == 0 &&
-           listen(listener, 1) == 0);
+    assert(voyemu::os::bind_socket(listener, reinterpret_cast<sockaddr *>(&address),
+                                   sizeof(address)));
+    voyemu::os::SocketLength length = sizeof(address);
+    assert(voyemu::os::socket_name(listener, reinterpret_cast<sockaddr *>(&address), &length) &&
+           voyemu::os::listen_socket(listener, 1));
     Server state;
     std::thread server(serve, listener, std::ref(state));
     CURL *client = curl_easy_init();
@@ -195,8 +202,7 @@ int main() try {
     curl_easy_getinfo(client, CURLINFO_HTTP_VERSION, &http);
     curl_easy_cleanup(client);
     server.join();
-    closesocket(listener);
-    WSACleanup();
+    voyemu::os::close_socket(listener);
     std::cout << "curl=" << version->version << " nghttp2=" << version->nghttp2_version
               << " result=" << result << " status=" << status << " http_version=" << http
               << " grpc_trailer=" << receipt << " bytes=" << response.size() << std::endl;

@@ -39,8 +39,8 @@ printf '{"optionalTools":{"linuxBuild":%s,"macosBuild":%s},"sdk":{"buildTools":"
 printf '{"dependencies":[{"url":"https://fixture.invalid/vendor.zip","archive_sha256":"%s"}]}\n' \
     "$sha" > src/app/dependencies.lock.json
 printf '{"window_sdl3":%s}\n' "$(pin sdl.tar.gz)" > src/app/platform/component.json
-printf '{"windows_media_http2":{"curl":%s,"nghttp2":%s}}\n' \
-    "$(pin curl.tar.xz)" "$(pin nghttp2.tar.gz)" > src/app/api/component.json
+printf '{"http":{"curl":%s,"nghttp2":%s,"mbedtls":%s}}\n' \
+    "$(pin curl.tar.xz)" "$(pin nghttp2.tar.gz)" "$(pin mbedtls.tar.bz2)" > src/app/api/component.json
 printf '{"headers":{"fixture":%s}}\n' "$(pin header.h)" > src/guest/qnx/component.json
 printf '[{"url":"https://fixture.invalid/library.jar","sha256":"%s","filename":"library.jar"}]\n' \
     "$sha" > src/prepare/libraries.json
@@ -86,6 +86,7 @@ for set in macos linux; do
     test -d .local/toolchains/native-sdk/ndk/29.0/toolchains
     test -f ".local/toolchains/downloads/sources/$sha.zip"
     test -f ".local/toolchains/downloads/sources/$sha.blob"
+    test -f ".local/toolchains/downloads/sources/$sha.tar.bz2"
     test -f .local/toolchains/java/libraries/library.jar
     test -f ".local/toolchains/downloads/native/$sha.blob"
     grep -Fq -- '--retry 6 --retry-max-time 90 --max-time 60 -o .local/toolchains/java/libraries/library.jar' "$CALLS"
@@ -105,7 +106,7 @@ printf 'JAVA_HOME=%s\n' "$PWD/.local/toolchains/jdk/Contents/Home" | cmp - "$GIT
 test ! -s "$CALLS"
 
 # Invalid late source pins fail before the valid host tools can trigger a download.
-for bad in '{"windows_media_http2":' '{"windows_media_http2":{"curl":{"url":false}}}'; do
+for bad in '{"http":' '{"http":{"curl":{"url":false}}}'; do
     printf '%s\n' "$bad" > src/app/api/component.json
     if run linux > rejected 2> error; then
         echo "Accepted an invalid bootstrap manifest" >&2

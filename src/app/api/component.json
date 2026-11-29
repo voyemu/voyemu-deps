@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "windows_media_http2": {
-    "scope": "Static HTTP-only loopback transport for the existing SDK media RPC client",
+  "http": {
+    "scope": "Static HTTP client of every host: HTTPS downloads and the HTTP/2 loopback transport of the SDK media RPC client",
     "curl": {
       "version": "8.23.0",
       "url": "https://github.com/curl/curl/releases/download/curl-8_23_0/curl-8.23.0.tar.xz",
@@ -17,6 +17,14 @@
       "checksum_source": "https://github.com/nghttp2/nghttp2/releases/download/v1.70.0/checksums.txt",
       "license": "MIT",
       "notice": "licenses/nghttp2-COPYING"
+    },
+    "mbedtls": {
+      "version": "4.3.0",
+      "url": "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.3.0/mbedtls-4.3.0.tar.bz2",
+      "sha256": "1c87cba094cb40f097ebe0eba440a74939b71dab4e1d0d566bc90749ff381d18",
+      "checksum_source": "https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-4.3.0",
+      "license": "Apache-2.0, chosen from Apache-2.0 OR GPL-2.0-or-later",
+      "notice": "licenses/mbedtls-LICENSE"
     }
   }
 }

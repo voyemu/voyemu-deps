@@ -34,10 +34,10 @@ if(VOYEMU_BUILD_CLUSTER)
 endif()
 voyemu_license("lzokay" "Copyright (c) 2018 Jack Andersen" "MIT" "https://github.com/AxioDL/lzokay" "${CMAKE_CURRENT_SOURCE_DIR}/../licenses/lzokay.txt")
 voyemu_license("miniz" "Copyright 2013-2014 RAD Game Tools and Valve Software, 2010-2014 Rich Geldreich and Tenacious Software LLC" "MIT" "https://github.com/richgel999/miniz" "${VOYEMU_VENDOR_ROOT}/miniz/LICENSE")
-if(NOT APPLE)
-    voyemu_license("curl" "Daniel Stenberg and contributors" "curl license and ISC" "https://curl.se" "${CMAKE_CURRENT_SOURCE_DIR}/api/licenses/curl-COPYING" "${CMAKE_CURRENT_SOURCE_DIR}/../licenses/curl-ISC.txt")
-endif()
+voyemu_license("curl" "Daniel Stenberg and contributors" "curl license and ISC" "https://curl.se" "${CMAKE_CURRENT_SOURCE_DIR}/api/licenses/curl-COPYING" "${CMAKE_CURRENT_SOURCE_DIR}/../licenses/curl-ISC.txt")
 voyemu_license("nghttp2" "Tatsuhiro Tsujikawa and contributors" "MIT" "https://nghttp2.org" "${CMAKE_CURRENT_SOURCE_DIR}/api/licenses/nghttp2-COPYING" "${CMAKE_CURRENT_SOURCE_DIR}/../licenses/nghttp2-sfparse.txt")
+# Mbed TLS with its bundled TF-PSA-Crypto, taken under Apache-2.0 of its dual license.
+voyemu_license("Mbed TLS" "The Mbed TLS Contributors" "Apache-2.0" "https://www.trustedfirmware.org/projects/mbed-tls/" "${CMAKE_CURRENT_SOURCE_DIR}/api/licenses/mbedtls-LICENSE")
 voyemu_license("Android Debug Bridge (AOSP)" "Copyright (C) 2006-2020 The Android Open Source Project" "Apache-2.0" "https://android.googlesource.com/platform/packages/modules/adb" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/aosp_adb/NOTICES.txt")
 if(VOYEMU_BUILD_CLUSTER)
     # SDL3 compiles the bundled yuv2rgb, fdlibm, qsort, SDL_gfx and controller type sources on

@@ -41,18 +41,13 @@ int main() try {
     assert(license_site(entries[0], Language::english) == "https://voyemu.com");
     assert(license_site(entries[0], Language::chinese) == "https://voyemu.com");
 
-    // macOS links its system curl, which the catalogue does not list.
-    if (voyemu::os::platform_name == "macOS") {
-        assert(entries.size() == 9);
-        assert(entries[6].component == "nghttp2" &&
-               entries[7].component == "Android Debug Bridge (AOSP)" &&
-               entries[8].component == "SDL3");
-    } else {
-        assert(entries.size() == 10);
-        assert(entries[6].component == "curl" && entries[7].component == "nghttp2" &&
-               entries[8].component == "Android Debug Bridge (AOSP)" &&
-               entries[9].component == "SDL3");
-    }
+    // Every host links the same pinned curl, nghttp2 and Mbed TLS.
+    assert(entries.size() == 11);
+    assert(entries[6].component == "curl" && entries[7].component == "nghttp2" &&
+           entries[8].component == "Mbed TLS" &&
+           entries[8].text.find("Apache License") != std::string_view::npos &&
+           entries[9].component == "Android Debug Bridge (AOSP)" &&
+           entries[10].component == "SDL3");
 
     // SDL3 carries the notices of the third-party code it compiles into the static library.
     const auto &sdl = entries.back().text;

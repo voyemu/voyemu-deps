@@ -6,7 +6,7 @@ Voyemu emulates Android-based Voyah vehicles (Free, Dreamer, Passion) on macOS, 
 
 A firmware profile describes the original inputs and their adaptations; a prepared machine contains the guest images, resources and writable disks.
 
-Voyemu runs on macOS 15+ with Apple Silicon, on Windows x64 and on Linux x64 with glibc 2.34+, the system libcurl and OpenSSL 3. The table below gives the status of each profile.
+Voyemu runs on macOS 15+ with Apple Silicon, on Windows x64 and on Linux x64 with glibc 2.34+, a CA bundle and OpenSSL 3. The table below gives the status of each profile.
 
 [Install](#install) · [Quick start](#quick-start) · [Documentation](#documentation)
 

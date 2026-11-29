@@ -35,10 +35,11 @@ struct HttpsFailure : VoyemuError {
     long status;
 };
 // One HTTPS GET with the extra request headers that follows at most five HTTPS redirects and passes
-// the body of the final 200 response to sink in order. HTTP 429 and 503 throw HttpsBusy, other
-// failures DOWNLOAD_HTTP, or DOWNLOAD_LIBRARY when the host lacks the system library that does
-// HTTPS;
-// an exception from sink ends the transfer and propagates. length receives the Content-Length of
+// the body of the final 200 response to sink in order, through the pinned curl and Mbed TLS that
+// trust the root certificate authorities of the host and take a proxy from the https_proxy,
+// all_proxy and no_proxy environment variables. HTTP 429 and 503 throw HttpsBusy, other failures
+// DOWNLOAD_HTTP, or DOWNLOAD_TRUST when the host has no root certificate authorities; an exception
+// from sink ends the transfer and propagates. length receives the Content-Length of
 // the final response before its first body byte when the response has one. A transfer fails with
 // DOWNLOAD_HTTP after 60 seconds without a received byte, however long it runs in all.
 void https_get(const std::string &url, const std::vector<std::string> &headers,

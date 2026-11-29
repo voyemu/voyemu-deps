@@ -60,13 +60,6 @@ int main() try {
     ::close(listener);
 #endif
 
-    // A host without the system HTTPS library has no transfer to interrupt.
-    if (failure.starts_with("DOWNLOAD_LIBRARY:")) {
-        std::cout << "HTTPS library unavailable; interruption not checked\n";
-
-        return 77;
-    }
-
     // Ctrl+C stops a stalled download within about a second on every platform, long before the
     // transfer timeouts.
     if (!failure.starts_with("INTERRUPTED:") || elapsed > std::chrono::seconds(5)) {

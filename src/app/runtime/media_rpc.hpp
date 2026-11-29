@@ -6,7 +6,7 @@
 #include <string>
 
 namespace voyemu::media {
-// HTTP/2 uses system libcurl on macOS and pinned static libcurl on Windows.
+// HTTP/2 goes through the pinned static curl of every host.
 struct Connection {
     unsigned port{};
     std::string bearer;

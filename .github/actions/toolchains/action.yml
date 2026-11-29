@@ -53,11 +53,11 @@ runs:
               # Source archives that the CMake configuration otherwise downloads, named as its offline cache expects.
               $sources = @((Get-Content src/app/dependencies.lock.json -Raw | ConvertFrom-Json).dependencies | ForEach-Object { @{ url = $_.url; sha = $_.archive_sha256 } })
               $sources += @{ url = (Get-Content src/app/platform/component.json -Raw | ConvertFrom-Json).window_sdl3.url; sha = (Get-Content src/app/platform/component.json -Raw | ConvertFrom-Json).window_sdl3.sha256 }
-              $media = (Get-Content src/app/api/component.json -Raw | ConvertFrom-Json).windows_media_http2
-              $sources += @{ url = $media.curl.url; sha = $media.curl.sha256 }, @{ url = $media.nghttp2.url; sha = $media.nghttp2.sha256 }
+              $http = (Get-Content src/app/api/component.json -Raw | ConvertFrom-Json).http
+              $sources += @{ url = $http.curl.url; sha = $http.curl.sha256 }, @{ url = $http.nghttp2.url; sha = $http.nghttp2.sha256 }, @{ url = $http.mbedtls.url; sha = $http.mbedtls.sha256 }
               New-Item -ItemType Directory -Force .local/toolchains/downloads/sources | Out-Null
               foreach ($source in $sources) {
-                  if ($source.url -notmatch '\.(tar\.gz|tar\.xz|zip|ttf)$') { throw "Unsupported archive: $($source.url)" }
+                  if ($source.url -notmatch '\.(tar\.gz|tar\.xz|tar\.bz2|zip|ttf)$') { throw "Unsupported archive: $($source.url)" }
                   $archive = ".local/toolchains/downloads/sources/$($source.sha)$($Matches[0])"
                   curl.exe -fsSL --retry 3 -o $archive $source.url
                   if ($LASTEXITCODE -ne 0) { throw "Download failed: $($source.url)" }
