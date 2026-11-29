@@ -6,7 +6,7 @@
 ctest --test-dir .local/build/native --output-on-failure --parallel 1
 ```
 
-Для теста ограждений запуска Windows на POSIX нужен KornShell. По умолчанию используется `/bin/ksh`; путь к пользовательской установке задаёт переменная `VOYEMU_TEST_KSH`. Неверный явно заданный путь приводит к ошибке теста; отсутствие оболочки по умолчанию пропускает выполнение ограждений. Linux CI распаковывает пакет Ubuntu KornShell, закреплённый в `optionalTools.linuxBuild.ksh` файла `src/app/toolchain.json`, в `.local/toolchains` и задаёт эту переменную для CTest.
+Для теста ограждений запуска Windows на POSIX нужен KornShell. На Linux тест запускает KornShell, закреплённый в `optionalTools.linuxBuild.ksh` файла `src/app/toolchain.json`; его ставит `cmake -P src/dev/toolchains/install.cmake`, а `-DVOYEMU_TEST_KSH=<path>` при настройке выбирает другой. На macOS используется `/bin/ksh`. Если заданной оболочки нет, тест завершается ошибкой.
 
 В Linux тест `portable_runtime_cross_filesystem` проверяет первую настройку тестовой машины Android на другом томе и откат после коллизии при записи файла. Укажите в `VOYEMU_TEST_EXTERNAL_MACHINE_VOLUME` доступный для записи каталог на второй постоянной файловой системе. Если переменная не задана, тест пропускается.
 

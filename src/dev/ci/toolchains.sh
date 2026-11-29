@@ -91,21 +91,9 @@ mkdir -p "$downloads/sources"
 while IFS=$'\t' read -r kind url sha destination binary; do
     archive="$downloads/${url##*/}"
     case "$kind" in
-        host-tool)
-            mkdir -p "$destination"
-            fetch "$url" "$sha" "$archive"
-            case "$archive" in
-                *.zip) unzip -q "$archive" -d "$destination" ;;
-                *) tar -xf "$archive" -C "$destination" --strip-components=1 ;;
-            esac
-            ;;
-        wheel)
-            fetch "$url" "$sha" "$archive"
-            unzip -q "$archive" -d "$destination"
-            chmod +x "$destination/$binary"
-            ;;
-        executable)
-            chmod +x "$url"
+        dev-tools)
+            # The developer tool installer of every checkout; $url holds its tool list.
+            cmake "-DTOOLS=$url" -P src/dev/toolchains/install.cmake
             ;;
         file)
             mkdir -p "$(dirname "$destination")"
@@ -175,11 +163,6 @@ while IFS=$'\t' read -r kind url sha destination binary; do
             mkdir -p .local/build/kernel/base
             unzip -j -q "$archive" '*/kernel-ranchu' '*/ramdisk.img' -d .local/build/kernel/base
             rm "$archive"
-            ;;
-        uncrustify)
-            # Both the published asset and the source fallback are checked against the same pin.
-            PATH="$PWD/$url/bin:$PWD/$sha:$PATH" \
-                bash -c 'cmake -P src/dev/format/uncrustify.cmake || cmake -DVOYEMU_UNCRUSTIFY_FROM_SOURCE=ON -P src/dev/format/uncrustify.cmake'
             ;;
         *) echo "Invalid toolchain bootstrap record: $kind" >&2; exit 2 ;;
     esac

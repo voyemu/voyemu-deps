@@ -404,6 +404,14 @@ if(BUILD_TESTING)
         target_link_libraries(${name}_test PRIVATE voyemu_core)
         voyemu_add_test(${name} LABELS host TIMEOUT 180 COMMAND ${name}_test)
     endforeach()
+    if(VOYEMU_LINUX)
+        # The startup fences run under the KornShell pinned under optionalTools.linuxBuild.ksh, which
+        # src/dev/toolchains/install.cmake installs with the test tools.
+        string(JSON voyemu_ksh_directory GET "${voyemu_toolchain_json}" optionalTools linuxBuild ksh directory)
+        set(VOYEMU_TEST_KSH "${voyemu_project_root}/${voyemu_ksh_directory}/bin/ksh93" CACHE FILEPATH
+            "KornShell for the Windows startup fence test")
+        set_tests_properties(windows_startup PROPERTIES ENVIRONMENT "VOYEMU_TEST_KSH=${VOYEMU_TEST_KSH}")
+    endif()
     target_sources(android_adb_test PRIVATE android/android_adb_${voyemu_host_backend}.test.cpp)
     target_sources(android_console_test PRIVATE android/android_console_${voyemu_host_backend}.test.cpp)
     target_sources(session_test PRIVATE qnx/shutdown_fixture_${voyemu_host_backend}.cpp runtime/session_${voyemu_host_backend}.test.cpp)
@@ -638,6 +646,7 @@ if(BUILD_TESTING)
     voyemu_add_test(passion_mcu_java LABELS host TIMEOUT 120 COMMAND ${CMAKE_COMMAND} -DUNIT=passion-mcu -P "${CMAKE_CURRENT_SOURCE_DIR}/../prepare/test/java/guest-units/run.cmake")
     voyemu_add_test(source_files LABELS host TIMEOUT 15 COMMAND ${CMAKE_COMMAND} "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/source-files-test" -P "${CMAKE_CURRENT_SOURCE_DIR}/source_files.test.cmake")
     voyemu_add_test(ci_test_result LABELS host TIMEOUT 30 COMMAND ${CMAKE_COMMAND} "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/ci-test-result" -P "${voyemu_project_root}/src/dev/ci/test-result.test.cmake")
+    voyemu_add_test(dev_tools_install LABELS host TIMEOUT 120 COMMAND ${CMAKE_COMMAND} "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/dev-tools-install" -P "${voyemu_project_root}/src/dev/toolchains/install.test.cmake")
     # The documentation checker runs on synthetic trees; lint runs it on docs/.
     voyemu_add_test(check_docs LABELS host TIMEOUT 120 COMMAND "${voyemu_jdk}/bin/java" "${voyemu_project_root}/src/dev/checks/test/CheckDocsTest.java" "${voyemu_project_root}/src/dev/checks/CheckDocs.java" "${voyemu_project_root}/.local/build/tmp/check-docs")
     # The profile id checker runs on synthetic trees; lint runs it on src/ and .github/.

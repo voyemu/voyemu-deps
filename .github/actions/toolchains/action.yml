@@ -30,7 +30,7 @@ runs:
                   !.local/toolchains/kernel-host
                   !.local/toolchains/kernel-clang
                   .local/build/kernel/base
-              key: toolchains-${{ inputs.set }}-fixtures-${{ inputs.fixture-inputs }}-${{ runner.os }}-${{ hashFiles('src/app/toolchain.json', 'src/prepare/toolchain.json', 'src/prepare/libraries.json', 'src/app/dependencies.lock.json', 'src/app/platform/component.json', 'src/app/api/component.json', 'src/guest/qnx/component.json', 'profiles/common-*/components/kernel/component.json', 'src/dev/ci/toolchains.sh', 'src/dev/ci/toolchain-pins.cmake', 'src/dev/ci/asset-pin-json.cmake', '.github/actions/toolchains/action.yml') }}${{ steps.kernel-base.outputs.suffix }}
+              key: toolchains-${{ inputs.set }}-fixtures-${{ inputs.fixture-inputs }}-${{ runner.os }}-${{ hashFiles('src/app/toolchain.json', 'src/prepare/toolchain.json', 'src/prepare/libraries.json', 'src/app/dependencies.lock.json', 'src/app/platform/component.json', 'src/app/api/component.json', 'src/guest/qnx/component.json', 'profiles/common-*/components/kernel/component.json', 'src/dev/ci/toolchains.sh', 'src/dev/toolchains/install.cmake', 'src/dev/format/uncrustify.cmake', 'src/dev/ci/toolchain-pins.cmake', 'src/dev/ci/asset-pin-json.cmake', '.github/actions/toolchains/action.yml') }}${{ steps.kernel-base.outputs.suffix }}
         - if: startsWith(inputs.set, 'kernel-')
           uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
@@ -47,19 +47,9 @@ runs:
         - if: steps.toolchains.outputs.cache-hit != 'true' && runner.os == 'Windows'
           shell: pwsh
           run: |
-              $pins = (Get-Content src/app/toolchain.json -Raw | ConvertFrom-Json).optionalTools.windowsBuild
-              foreach ($tool in 'zig', 'cmake', 'ninja', 'jdk') {
-                  $pin = $pins.$tool
-                  $archive = ".local/toolchains/downloads/$(($pin.url -split '/')[-1])"
-                  New-Item -ItemType Directory -Force .local/toolchains/downloads, $pin.directory | Out-Null
-                  curl.exe -fsSL --retry 3 -o $archive $pin.url
-                  if ($LASTEXITCODE -ne 0) { throw "Download failed: $($pin.url)" }
-                  if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne $pin.sha256) { throw "SHA-256 mismatch: $archive" }
-                  # Zig, CMake and JDK archives wrap one top-level directory; the Ninja archive holds only ninja.exe.
-                  $strip = if ($tool -eq 'ninja') { 0 } else { 1 }
-                  & "$env:SystemRoot\System32\tar.exe" -xf $archive -C $pin.directory --strip-components=$strip
-                  if ($LASTEXITCODE -ne 0) { throw "Extraction failed: $archive" }
-              }
+              # The developer tool installer of every checkout.
+              cmake -DTOOLS=build -P src/dev/toolchains/install.cmake
+              if ($LASTEXITCODE -ne 0) { throw "Developer tool installation failed" }
               # Source archives that the CMake configuration otherwise downloads, named as its offline cache expects.
               $sources = @((Get-Content src/app/dependencies.lock.json -Raw | ConvertFrom-Json).dependencies | ForEach-Object { @{ url = $_.url; sha = $_.archive_sha256 } })
               $sources += @{ url = (Get-Content src/app/platform/component.json -Raw | ConvertFrom-Json).window_sdl3.url; sha = (Get-Content src/app/platform/component.json -Raw | ConvertFrom-Json).window_sdl3.sha256 }

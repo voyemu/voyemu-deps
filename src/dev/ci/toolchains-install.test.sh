@@ -6,8 +6,10 @@ mkdir -p "$project/.local/build/jobs"
 work=$(mktemp -d "$project/.local/build/jobs/toolchains-install.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-mkdir -p bin src/dev/ci src/app/{api,platform} src/guest/qnx src/prepare
+mkdir -p bin src/dev/ci src/dev/toolchains src/app/{api,platform} src/guest/qnx src/prepare
 cp "$project"/src/dev/ci/{toolchains.sh,toolchain-pins.cmake,asset-pin-json.cmake} src/dev/ci/
+# The developer tool installer has its own test; here it records the tools that the set requests.
+printf 'file(APPEND "$ENV{CALLS}" "install ${TOOLS}\\n")\n' > src/dev/toolchains/install.cmake
 for tool in cmake dirname mkdir mv rmdir shasum base64; do
     ln -s "$(command -v "$tool")" "bin/$tool"
 done
@@ -87,8 +89,9 @@ for set in macos linux; do
     test -f .local/toolchains/java/libraries/library.jar
     test -f ".local/toolchains/downloads/native/$sha.blob"
     grep -Fq -- '--retry 6 --retry-max-time 90 --max-time 60 -o .local/toolchains/java/libraries/library.jar' "$CALLS"
-    grep -Fxq 'tar -xf .local/toolchains/downloads/cmake.tar.gz -C .local/toolchains/cmake --strip-components=1' "$CALLS"
-    grep -Fxq 'unzip -q .local/toolchains/downloads/ninja.zip -d .local/toolchains/ninja' "$CALLS"
+    expected=build
+    [[ "$set" == linux ]] && expected=build,test
+    test "$(head -n 1 "$CALLS")" == "install $expected"
     test ! -e .local/build/tmp/ci-fixture-ndk
     rm -rf .local
 done

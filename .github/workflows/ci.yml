@@ -88,16 +88,6 @@ jobs:
             # Tests labeled deps need toolchains installed by deps and tests labeled oem need imported OEM inputs.
             - name: Check workflow pin reader
               run: bash src/dev/ci/workflow-pin.test.sh
-            - name: Install pinned KornShell for startup fence tests
-              run: |
-                  ksh_pin=$(cmake -DPIN=linux-ksh -P src/dev/ci/workflow-pin.cmake)
-                  IFS=$'\t' read -r directory url sha256 <<< "$ksh_pin"
-                  prefix="$PWD/$directory"
-                  mkdir -p "$prefix"
-                  curl --fail --location --retry 3 "$url" --output "$prefix/ksh.deb"
-                  echo "$sha256  $prefix/ksh.deb" | sha256sum --check
-                  dpkg-deb --extract "$prefix/ksh.deb" "$prefix"
-                  echo "VOYEMU_TEST_KSH=$prefix/bin/ksh93" >> "$GITHUB_ENV"
             - name: Mount a second filesystem for the external machine fixture
               run: |
                   volume="$RUNNER_TEMP/machine-volume"
