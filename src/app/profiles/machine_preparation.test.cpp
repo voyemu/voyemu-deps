@@ -6716,6 +6716,14 @@ int main(int argc, char **argv) {
                 {{"ro.product.board", "sa8155"}, {"ro.product.locale", "zh-CN"}});
         check(properties ==
               "# preserve\nro.hardware=ranchu\nro.product.board=sa8155\nro.product.locale=zh-CN\n");
+        const auto x86_properties = android_candidate_boot_properties(
+                "ro.product.model=SDK\nro.build.display.id=SDK\n",
+                {{"ro.product.model", "Fixture Model"},
+                 {"ro.build.display.id", "Fixture.1"},
+                 {"persist.bluetooth.bluetooth_audio_hal.disabled", "true"}});
+        check(x86_properties == "ro.product.model=Fixture Model\n"
+                                "ro.build.display.id=Fixture.1\n"
+                                "persist.bluetooth.bluetooth_audio_hal.disabled=true\n");
 
         for (const auto &bad : std::vector<Json>{{{"ro.hardware", "unsafe"}},
                                                  {{"ro.product.board", "has spaces"}},

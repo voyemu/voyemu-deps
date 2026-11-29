@@ -46,8 +46,8 @@ bool only_fields(const Json &object, std::initializer_list<std::string_view> fie
 
 // Each build target declares its guest ABI and preparation; androidBase replaces the Android base
 // of the profile with a pinned one of profiles/common/android-bases, developmentKernel the kernel
-// of its ABI or null for the stock kernel of its base, and emulator adds settings. The OEM import
-// and recipes stay those of the profile.
+// of its ABI or null for the stock kernel of its base, and emulator adds settings. An x86 target
+// can add boot properties for its SDK. The OEM import and recipes stay those of the profile.
 Json resolve_target(Json definition, std::string_view name,
                     const std::function<Json(const std::string &)> &read_base) {
     const Check need{"PROFILE_TARGET"};
@@ -57,7 +57,8 @@ Json resolve_target(Json definition, std::string_view name,
          "invalid build target catalogue");
     const auto entry = targets.at(std::string(name));
     need(only_fields(entry,
-                     {"guestAbi", "preparation", "androidBase", "developmentKernel", "emulator"}),
+                     {"guestAbi", "preparation", "androidBase", "developmentKernel", "emulator",
+                      "bootProperties"}),
          "unknown build target field");
     const auto abi = entry.value("guestAbi", std::string{}),
                preparation = entry.value("preparation", std::string{});
@@ -123,6 +124,15 @@ Json resolve_target(Json definition, std::string_view name,
                      memory.is_number_integer() && memory >= 512 && memory <= 16384,
              "invalid build target emulator settings");
         definition["emulator"].update(emulator);
+    }
+
+    if (entry.contains("bootProperties")) {
+        const auto &properties = entry.at("bootProperties");
+        need(abi == "x86_64" &&
+                     only_fields(properties, {"ro.product.model", "ro.build.display.id",
+                                              "persist.bluetooth.bluetooth_audio_hal.disabled"}),
+             "invalid x86 target boot properties");
+        definition["configure"]["bootProperties"].update(properties);
     }
 
     definition.erase("targets");

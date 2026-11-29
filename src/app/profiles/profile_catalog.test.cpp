@@ -517,12 +517,14 @@ static void verify_profile_target_hosts() {
              {{"package", "system-images;android-30;default;arm64-v8a"},
               {"offline_selinux_labels", "qinggan11-can-early-v1"}}},
             {"emulator", {{"memory", 2048}}},
+            {"configure", {{"bootProperties", {{"ro.product.board", "synthetic"}}}}},
             {"targets",
              {{"native", {{"guestAbi", "arm64-v8a"}, {"preparation", "sdk"}}},
               {"intel-api30",
                {{"guestAbi", "x86_64"},
                 {"preparation", "sdk"},
                 {"androidBase", "synthetic-x86-30"},
+                {"bootProperties", {{"ro.product.model", "Fixture Model"}}},
                 {"emulator", {{"acceleration", "required"}, {"gpuMode", "host"}}}}},
               {"intel-api28",
                {{"guestAbi", "x86_64"},
@@ -569,6 +571,14 @@ static void verify_profile_target_hosts() {
     check(resolved("intel-api30").at("android").value("offline_selinux_labels", std::string{}) ==
                   "qinggan11-can-early-v1",
           "switching the Android base preserves the profile's offline SELinux verification");
+    const auto boot = [](const Json &profile) {
+        return profile.at("configure").at("bootProperties");
+    };
+    check(boot(resolved("intel-api30")) == Json{{"ro.product.board", "synthetic"},
+                                             {"ro.product.model", "Fixture Model"}} &&
+                  boot(resolved("native")) == boot(definition) &&
+                  boot(resolved("intel-api28")) == boot(definition),
+          "target boot properties extend the common properties only for the selected target");
 
     // A target emulator takes the renderers that start accepts, guest included, and no other.
     for (const auto &[mode, accepted] : std::array<std::pair<const char *, bool>, 3>{

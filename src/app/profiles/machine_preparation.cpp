@@ -1522,15 +1522,23 @@ std::string android_candidate_boot_properties(std::string_view source, const Jso
     const std::set<std::string> allowed = {"ro.product.board",      "ro.build.product_3rdparty",
                                            "ro.build.product",      "ro.product.device",
                                            "ro.product.locale",     "ro.qg.voice_vendor",
-                                           "SpeechResc_init_state", "ro.qg.presentation"};
+                                           "SpeechResc_init_state", "ro.qg.presentation",
+                                           "ro.product.model",      "ro.build.display.id",
+                                           "persist.bluetooth.bluetooth_audio_hal.disabled"};
 
     for (auto it = values.begin(); it != values.end(); ++it) {
+        const bool display_identity =
+                it.key() == "ro.product.model" || it.key() == "ro.build.display.id";
         need(allowed.contains(it.key()) && it.value().is_string() &&
                      (it.key() != "ro.qg.voice_vendor" || it.value() == "speech_voicecloud") &&
                      (it.key() != "SpeechResc_init_state" || it.value() == "1") &&
                      (it.key() != "ro.qg.presentation" || it.value() == "VirtualDisplay") &&
+                     (it.key() != "persist.bluetooth.bluetooth_audio_hal.disabled" ||
+                      it.value() == "true") &&
                      std::regex_match(it.value().get<std::string>(),
-                                      std::regex("[A-Za-z0-9._-]{1,91}")),
+                                      std::regex(display_identity
+                                                         ? "[A-Za-z0-9][A-Za-z0-9._+ -]{0,90}"
+                                                         : "[A-Za-z0-9._-]{1,91}")),
              "OEM boot identity whitelist");
     }
 
