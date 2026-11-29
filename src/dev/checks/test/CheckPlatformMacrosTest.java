@@ -1,4 +1,5 @@
-// Runs CheckPlatformMacros on synthetic project trees and checks its exit code and findings.
+// Runs CheckPlatformMacros on synthetic project trees and checks its exit code and findings for
+// platform macros and platform files.
 // Usage: java src/dev/checks/test/CheckPlatformMacrosTest.java
 // src/dev/checks/CheckPlatformMacros.java
 //        [work-directory]
@@ -18,6 +19,7 @@ import java.util.stream.Stream;
 @SuppressWarnings("DefaultPackage")
 public final class CheckPlatformMacrosTest {
     private static final String ALLOWLIST = "config/config-platform-macros.txt";
+    private static final String FILE_LIST = "config/config-platform-files.txt";
     private static Path checker;
     private static Path work;
     private static int cases;
@@ -107,6 +109,54 @@ public final class CheckPlatformMacrosTest {
         files.put("src/app/core/a.cpp", "#ifdef _WIN32\n#endif\n");
         files.put(ALLOWLIST, "src/app/core/a.cpp\n");
         expect("entry without reason", files, 1, ALLOWLIST + ":1: one \"path reason\" line");
+
+        files = valid();
+        files.put("src/app/os/sockets_posix.cpp", "int a;\n");
+        files.put("src/app/runtime/store_windows.test.cpp", "int a;\n");
+        files.put("src/app/runtime/window_layout.cpp", "int a;\n");
+        files.put("src/app/runtime/posixly.cpp", "int a;\n");
+        expect(
+                "platform files inside os and tests",
+                files,
+                0,
+                "0 listed files, 0 files outside the list, 0 stale entries");
+
+        files = valid();
+        files.put("src/app/runtime/store_windows.cpp", "int a;\n");
+        files.put("src/app/runtime/store_posix.cpp", "int a;\n");
+        expect(
+                "platform file outside os",
+                files,
+                1,
+                "src/app/runtime/store_windows.cpp: platform file outside src/app/os/");
+
+        files = valid();
+        files.put("src/app/ui/shell_macos.mm", "int a;\n");
+        files.put("src/app/runtime/linux_startup.hpp", "int a;\n");
+        files.put("src/app/runtime/session_linux.hpp", "int a;\n");
+        expect("platform file total", files, 1, "0 listed files, 3 files outside the list");
+
+        files = valid();
+        files.put("src/app/runtime/store_windows.cpp", "int a;\n");
+        files.put(FILE_LIST, "# Comment.\n\nsrc/app/runtime/store_windows.cpp thin backend\n");
+        expect(
+                "listed platform file",
+                files,
+                0,
+                "1 listed files, 0 files outside the list, 0 stale entries");
+
+        files = valid();
+        files.put(FILE_LIST, "src/app/runtime/store_windows.cpp thin backend\n");
+        expect(
+                "stale platform file entry",
+                files,
+                1,
+                "src/app/runtime/store_windows.cpp: listed in " + FILE_LIST);
+
+        files = valid();
+        files.put("src/app/runtime/store_windows.cpp", "int a;\n");
+        files.put(FILE_LIST, "src/app/runtime/store_windows.cpp\n");
+        expect("platform file without reason", files, 1, FILE_LIST + ":1: one \"path reason\"");
     }
 
     private static void expect(String name, Map<String, String> files, int exit, String output)

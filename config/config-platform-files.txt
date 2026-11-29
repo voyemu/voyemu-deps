@@ -1,0 +1,62 @@
+# Sources outside src/app/os/ named for one host, checked by src/dev/checks/CheckPlatformMacros.java:
+# "path reason", one line each. A "thin backend" reason names the host API that the file wraps; a
+# "TODO unify" reason names shared logic that the file still implements for its host alone. Add a
+# line only for a new host API; move shared logic into code built on every host instead.
+src/app/adb/adb_crt_windows.cpp thin backend: C runtime shims that the pinned AOSP ADB expects from the Windows CRT
+src/app/adb/adb_loopback_posix.cpp thin backend: AOSP ADB loopback listener on POSIX sockets
+src/app/adb/adb_loopback_windows.cpp thin backend: AOSP ADB loopback listener on Winsock
+src/app/adb/adb_socket_windows.cpp thin backend: AOSP ADB socket layer on Winsock handles
+src/app/android/windows_renderer.cpp shared despite its name: the renderer layout of the Windows Android backend, built and tested on every host
+src/app/android/windows_renderer.hpp shared despite its name: the renderer layout of the Windows Android backend, built and tested on every host
+src/app/android/windows_startup.hpp TODO unify: Android startup of the Windows host beside the SDK startup of session_posix.cpp
+src/app/api/admission_posix.cpp thin backend: descriptor-relative primitives of the admission store
+src/app/api/admission_windows.cpp thin backend: handle and DACL primitives of the admission store
+src/app/api/platform_file_posix.cpp thin backend: descriptor checks of a platform file
+src/app/api/platform_file_windows.cpp thin backend: handle checks of a platform file
+src/app/api/session_recovery_posix.cpp TODO unify: stopped Android session recovery exists only on Windows
+src/app/api/session_recovery_windows.cpp TODO unify: stopped Android session recovery exists only on Windows
+src/app/cli/cli_session_posix.cpp TODO unify: stop and recovery of a CLI session through flock and signals
+src/app/cli/cli_session_windows.cpp TODO unify: stop and recovery of a CLI session through jobs and named objects
+src/app/cli/deps_metadata_posix.cpp thin backend: owner and mode check of generated SDK metadata
+src/app/cli/deps_metadata_windows.cpp thin backend: owner and DACL check of generated SDK metadata
+src/app/cli/main_posix.cpp thin backend: SIGPIPE and the absent host commands of POSIX
+src/app/cli/main_windows.cpp thin backend: the console and host commands of Windows
+src/app/graphics/capture_artifact_posix.cpp thin backend: exclusive durable write of a capture artifact
+src/app/graphics/capture_png_windows.cpp thin backend: PNG encoding through WIC
+src/app/platform/window_shell_linux.cpp thin backend: SDL3 window shell of Linux
+src/app/platform/window_shell_macos.mm thin backend: AppKit menu and colours of the window shell
+src/app/platform/window_shell_windows.cpp thin backend: DWM title bar of the window shell
+src/app/platform/wine_native_backend_windows.cpp thin backend: Wine host detection and Unix path calls
+src/app/platform/wine_native_backend_windows.hpp thin backend: Wine host detection and Unix path calls
+src/app/prepare/java_toolchain_identity_posix.cpp thin backend: lstat identity of a Java toolchain input
+src/app/prepare/java_toolchain_identity_windows.cpp thin backend: handle identity of a Java toolchain input
+src/app/profiles/inactive_profile_posix.cpp thin backend: mode check of an inactive profile file
+src/app/profiles/inactive_profile_windows.cpp thin backend: DACL check of an inactive profile file
+src/app/qnx/qnx_host_linux.cpp TODO unify: QNX host engine binding per host
+src/app/qnx/qnx_host_macos.cpp TODO unify: QNX host engine binding per host
+src/app/qnx/qnx_host_posix.cpp TODO unify: QNX host engine binding per host
+src/app/qnx/qnx_host_windows.cpp TODO unify: QNX host engine binding per host
+src/app/qnx/qnx_host_windows.hpp TODO unify: QNX host engine binding per host
+src/app/qnx/qnx_shutdown_channel_posix.cpp thin backend: QNX shutdown channel on a Unix-domain socket
+src/app/qnx/qnx_shutdown_channel_windows.cpp thin backend: QNX shutdown channel on loopback TCP
+src/app/qnx/shutdown_fixture_posix.cpp thin backend: test QMP fixture on a Unix-domain socket
+src/app/qnx/shutdown_fixture_windows.cpp thin backend: test QMP fixture on loopback TCP
+src/app/runtime/provider_files_posix.cpp thin backend: descriptor walks that reach provider files without links
+src/app/runtime/provider_files_windows.cpp thin backend: held ancestor handles that reach provider files without reparse points
+src/app/runtime/provider_reaper_posix.cpp thin backend: process group kill of a provider worker
+src/app/runtime/provider_reaper_windows.cpp thin backend: kill-on-close job of a provider worker
+src/app/runtime/quickboot_stamp_posix.cpp thin backend: lstat stamp of a quickboot file
+src/app/runtime/quickboot_stamp_windows.cpp thin backend: handle stamp of a quickboot file
+src/app/runtime/runtime_fixture_media_posix.cpp TODO unify: the fixture SDK media server exists only on Windows
+src/app/runtime/runtime_fixture_media_windows.cpp TODO unify: the fixture SDK media server exists only on Windows
+src/app/runtime/session_control_posix.cpp TODO unify: session control channel and its protocol per host
+src/app/runtime/session_control_windows.cpp TODO unify: session control channel and its protocol per host
+src/app/runtime/session_linux.cpp thin backend: Vulkan ANGLE environment of Linux
+src/app/runtime/session_macos.cpp thin backend: Metal ANGLE environment of macOS
+src/app/runtime/session_orphan_posix.cpp TODO unify: stop of an orphaned POSIX session; a Windows job ends with its supervisor
+src/app/runtime/session_posix.cpp TODO unify: Android startup through the SDK ADB beside windows_startup_session.cpp
+src/app/runtime/session_posix.hpp thin backend: Unix-domain socket helpers of a session
+src/app/runtime/session_windows.cpp TODO unify: Android startup through the embedded ADB beside session_posix.cpp
+src/app/runtime/session_windows.hpp thin backend: named pipe, loopback QMP and owner helpers of a session
+src/app/runtime/windows_startup_session.cpp TODO unify: Android startup of the Windows host beside session_posix.cpp
+src/app/runtime/windows_wheel_pair.hpp TODO unify: wheel dispatch of the Windows host only

@@ -1,11 +1,12 @@
-// Checks that platform conditional compilation stays in the thin src/app/os/ backends: no C, C++ or
-// Objective-C++ source elsewhere under src/ tests a host or architecture macro in #if, #ifdef,
-// #ifndef or #elif. config/config-platform-macros.txt lists the files that still do, one
-// "path reason" line each, as the progress counter of the move to os/ backends.
+// Checks that platform code stays in the thin src/app/os/ backends. No C, C++ or Objective-C++
+// source elsewhere under src/ tests a host or architecture macro in #if, #ifdef, #ifndef or #elif;
+// config/config-platform-macros.txt lists the files that still do. No source elsewhere under src/
+// is named for one host, such as session_windows.cpp or windows_startup.hpp;
+// config/config-platform-files.txt lists the files that still are, each with the reason why its
+// host needs its own file. Both lists hold one "path reason" line per file.
 // Usage: java src/dev/checks/CheckPlatformMacros.java [project-root]
-// Prints file:line for every hit outside the list and every listed file without hits; exits
-// non-zero
-// on either.
+// Prints file:line for every macro hit outside its list, every platform file outside its list and
+// every listed file without a finding; exits non-zero on any of them.
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -13,8 +14,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -23,12 +26,19 @@ import java.util.stream.Stream;
 @SuppressWarnings("DefaultPackage")
 public final class CheckPlatformMacros {
     private static final String ALLOWLIST = "config/config-platform-macros.txt";
+    private static final String FILE_LIST = "config/config-platform-files.txt";
     private static final List<String> SCANNED = List.of("src");
     // The os/ backends own platform code; pinned third-party bytes and the formatter fixtures are
     // outside the rule.
     private static final List<String> EXCLUDED =
             List.of("src/app/os/", "src/app/third_party/", "src/dev/format/test/");
     private static final Pattern SOURCE = Pattern.compile(".*\\.(c|h|cpp|hpp|mm|inc)$");
+    // A source named for one host by a prefix or a suffix of its name; tests such as
+    // x_windows.test.cpp exercise a host and stay outside the rule.
+    private static final Pattern PLATFORM_FILE =
+            Pattern.compile(
+                    "(?:.*/)?(?:(?:windows|posix|linux|macos)_[^/.]*"
+                            + "|[^/.]*_(?:windows|posix|linux|macos))\\.(?:cpp|hpp|mm)$");
     private static final Pattern CONDITIONAL =
             Pattern.compile("^\\s*#\\s*(if|ifdef|ifndef|elif|elifdef|elifndef)\\b(.*)$");
     private static final Pattern MACRO =
@@ -40,8 +50,11 @@ public final class CheckPlatformMacros {
     private final Path root;
     private final Map<String, String> allowed = new LinkedHashMap<>();
     private final Map<String, Integer> allowedHits = new LinkedHashMap<>();
+    private final Map<String, String> platformFiles = new LinkedHashMap<>();
+    private final Set<String> platformFilesFound = new LinkedHashSet<>();
     private final List<String> findings = new ArrayList<>();
     private int outside;
+    private int outsideFiles;
 
     private CheckPlatformMacros(Path root) {
         this.root = root;
@@ -56,7 +69,8 @@ public final class CheckPlatformMacros {
 
         CheckPlatformMacros check =
                 new CheckPlatformMacros(Path.of(args.length == 1 ? args[0] : ".").toRealPath());
-        check.allowlist();
+        check.list(ALLOWLIST, check.allowed);
+        check.list(FILE_LIST, check.platformFiles);
         check.scan();
         int stale = 0;
 
@@ -64,6 +78,16 @@ public final class CheckPlatformMacros {
             if (!check.allowedHits.containsKey(file)) {
                 check.findings.add(file + ": listed in " + ALLOWLIST + " without platform macros");
                 stale++;
+            }
+        }
+
+        int staleFiles = 0;
+
+        for (String file : check.platformFiles.keySet()) {
+            if (!check.platformFilesFound.contains(file)) {
+                check.findings.add(
+                        file + ": listed in " + FILE_LIST + " but no platform file outside os/");
+                staleFiles++;
             }
         }
 
@@ -79,11 +103,19 @@ public final class CheckPlatformMacros {
                         + " hits outside the list, "
                         + stale
                         + " stale entries");
+        System.out.println(
+                "Platform file check: "
+                        + check.platformFilesFound.size()
+                        + " listed files, "
+                        + check.outsideFiles
+                        + " files outside the list, "
+                        + staleFiles
+                        + " stale entries");
         System.exit(check.findings.isEmpty() ? 0 : 1);
     }
 
-    private void allowlist() throws IOException {
-        Path file = root.resolve(ALLOWLIST);
+    private void list(String name, Map<String, String> entries) throws IOException {
+        Path file = root.resolve(name);
 
         if (!Files.isRegularFile(file)) {
             return;
@@ -100,13 +132,12 @@ public final class CheckPlatformMacros {
 
             String[] parts = line.split("\\s+", 2);
 
-            if (parts.length < 2 || allowed.containsKey(parts[0])) {
-                findings.add(
-                        ALLOWLIST + ":" + (i + 1) + ": one \"path reason\" line per file expected");
+            if (parts.length < 2 || entries.containsKey(parts[0])) {
+                findings.add(name + ":" + (i + 1) + ": one \"path reason\" line per file expected");
                 continue;
             }
 
-            allowed.put(parts[0], parts[1]);
+            entries.put(parts[0], parts[1]);
         }
     }
 
@@ -131,8 +162,26 @@ public final class CheckPlatformMacros {
                     continue;
                 }
 
+                scanName(rel);
                 scanText(rel, new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
             }
+        }
+    }
+
+    private void scanName(String rel) {
+        if (!PLATFORM_FILE.matcher(rel).matches()) {
+            return;
+        }
+
+        if (platformFiles.containsKey(rel)) {
+            platformFilesFound.add(rel);
+        } else {
+            findings.add(
+                    rel
+                            + ": platform file outside src/app/os/; move its host code to an os/"
+                            + " backend or justify it in "
+                            + FILE_LIST);
+            outsideFiles++;
         }
     }
 

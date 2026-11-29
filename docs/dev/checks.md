@@ -9,7 +9,7 @@ Static checks run before every commit and in [CI](ci.md). Each uses a pinned too
 | Error Prone | `cmake --build .local/build/native --target errorprone-check` | Error Prone 2.52.0 on the pinned JDK |
 | EditorConfig | `java src/dev/checks/EditorConfigCheck.java .` | Line endings, final newline, trailing whitespace and indentation by `config/config-editor` |
 | Documentation | `java src/dev/checks/CheckDocs.java .` | Page pairs, links, glossary terms and decision records |
-| Platform macros | `java src/dev/checks/CheckPlatformMacros.java .` | Host and architecture conditions outside `src/app/os/`, with the remaining files in `config/config-platform-macros.txt` |
+| Platform macros | `java src/dev/checks/CheckPlatformMacros.java .` | Host and architecture conditions and per-host file names outside `src/app/os/`, with the remaining files in `config/config-platform-macros.txt` and `config/config-platform-files.txt` |
 | Profile ids | `java src/dev/checks/CheckProfileIds.java .` | No profile directory name in the code of `src/` and the workflows of `.github/` |
 
 ## lint and lint-fix
@@ -66,6 +66,8 @@ java src/dev/checks/CheckProfileIds.java
 ## Platform macro check
 
 `CheckPlatformMacros` keeps host code in the thin `os/` backends of the [single implementation](../why/single-implementation.md): no C, C++ or Objective-C++ source under `src/` outside `src/app/os/` may test a host or architecture macro such as `_WIN32`, `__APPLE__`, `__linux__` or `__aarch64__` in `#if`, `#ifdef`, `#ifndef` or `#elif`. Pinned third-party code and the formatter fixtures are excluded. `config/config-platform-macros.txt` lists the files that still do, one path and its reason per line; the check fails on a finding in any other file and on a listed file without findings, so the list only shrinks. It prints `file:line` for every finding and the totals. Its own test on synthetic trees runs in CTest.
+
+The same check keeps feature logic out of per-host files. A C, C++ or Objective-C++ source under `src/` outside `src/app/os/` whose name starts with `windows_`, `posix_`, `linux_` or `macos_` or ends with `_windows`, `_posix`, `_linux` or `_macos` before its `.cpp`, `.hpp` or `.mm` extension is a platform file. `config/config-platform-files.txt` lists every such file with a one-line reason: a thin backend names the host API that it wraps, and `TODO unify` names shared logic that the file still implements for its host alone. An unlisted platform file and a listed path that is no platform file fail the check, so a new per-host implementation of shared logic needs an explicit reason. Tests such as `x_windows.test.cpp` exercise one host and are outside this rule.
 
 ```sh
 java src/dev/checks/CheckPlatformMacros.java .
