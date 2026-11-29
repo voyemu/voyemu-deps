@@ -2275,9 +2275,9 @@
       }
     },
     "audio-config-car-audio-context-usage-config-api30": {
-      "file": "audio-prototype-r5/audio-config-car-audio-context-usage-config-api30/car_audio_context_usage_config.xml",
-      "sha256": "657e543bdc00a83e9c32e48ba287ac891edbb9b8a66c775d344918b04079b7d4",
-      "bytes": 107,
+      "file": "audio-prototype-r6/audio-config-car-audio-context-usage-config-api30/car_audio_context_usage_config.xml",
+      "sha256": "4753be5d84bdb0d6b746acf3c051fdf71c0df1a4f4821be87cf0950241413927",
+      "bytes": 50,
       "source": {
         "path": "/vendor/etc/car_audio_context_usage_config.xml"
       }
