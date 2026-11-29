@@ -152,9 +152,12 @@ jobs:
                   cmake --build .local/build/qnx-host --target ${{ needs.select.outputs.test }} --parallel 3
             # Each copy builds in its own project root outside the workspace, so the toolchain cache never
             # takes in the build, and the two roots differ in path and depth.
+            # macOS and Linux build with the CMake recipe, and qnx_host_test checks its payload and
+            # writes the asset tree; Windows still builds with the C++ recipe of qnx_host_windows_test.
             - name: Build the engine from the recipe
               env:
                   COPY: ${{ matrix.copy }}
+                  HOST: ${{ needs.select.outputs.host }}
               run: |
                   temp=$RUNNER_TEMP
                   if [[ "$RUNNER_OS" == Windows ]]; then
@@ -178,7 +181,8 @@ jobs:
                       mkdir -p "$root/.local/toolchains/native-sdk"
                       cp -R .local/toolchains/native-sdk/cmake "$root/.local/toolchains/native-sdk/"
                       root=$(cd "$root" && pwd -P)
-                      .local/build/qnx-host/qnx_host_test --source-root "$root" "$PWD/.local/build/qnx-host/tree"
+                      cmake "-DHOST=$HOST" "-DOUTPUT=$root/.local/build/qnx-host-payload" -P "$root/src/dev/qnx/qnx-host-build.cmake"
+                      .local/build/qnx-host/qnx_host_test --package "$HOST" "$root/.local/build/qnx-host-payload" "$PWD/.local/build/qnx-host/tree"
                   else
                       tree=$(cygpath -w "$PWD/.local/build/qnx-host/tree")
                       .local/build/qnx-host/qnx_host_windows_test.exe --source-root "$(cygpath -w "$root")" "$tree"
@@ -214,7 +218,8 @@ jobs:
                   path: .local/build/qnx-host/out/
                   if-no-files-found: error
 
-    # Every published ZIP is packed on Linux by src/dev/package/zip.cmake with the pinned 7-Zip.
+    # Every published ZIP is packed on Linux by src/dev/package/zip.cmake with the pinned 7-Zip. The
+    # macOS and Linux engine archives are then installed as deps installs them.
     pack:
         name: Pack ${{ needs.select.outputs.host }} (${{ matrix.copy }})
         needs: [select, build]
@@ -223,7 +228,7 @@ jobs:
             matrix:
                 copy: ${{ fromJSON(needs.select.outputs.reproducible == 'true' && '["asset","repeat"]' || '["asset"]') }}
         runs-on: ubuntu-24.04
-        timeout-minutes: 15
+        timeout-minutes: 60
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -247,6 +252,20 @@ jobs:
                   printf '{"schema": 1, "commit": "%s", %s, "asset": "%s", "sha256": "%s"}\n' \
                       "$GITHUB_SHA" "$(cat "$work/built/runner.txt")" "$ASSET" "$sha" > "$work/out/build.json"
                   cat "$work/out/build.json"
+            - if: needs.select.outputs.host != 'windows-x64'
+              uses: ./.github/actions/toolchains
+              with:
+                  set: linux
+                  fixture-inputs: false
+            - name: Install the engine archive
+              if: needs.select.outputs.host != 'windows-x64'
+              env:
+                  ASSET: ${{ needs.select.outputs.asset }}
+                  HOST: ${{ needs.select.outputs.host }}
+              run: |
+                  cmake -S src/app -B .local/build/qnx-check -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/src/dev/toolchains/zig-linux-x64.cmake" -DBUILD_TESTING=ON -DVOYEMU_BUILD_GRAPHICS=OFF
+                  cmake --build .local/build/qnx-check --target qnx_host_test --parallel 3
+                  .local/build/qnx-check/qnx_host_test --check-asset "$HOST" "$PWD/.local/build/qnx-host/out/$ASSET"
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: ${{ needs.select.outputs.tag }}-${{ matrix.copy }}

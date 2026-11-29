@@ -182,7 +182,7 @@ int main(int argc, char **argv) {
             }
         } scratch_guard{scratch};
 
-        // Windows installs only a published or cached engine; macOS and Linux build a pending one.
+        // Every host installs only a published engine, and Windows also a cached one.
         if (voyemu::os::host_windows) {
             expect_throw(
                     [&] {
@@ -207,9 +207,13 @@ int main(int argc, char **argv) {
                       "missing Windows engine started no recipe");
             }
         } else {
-            // macOS and Linux build a pending engine from its recipe.
-            check(qnx_host_unavailable(scratch).empty(),
-                  "POSIX engine installable from its recipe");
+            // A published POSIX engine is installable; a pending one is missing.
+            check(qnx_host_unavailable(scratch).empty() ==
+                          !qnx_host_prebuilt_pin(qnx_host_catalog(), os::platform_name == "macOS"
+                                                                             ? "macos_arm64"
+                                                                             : "linux_x64")
+                                   .is_null(),
+                  "POSIX engine installable only from its published asset");
         }
 
         //----------- SLT listing -> record producer contract (native owner API) -----------

@@ -55,6 +55,7 @@
           "sha256": "17d15cac2af80a33271127408e0abc2748eb297c595c2a26409e81e14e7d1b8f"
         },
         "license": "LGPL-2.1-or-later",
+        "notices": ["COPYING"],
         "static_library": {
           "file": "libglib-2.0.a",
           "sha256": "04f59eec1dcebb35e26486d480e6fd257ff7520ca930e1f59c72085eb1c6a33e"
@@ -76,6 +77,7 @@
             "BSD-2-Clause"
           ]
         },
+        "notices": ["BSD-2-Clause"],
         "static_library": {
           "file": "libfdt.a",
           "sha256": "83d4679cd26049403320397dd9ccbcc73bfeb0bc3a41ae7d4360dd432818ec7b"
@@ -92,6 +94,7 @@
           "sha256": "53c156e1ba416a20da8e65395daa132da0d80e76910424caca3fcdae7831d384"
         },
         "license": "BSD-3-Clause",
+        "notices": ["LICENCE.md"],
         "static_library": {
           "file": "libpcre2-8.a",
           "sha256": "948858c1902f34a45317fd9f40b88ec8a3b5fcee563279325d8886246872b0bb"
@@ -113,6 +116,7 @@
             "LGPL-2.1-or-later"
           ]
         },
+        "notices": ["COPYING", "gettext-runtime/intl/COPYING.LIB"],
         "static_library": {
           "file": "libintl.a",
           "sha256": "77dcf975f1568218bdb48b1da5c62b14b9ff481feedf7b9b87b40d43f6a6e6f5"

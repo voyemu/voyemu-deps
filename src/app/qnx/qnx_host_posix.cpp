@@ -173,8 +173,25 @@ Json qnx_host_binding_view(const std::filesystem::path &, const Json &shared) {
     return shared;
 }
 
+Json install_qnx_host_engine(const std::filesystem::path &root, bool offline,
+                             std::uint64_t reserve) {
+    need(os::dependency_host == (macos ? "darwin/arm64" : "linux/x64"),
+         macos ? "pinned macOS engine requires Apple Silicon"
+               : "pinned Linux engine requires Linux x64");
+    const auto &component = qnx_host_catalog().at(std::string(factory_recipe));
+    const auto prebuilt = qnx_host_prebuilt_pin(qnx_host_catalog(), std::string(factory_recipe));
+
+    if (prebuilt.is_null()) {
+        throw VoyemuError("QNX_HOST_ASSET_MISSING", qnx_host_asset_missing_reason());
+    }
+
+    return install_prebuilt_qnx_host(root, component, prebuilt, macos ? "macos" : "linux", offline,
+                                     reserve);
+}
+
 std::string qnx_host_unavailable(const std::filesystem::path &) {
-    return {};
+    return qnx_host_asset_missing(
+            qnx_host_prebuilt_pin(qnx_host_catalog(), std::string(factory_recipe)), false);
 }
 
 Json ensure_qnx_host_bindings(const std::filesystem::path &root, bool offline) {

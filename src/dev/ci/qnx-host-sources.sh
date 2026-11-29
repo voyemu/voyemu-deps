@@ -78,13 +78,16 @@ COMMIT. From the directory containing this README and COMMIT, run:
     git -C voyemu-checkout checkout --detach FETCH_HEAD
 
 Use voyemu-checkout for the toolchain setup and the Build the recipe runner
-step in .github/workflows/qnx-host.yml. The runner is qnx_host_test on macOS and
-Linux and qnx_host_windows_test.exe on Windows. The engine recipes are in
-src/app/qnx/. The catalog src/app/qnx-host.json names their inputs and patches.
+step in .github/workflows/qnx-host.yml. On macOS and Linux the engine recipe
+is the CMake script src/dev/qnx/qnx-host-build.cmake, and qnx_host_test checks
+its output and writes the asset tree; on Windows the runner
+qnx_host_windows_test.exe builds the engine with the recipe in src/dev/qnx/.
+The Pack job packs the tree with src/dev/package/zip.cmake. The catalog
+src/app/qnx-host.json names their inputs and patches.
 
 From the same checkout, follow the Build the engine from the recipe step to
-export a fresh source root with git archive HEAD. Before invoking the runner
-with --source-root, copy each inputs/SHA256-filename from this companion to
+export a fresh source root with git archive HEAD. Before running the recipe,
+copy each inputs/SHA256-filename from this companion to
 .local/toolchains/downloads/qnx-host/SHA256.blob under the fresh source root.
 The recipe also uses the host tools and any binary dependency inputs pinned
 by that checkout. Those are separate from this corresponding-source archive.

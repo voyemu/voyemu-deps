@@ -1,5 +1,6 @@
 #include "qnx_host_prebuilt.hpp"
 #include "archive_fixture.hpp"
+#include "os/https.hpp"
 #include "os/platform.hpp"
 #include "process.hpp"
 #include "qnx_host.hpp"
@@ -212,18 +213,6 @@ void installed_pin_tests(const std::filesystem::path &scratch) {
               host + " linked installed directory rejected");
         std::filesystem::remove(installed);
         std::filesystem::rename(moved, installed);
-        // A source-origin installation remains independent of any published-asset blob.
-        const auto source = root / ".local/toolchains" /
-                            ("qnx-host-" + host + "-11.1.2-" + component_pin.substr(0, 12));
-        std::filesystem::copy(payload, source, std::filesystem::copy_options::recursive);
-        std::filesystem::remove_all(root / ".local/toolchains/downloads");
-
-        // Only the host of the recipe builds it.
-        if (os::dependency_host == (host == "macos" ? "darwin/arm64" : "linux/x64")) {
-            const auto built = install_qnx_host_engine(root, true, 0, true);
-            check(built.at("cached") == true && built.at("directory") == source.string(),
-                  "source-origin " + host + " cache needs no published archive");
-        }
     }
 
     // Windows pins the runtime closure in its recipe. Two valid ZIP representations of the same
@@ -341,6 +330,37 @@ int main(int argc, char **argv) {
                       qnx_host_asset_missing(published, false).empty() &&
                       qnx_host_asset_missing(nullptr, true).empty(),
               "a pending pin without a cached engine is unavailable");
+        check(qnx_host_asset_missing(nullptr, false).find("src/dev/qnx/qnx-host-build.cmake") !=
+                      std::string::npos,
+              "the unavailable engine names its CMake recipe");
+        {
+            // A pinned asset that its server does not publish yet, HTTP 404, is missing; the
+            // launcher has no source build to fall back to, and other failures stay as they are.
+            const auto missing_root = root / ".local/build/tmp" /
+                                      ("qnx-host-missing-test-" + random_token());
+            ensure_private_directory(missing_root);
+            const auto unpublished = failure([&] {
+                extract_prebuilt_qnx_host(
+                        missing_root, published, missing_root / "engine", false, 0, "linux-x64", {},
+                        [](const DownloadPin &, const DownloadSink &) {
+                            throw os::HttpsFailure(os::HttpsFailure::Kind::status, 404, "fixture");
+                        });
+            });
+            const auto unreachable = failure([&] {
+                extract_prebuilt_qnx_host(
+                        missing_root, published, missing_root / "engine", false, 0, "linux-x64", {},
+                        [](const DownloadPin &, const DownloadSink &) {
+                            throw os::HttpsFailure(os::HttpsFailure::Kind::unreachable, 0,
+                                                   "fixture");
+                        });
+            });
+            std::filesystem::remove_all(missing_root);
+            check(unpublished.starts_with("QNX_HOST_ASSET_MISSING: ") &&
+                          unpublished.find("qnx-host-build.cmake") != std::string::npos,
+                  "an unpublished engine asset is missing: " + unpublished);
+            check(!unreachable.empty() && !unreachable.starts_with("QNX_HOST_ASSET_MISSING"),
+                  "a network failure stays a download failure: " + unreachable);
+        }
         const auto scratch = root / ".local/build/tmp" /
                              ("qnx-host-prebuilt-test-" + random_token());
         ensure_private_directory(scratch);

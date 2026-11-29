@@ -16,8 +16,7 @@
 #include <vector>
 namespace voyemu {
 // Pin {url, sha256} of the engine that the qnx-host workflow built from the recipe section of
-// qnx-host.json and published, or null while that release is pending; deps on macOS and Linux then
-// builds the engine from the recipe.
+// qnx-host.json and published, or null while that release is pending.
 inline Json qnx_host_prebuilt_pin(const Json &catalog, const std::string &section) {
     if (!catalog.contains("prebuilt") || !catalog.at("prebuilt").contains(section)) {
         return nullptr;
@@ -26,19 +25,28 @@ inline Json qnx_host_prebuilt_pin(const Json &catalog, const std::string &sectio
     return catalog.at("prebuilt").at(section);
 }
 
-// Why deps cannot install the engine of a host that users never build from its recipe, empty when
-// it can: Windows installs only the published prebuilt engine or an engine already cached.
+// The QNX_HOST_ASSET_MISSING reason of every host: the launcher installs only the CI-built engine,
+// and developers build an unpublished one with the CMake recipe of the qnx-host workflow.
+inline std::string qnx_host_asset_missing_reason() {
+    return "the QNX engine of this host comes from its CI-built release asset, which is not "
+           "published yet; developers build it with the recipe of the qnx-host workflow, on macOS "
+           "and Linux cmake -DHOST=<host> -DOUTPUT=<directory> -P src/dev/qnx/qnx-host-build.cmake; "
+           "machines run without the cluster";
+}
+
+// Why deps cannot install the engine of this host, empty when it can: deps installs only the
+// published prebuilt engine or an engine already cached.
 inline std::string qnx_host_asset_missing(const Json &prebuilt, bool cached) {
     if (!prebuilt.is_null() || cached) {
         return {};
     }
 
-    return "the QNX engine of this host comes from its CI-built release asset, which is not "
-           "published yet; machines run without the cluster";
+    return qnx_host_asset_missing_reason();
 }
 
-// Source builds keep their recipe-only identity; published installs also name the selected asset.
-// Receipts retain the complete digests so a matching path prefix never accepts another pin.
+// A retained Windows cache keeps its recipe-only identity; published installs also name the
+// selected asset. Receipts retain the complete digests so a matching path prefix never accepts
+// another pin.
 inline std::string qnx_host_cache_key(const std::string &component_sha256,
                                       const std::string &archive_sha256 = {}) {
     const Check require{"QNX_HOST"};
@@ -68,11 +76,12 @@ inline std::string qnx_host_source_info(const std::string &host) {
 
 // Downloads the pinned engine asset, a ZIP of the installed engine files, and extracts its regular
 // members into the fresh directory destination. The caller checks the files against its recipe;
-// version names the engine on the console.
+// version names the engine on the console. transport replaces HTTPS in contract tests.
 inline void extract_prebuilt_qnx_host(const std::filesystem::path &root, const Json &pin,
                                       const std::filesystem::path &destination, bool offline,
                                       std::uint64_t reserve, const std::string &host,
-                                      const std::string &version = {}) {
+                                      const std::string &version = {},
+                                      const DownloadTransport &transport = {}) {
     const auto info = qnx_host_source_info(host);
     const auto sha = pin.at("sha256").get<std::string>();
     const DownloadPin download{pin.at("url").get<std::string>(),
@@ -82,9 +91,20 @@ inline void extract_prebuilt_qnx_host(const std::filesystem::path &root, const J
                                {},
                                "qnx_host",
                                version};
-    const auto archive = download_pinned(download, root / ".local/toolchains/downloads/qnx-host",
-                                         offline, reserve)
-                                 .file;
+    std::filesystem::path archive;
+
+    // An asset that its server does not publish yet, HTTP 404, has no fallback in the launcher.
+    try {
+        archive = download_pinned(download, root / ".local/toolchains/downloads/qnx-host", offline,
+                                  reserve, transport)
+                          .file;
+    } catch (const std::runtime_error &) {
+        if (!download_unpublished(std::current_exception())) {
+            throw;
+        }
+
+        throw VoyemuError("QNX_HOST_ASSET_MISSING", qnx_host_asset_missing_reason());
+    }
 
     progress::report("extract", download_names(download));
 
@@ -114,7 +134,7 @@ inline void extract_prebuilt_qnx_host(const std::filesystem::path &root, const J
     extract_pinned_zip_tree(archive, sha, members, reserve);
 }
 
-// The default macOS/Linux published-engine path. Source builds never enter this installer.
+// The macOS and Linux engine installation: the published asset of the prebuilt pin.
 inline Json install_prebuilt_qnx_host(const std::filesystem::path &root, const Json &component,
                                       const Json &prebuilt, const std::string &host, bool offline,
                                       std::uint64_t reserve) {

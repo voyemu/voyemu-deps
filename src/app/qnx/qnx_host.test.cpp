@@ -4,6 +4,7 @@
 #include "os/platform.hpp"
 #include "process.hpp"
 #include "qnx_host_build_diagnostics.hpp"
+#include "qnx_host_package.hpp"
 #include "qnx_host_prebuilt.hpp"
 #include "qnx_host_windows.hpp"
 #include "qnx_host_windows_cache.hpp"
@@ -403,6 +404,24 @@ static void posix_factory_version_transition(const std::filesystem::path &root,
 int main(int argc, char **argv) {
     try {
         const auto &c = qnx_host_catalog();
+
+        // The qnx-host workflow writes the asset tree of the payload that
+        // src/dev/qnx/qnx-host-build.cmake built on macOS or Linux, packs it with the ZIP packer
+        // and installs the packed asset on Linux.
+        if (argc == 5 && std::string_view(argv[1]) == "--package") {
+            package_qnx_host(c, argv[2], std::filesystem::absolute(argv[3]),
+                             std::filesystem::absolute(argv[4]));
+
+            return 0;
+        }
+
+        if (argc == 4 && std::string_view(argv[1]) == "--check-asset") {
+            const auto asset = std::filesystem::absolute(argv[3]);
+            std::cout << "Installed " << asset.string() << " " << sha256_file(asset) << ": engine "
+                      << check_qnx_host_asset(c, argv[2], asset) << '\n';
+
+            return 0;
+        }
 
         if (argc == 5 && std::string_view(argv[1]) == "--pack-installed") {
             std::cout << pack_installed(c, argv[2], std::filesystem::absolute(argv[3]),
@@ -1044,25 +1063,9 @@ int main(int argc, char **argv) {
             if (argc == 3 && std::string(argv[1]) == "--install") {
                 const auto actual = std::filesystem::canonical(argv[2]);
                 const auto installed = install_qnx_host(actual, false);
-                check(installed.at("ready") == true, "Mac pinned source install");
+                check(installed.at("ready") == true, "Mac pinned engine install");
                 check(install_qnx_host(actual, true).at("cached") == true,
                       "Mac receipt reverified offline");
-                std::cout << installed.dump() << '\n';
-            }
-
-            // The qnx-host workflow builds the engine from the recipe even when a prebuilt pin
-            // exists and writes the installed directory with its receipt as the asset tree.
-            if ((argc == 3 || argc == 4) && std::string(argv[1]) == "--source-root") {
-                const auto actual = std::filesystem::canonical(argv[2]);
-                const auto installed = install_qnx_host_engine(actual, false, 0, true);
-                check(installed.at("ready") == true && installed.at("cached") == false,
-                      "Mac recipe source install");
-
-                if (argc == 4) {
-                    write_qnx_host_tree(installed.at("directory").get<std::string>(), argv[3], true,
-                                        "macos-arm64");
-                }
-
                 std::cout << installed.dump() << '\n';
             }
         } else {
@@ -1146,22 +1149,6 @@ int main(int argc, char **argv) {
 
             check(linux_failed && read_private_json(binding) == tampered,
                   "changed Linux ANGLE pin accepted");
-
-            // The qnx-host workflow builds the engine from the recipe and writes the installed
-            // directory with its receipt as the tree of the release asset.
-            if ((argc == 3 || argc == 4) && std::string(argv[1]) == "--source-root") {
-                const auto actual = std::filesystem::canonical(argv[2]);
-                const auto installed = install_qnx_host_engine(actual, false, 0, true);
-                check(installed.at("ready") == true && installed.at("cached") == false,
-                      "Linux recipe source install");
-
-                if (argc == 4) {
-                    write_qnx_host_tree(installed.at("directory").get<std::string>(), argv[3], true,
-                                        "linux-x64");
-                }
-
-                std::cout << installed.dump() << '\n';
-            }
 
             // The installed engine boots an AArch64 guest with the machine, translation, clock and
             // shared RAM file of the QNX launch: the guest writes a line to the PL011 UART and
