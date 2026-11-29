@@ -2497,7 +2497,8 @@
       "type": "apk",
       "input": "original:AudioCarService",
       "steps": [
-        "passion-audio-framework-libraries.json"
+        "passion-audio-framework-libraries.json",
+        "passion-api30-audio-group-mute.json"
       ]
     },
     "AudioMegaConfig": {

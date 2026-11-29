@@ -1356,6 +1356,16 @@ final class PatchTarget implements Recipes.Target {
     }
 
     @Override
+    public void guardPassionAudioGroupMute(boolean apply) throws Exception {
+        byte[] dex =
+                PassionAudioGroupMuteGuard.process(api, input, entries.get("classes3.dex"), apply);
+
+        if (apply) {
+            entries.put("classes3.dex", dex);
+        }
+    }
+
+    @Override
     public void guardPassionVehicleBluetooth(boolean apply) throws Exception {
         if (apply) {
             entries.put(

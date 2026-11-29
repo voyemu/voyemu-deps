@@ -608,6 +608,15 @@ final class RecipesApi30 {
                         "Exact Passion Bluetooth volume operation required");
                 target.guardPassionBluetoothVolume(false);
             }
+            case "guardPassionAudioGroupMute" -> {
+                require(
+                        name.equals(PassionAudioGroupMuteGuard.NAME + ".json")
+                                && pins.equals(List.of(PassionAudioGroupMuteGuard.PIN))
+                                && args.isEmpty()
+                                && calls.size() == 1,
+                        "Exact Passion hardware group mute operation required");
+                target.guardPassionAudioGroupMute(false);
+            }
             case "guardPassionStartupVolume" -> {
                 require(
                         name.equals(PassionStartupVolumeGuard.NAME + ".json")
@@ -1196,6 +1205,7 @@ final class RecipesApi30 {
                 case "guardPassionLauncherAudio" -> target.guardPassionLauncherAudio(true);
                 case "guardPassionBluetoothVolume" -> target.guardPassionBluetoothVolume(true);
                 case "guardPassionStartupVolume" -> target.guardPassionStartupVolume(true);
+                case "guardPassionAudioGroupMute" -> target.guardPassionAudioGroupMute(true);
                 case "guardPassionServiceForeground" -> target.guardPassionServiceForeground(true);
                 case "guardPassionVehicleAnimation" -> target.guardPassionVehicleAnimation(true);
                 case "guardPassionVehicleAudio" -> target.guardPassionVehicleAudio(true);
