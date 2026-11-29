@@ -648,6 +648,15 @@ final class RecipesApi30 {
     private boolean validateVehicleRoutingOperations(String operation, List<Object> args)
             throws Exception {
         switch (operation) {
+            case "guardPassionAudioRenderMix" -> {
+                require(
+                        name.equals(PassionAudioRenderMixGuard.NAME + ".json")
+                                && pins.equals(List.of(PassionAudioRenderMixGuard.PIN))
+                                && args.isEmpty()
+                                && calls.size() == 1,
+                        "Exact Passion RENDER mix operation required");
+                target.guardPassionAudioRenderMix(false);
+            }
             case "guardPassionVehicleAnimation" -> {
                 require(
                         name.equals(PassionVehicleAnimationGuard.NAME + ".json")
@@ -1206,6 +1215,7 @@ final class RecipesApi30 {
                 case "guardPassionBluetoothVolume" -> target.guardPassionBluetoothVolume(true);
                 case "guardPassionStartupVolume" -> target.guardPassionStartupVolume(true);
                 case "guardPassionAudioGroupMute" -> target.guardPassionAudioGroupMute(true);
+                case "guardPassionAudioRenderMix" -> target.guardPassionAudioRenderMix(true);
                 case "guardPassionServiceForeground" -> target.guardPassionServiceForeground(true);
                 case "guardPassionVehicleAnimation" -> target.guardPassionVehicleAnimation(true);
                 case "guardPassionVehicleAudio" -> target.guardPassionVehicleAudio(true);
