@@ -1,4 +1,5 @@
 #include "qnx_host_prebuilt.hpp"
+#include "archive_fixture.hpp"
 #include "os/platform.hpp"
 #include "process.hpp"
 #include "qnx_host.hpp"
@@ -74,8 +75,6 @@ void source_info_tests(const std::filesystem::path &scratch) {
               host + " source information remains ZIP metadata and leaves payload unchanged");
     }
 
-    const auto original = scratch / "macos-arm64.zip";
-    const auto original_sha = sha256_file(original);
     auto bad = qnx_host_source_info("macos-arm64");
     bad[0] = '!';
 
@@ -84,18 +83,13 @@ void source_info_tests(const std::filesystem::path &scratch) {
                                             {"bad", bad},
                                             {"wrong-host", qnx_host_source_info("linux-x64")}}) {
         const auto asset = scratch / (name + ".zip");
-        std::vector<ZipReplacement> replacements;
-        std::vector<std::string> removals;
+        std::vector<ArchiveFixtureEntry> entries{{"engine", text(payload / "engine")}};
 
-        if (info.empty()) {
-            removals.push_back("SOURCE-INFO.txt");
-        } else {
-            replacements.push_back({"SOURCE-INFO.txt",
-                                    sha256_bytes(qnx_host_source_info("macos-arm64")), info,
-                                    sha256_bytes(info)});
+        if (!info.empty()) {
+            entries.push_back({"SOURCE-INFO.txt", info});
         }
 
-        rewrite_pinned_zip(original, original_sha, replacements, removals, {}, asset, 0);
+        write_archive_fixture(asset, entries, true);
         const auto pin = asset_pin(asset);
         retained_asset(scratch, asset, pin);
         const auto destination = scratch / name;

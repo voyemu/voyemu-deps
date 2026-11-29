@@ -1,4 +1,5 @@
 #include "passion_generated_helper.hpp"
+#include "archive_fixture.hpp"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -150,7 +151,7 @@ int main(int argc, char **argv) try {
         // The patched LY_Multimedia stores its entries and exceeds 64 MiB; an archive of that
         // size with the same helper entry is accepted.
         if (!sound) {
-            std::vector<ZipAddition> padding;
+            std::vector<ArchiveFixtureEntry> entries{{"classes4.dex", "synthetic compiled helper"}};
             std::uint32_t state = 1;
 
             for (const auto *name :
@@ -162,11 +163,11 @@ int main(int argc, char **argv) try {
                     byte = static_cast<char>(state >> 24);
                 }
 
-                padding.push_back({name, bytes, sha256_bytes(bytes)});
+                entries.push_back({name, bytes});
             }
 
             const auto large = work / "usb-large.apk";
-            rewrite_pinned_zip(archive, sha256_file(archive), {}, {}, padding, large, 1ULL << 30);
+            write_archive_fixture(large, entries, true);
             assert(std::filesystem::file_size(large) > (64ULL << 20));
             auto item = descriptor;
             item["file"] = large.string();

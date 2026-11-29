@@ -8,7 +8,7 @@ set(runner "${CMAKE_CURRENT_LIST_DIR}/wine-tests.cmake")
 # The executable selection is an input fixture, not inferred from the implementation source.
 set(programs model phone_control host_payload android_engine windows_startup
     qnx_runtime_layout qnx_mcu_projection machine_host_ports android_port_lease
-    zip_inventory zip_archive apk_identity apk_dex apk_digest manifest_xml window_layout
+    zip_inventory zip_archive apk_identity window_layout
     wheel_geometry wheel_column ui_localization texture_pixels frame_transport qmp_client)
 foreach(name IN LISTS programs)
     file(WRITE "${work}/build/${name}_test.exe" "PE fixture\n")
@@ -35,8 +35,8 @@ function(check mode success)
         endif()
         file(STRINGS "$ENV{WINEPREFIX}/drive_c/voyemu-tests/results.txt" results)
         list(LENGTH results count)
-        if(NOT count EQUAL 24)
-            message(FATAL_ERROR "Expected all 24 Wine executions, got ${count}")
+        if(NOT count EQUAL 21)
+            message(FATAL_ERROR "Expected all 21 Wine executions, got ${count}")
         endif()
         if(EXISTS "$ENV{WINEPREFIX}/drive_c/voyemu-tests/model_test.exe")
             file(REMOVE "$ENV{WINEPREFIX}/drive_c/voyemu-tests/model_test.exe")

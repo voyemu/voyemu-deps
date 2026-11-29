@@ -59,19 +59,4 @@ void extract_pinned_zip_tree(const std::filesystem::path &source, const std::str
 // against its CRC.
 std::map<std::string, std::string> pinned_zip_link_targets(const std::filesystem::path &source,
                                                            const std::string &source_sha256);
-struct ZipReplacement {
-    std::string name, original_sha256, bytes, sha256;
-};
-struct ZipAddition {
-    std::string name, bytes, sha256;
-};
-// Rewrites a bounded APK candidate. Entry payloads are preserved, compression may change.
-// Original APK signatures are invalidated; alignment/signing must follow separately.
-std::string rewrite_pinned_zip(const std::filesystem::path &source,
-                               const std::string &source_sha256,
-                               const std::vector<ZipReplacement> &replacements,
-                               const std::vector<std::string> &removals,
-                               const std::vector<ZipAddition> &additions,
-                               const std::filesystem::path &destination,
-                               std::uint64_t reserve_bytes = 12ULL << 30);
 } // namespace voyemu
