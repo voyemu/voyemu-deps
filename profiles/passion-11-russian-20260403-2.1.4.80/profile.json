@@ -2300,6 +2300,7 @@
     "phone": "components/phone",
     "view-observation": "components/view-observation",
     "statusbar-overlay": "components/statusbar-overlay",
+    "audio-focus-overlay": "components/audio-focus-overlay",
     "hab-socket": "components/hab-socket"
   },
   "patches": {
@@ -2510,6 +2511,12 @@
       "artifact": "component:statusbar-overlay",
       "type": "file",
       "target": "/system/app/VoyemuPassionStatusbar/VoyemuPassionStatusbar.apk",
+      "mode": "0644"
+    },
+    {
+      "artifact": "component:audio-focus-overlay",
+      "type": "file",
+      "target": "/system/overlay/VoyemuPassionAudioFocus.apk",
       "mode": "0644"
     },
     {
