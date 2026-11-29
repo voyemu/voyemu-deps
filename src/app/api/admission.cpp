@@ -8,6 +8,29 @@ namespace admission {
 void fail() {
     throw VoyemuError("ADMISSION_STATE", "private receipt unavailable");
 }
+
+bool reservation_exists(const std::filesystem::path &store, const std::string &name) {
+    return store_entry_exists(store, reservation_file(name));
+}
+
+Reservation::Reservation(const std::filesystem::path &store, const std::string &name, bool create)
+    : name_(name), impl_(open(store, reservation_file(name), create)) {
+    flush_directory();
+}
+
+std::optional<std::string> Reservation::read_state() {
+    return read_entry(state_file(name_));
+}
+
+void Reservation::write_state(const std::string &text) {
+    if (text.size() > record_limit) {
+        fail();
+    }
+
+    create_durable(pending_state_file(name_), text);
+    replace(pending_state_file(name_), state_file(name_));
+    flush_directory();
+}
 } // namespace admission
 
 namespace {

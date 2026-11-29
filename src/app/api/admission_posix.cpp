@@ -158,28 +158,23 @@ struct Locked {
     bool created = false;
     Fd reservation;
 
-    Locked(const std::filesystem::path &path, const std::string &name, bool create)
+    Locked(const std::filesystem::path &path, const std::string &file, bool create)
         : dir(open_store(path, false)),
-          reservation(open_reservation(dir.value, name, create, created)) {
+          reservation(open_reservation(dir.value, file, create, created)) {
         check(dir.value, true);
         check(reservation.value);
 
         if (flock(reservation.value, LOCK_EX)) {
             fail();
         }
-
-        // The durable directory entry itself is a fail-closed reservation after a crash.
-        if (fsync(dir.value)) {
-            fail();
-        }
     }
 
-    static int open_reservation(int dir, const std::string &name, bool create, bool &created) {
+    static int open_reservation(int dir, const std::string &file, bool create, bool &created) {
         created = false;
 
         if (create) {
-            int fd = openat(dir, (name + ".lock").c_str(),
-                            O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+            int fd = openat(dir, file.c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                            0600);
 
             if (fd >= 0) {
                 created = true;
@@ -192,28 +187,31 @@ struct Locked {
             }
         }
 
-        return openat(dir, (name + ".lock").c_str(), O_RDWR | O_NOFOLLOW | O_CLOEXEC);
+        return openat(dir, file.c_str(), O_RDWR | O_NOFOLLOW | O_CLOEXEC);
     }
 };
 } // namespace
 
 struct Reservation::Impl {
     Locked lock;
-    std::string name;
 
-    Impl(const std::filesystem::path &store, const std::string &reserved, bool create)
-        : lock(store, reserved, create), name(reserved) {}
+    Impl(const std::filesystem::path &store, const std::string &file, bool create)
+        : lock(store, file, create) {}
 };
+
+void Reservation::ImplDelete::operator()(Impl *impl) const noexcept {
+    delete impl;
+}
 
 void open_store_directory(const std::filesystem::path &store, bool create) {
     Fd directory_fd(open_store(store, create));
 }
 
-bool reservation_exists(const std::filesystem::path &store, const std::string &name) {
+bool store_entry_exists(const std::filesystem::path &store, const std::string &file) {
     Fd dir(open_store(store, false));
     struct stat st{};
 
-    if (fstatat(dir.value, (name + ".lock").c_str(), &st, AT_SYMLINK_NOFOLLOW)) {
+    if (fstatat(dir.value, file.c_str(), &st, AT_SYMLINK_NOFOLLOW)) {
         if (errno == ENOENT) {
             return false;
         }
@@ -224,10 +222,10 @@ bool reservation_exists(const std::filesystem::path &store, const std::string &n
     return true;
 }
 
-Reservation::Reservation(const std::filesystem::path &store, const std::string &name, bool create)
-    : impl_(std::make_unique<Impl>(store, name, create)) {}
-
-Reservation::~Reservation() = default;
+Reservation::Impl *Reservation::open(const std::filesystem::path &store, const std::string &file,
+                                     bool create) {
+    return new Impl(store, file, create);
+}
 
 bool Reservation::created() const {
     return impl_->lock.created;
@@ -241,9 +239,8 @@ void Reservation::write_reservation(const std::string &text) {
     write(impl_->lock.reservation.value, text);
 }
 
-std::optional<std::string> Reservation::read_state() {
-    const int fd = openat(impl_->lock.dir.value, (impl_->name + ".json").c_str(),
-                          O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+std::optional<std::string> Reservation::read_entry(const std::string &file) {
+    const int fd = openat(impl_->lock.dir.value, file.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
 
     if (fd < 0) {
         if (errno == ENOENT) {
@@ -253,21 +250,26 @@ std::optional<std::string> Reservation::read_state() {
         fail();
     }
 
-    Fd terminal(fd);
+    Fd entry(fd);
 
-    return read(terminal.value);
+    return read(entry.value);
 }
 
-void Reservation::write_state(const std::string &text) {
-    const auto pending = impl_->name + ".pending";
-    Fd file(openat(impl_->lock.dir.value, pending.c_str(),
-                   O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
+void Reservation::create_durable(const std::string &file, const std::string &text) {
+    Fd created(openat(impl_->lock.dir.value, file.c_str(),
+                      O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
 
-    write(file.value, text);
+    write(created.value, text);
+}
 
-    if (renameat(impl_->lock.dir.value, pending.c_str(), impl_->lock.dir.value,
-                 (impl_->name + ".json").c_str()) ||
-        fsync(impl_->lock.dir.value)) {
+void Reservation::replace(const std::string &from, const std::string &to) {
+    if (renameat(impl_->lock.dir.value, from.c_str(), impl_->lock.dir.value, to.c_str())) {
+        fail();
+    }
+}
+
+void Reservation::flush_directory() {
+    if (fsync(impl_->lock.dir.value)) {
         fail();
     }
 }

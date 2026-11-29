@@ -2,6 +2,7 @@
 #include "admission_store.hpp"
 #include "error.hpp"
 #include "os/current_user_windows.hpp"
+#include "os/fs.hpp"
 #include "process.hpp"
 #include <cstdlib>
 #include <stdexcept>
@@ -313,9 +314,9 @@ struct Locked {
     bool created = false;
     Handle reservation;
 
-    Locked(const std::filesystem::path &path, const std::string &name, bool create)
+    Locked(const std::filesystem::path &path, const std::string &file, bool create)
         : dir(path, false) {
-        const auto filename = path / (name + ".lock");
+        const auto filename = path / file;
         PrivateSecurity security;
 
         if (create) {
@@ -357,20 +358,22 @@ struct Locked {
 
 struct Reservation::Impl {
     Locked lock;
-    std::filesystem::path store;
-    std::string name;
 
-    Impl(const std::filesystem::path &path, const std::string &reserved, bool create)
-        : lock(path, reserved, create), store(path), name(reserved) {}
+    Impl(const std::filesystem::path &store, const std::string &file, bool create)
+        : lock(store, file, create) {}
 };
+
+void Reservation::ImplDelete::operator()(Impl *impl) const noexcept {
+    delete impl;
+}
 
 void open_store_directory(const std::filesystem::path &store, bool create) {
     Directory directory_handle(store, create);
 }
 
-bool reservation_exists(const std::filesystem::path &store, const std::string &name) {
+bool store_entry_exists(const std::filesystem::path &store, const std::string &file) {
     Directory directory(store, false);
-    const auto path = store / (name + ".lock");
+    const auto path = store / file;
     const auto attributes = GetFileAttributesW(path.c_str());
 
     if (attributes == INVALID_FILE_ATTRIBUTES) {
@@ -384,10 +387,10 @@ bool reservation_exists(const std::filesystem::path &store, const std::string &n
     return true;
 }
 
-Reservation::Reservation(const std::filesystem::path &store, const std::string &name, bool create)
-    : impl_(std::make_unique<Impl>(store, name, create)) {}
-
-Reservation::~Reservation() = default;
+Reservation::Impl *Reservation::open(const std::filesystem::path &store, const std::string &file,
+                                     bool create) {
+    return new Impl(store, file, create);
+}
 
 bool Reservation::created() const {
     return impl_->lock.created;
@@ -401,13 +404,13 @@ void Reservation::write_reservation(const std::string &text) {
     write(impl_->lock.reservation.value, text);
 }
 
-std::optional<std::string> Reservation::read_state() {
-    const auto filename = impl_->lock.dir.path / (impl_->name + ".json");
-    Handle terminal(CreateFileW(filename.c_str(), GENERIC_READ | READ_CONTROL, FILE_SHARE_READ,
-                                nullptr, OPEN_EXISTING,
-                                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+std::optional<std::string> Reservation::read_entry(const std::string &file) {
+    const auto filename = impl_->lock.dir.path / file;
+    Handle entry(CreateFileW(filename.c_str(), GENERIC_READ | READ_CONTROL, FILE_SHARE_READ,
+                             nullptr, OPEN_EXISTING,
+                             FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
 
-    if (terminal.value == INVALID_HANDLE_VALUE) {
+    if (entry.value == INVALID_HANDLE_VALUE) {
         if (GetLastError() == ERROR_FILE_NOT_FOUND) {
             return std::nullopt;
         }
@@ -415,30 +418,34 @@ std::optional<std::string> Reservation::read_state() {
         fail();
     }
 
-    return read(terminal.value);
+    return read(entry.value);
 }
 
-void Reservation::write_state(const std::string &text) {
+void Reservation::create_durable(const std::string &file, const std::string &text) {
     PrivateSecurity security;
-    const auto pending = impl_->lock.dir.path / (impl_->name + ".pending"),
-               target = impl_->lock.dir.path / (impl_->name + ".json");
-    {
-        Handle file(CreateFileW(pending.c_str(), GENERIC_READ | GENERIC_WRITE | READ_CONTROL, 0,
-                                &security.attributes, CREATE_NEW,
-                                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT |
-                                        FILE_FLAG_WRITE_THROUGH,
-                                nullptr));
+    const auto filename = impl_->lock.dir.path / file;
+    Handle created(CreateFileW(filename.c_str(), GENERIC_READ | GENERIC_WRITE | READ_CONTROL, 0,
+                               &security.attributes, CREATE_NEW,
+                               FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT |
+                                       FILE_FLAG_WRITE_THROUGH,
+                               nullptr));
 
-        if (file.value == INVALID_HANDLE_VALUE) {
-            fail();
-        }
-
-        check(file.value);
-        write(file.value, text);
+    if (created.value == INVALID_HANDLE_VALUE) {
+        fail();
     }
 
-    if (!MoveFileExW(pending.c_str(), target.c_str(),
-                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    check(created.value);
+    write(created.value, text);
+}
+
+void Reservation::replace(const std::string &from, const std::string &to) {
+    if (!os::replace_file(impl_->lock.dir.path / from, impl_->lock.dir.path / to)) {
+        fail();
+    }
+}
+
+void Reservation::flush_directory() {
+    if (!os::sync_directory(impl_->lock.dir.path)) {
         fail();
     }
 }
