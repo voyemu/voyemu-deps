@@ -11,7 +11,8 @@ void Session::configure_graphics_environment(ProcessSpec &spec, const Json &) {
     spec.environment["ANGLE_DEFAULT_PLATFORM"] = "vulkan";
 }
 
-bool Session::android_host_canvas_ready(const std::function<void()> &) {
+bool Session::android_host_canvas_ready(const AndroidMultimediaScreens &,
+                                        const std::function<void()> &) {
     return true;
 }
 } // namespace voyemu

@@ -765,7 +765,13 @@ std::optional<unsigned> android_candidate_secondary_display_ready(const Json &pr
     const bool passion = passion_platform(profile);
 
     if (!passion && !qinggan11_platform(profile)) {
-        return secondary_display_ready(displays, windows);
+        const auto &definition =
+                profile.contains("displays")
+                        ? profile
+                        : embedded_profile(profile.at("id").get<std::string>()).at("definition");
+        const auto secondary = find_screen(android_screens(definition.at("displays")), "secondary");
+
+        return secondary ? secondary_display_ready(*secondary, displays, windows) : std::nullopt;
     }
 
     if (windows.size() > 128 * 1024) {

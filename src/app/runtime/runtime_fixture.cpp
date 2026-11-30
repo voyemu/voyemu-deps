@@ -836,6 +836,19 @@ int fixture_main(int argc, char **argv) {
                 if (std::string(argv[5]) == "display") {
                     probe("display");
 
+                    const auto geometry_dump = root / "display-geometry.json";
+
+                    if (std::filesystem::exists(geometry_dump)) {
+                        const auto geometry = voyemu::read_private_json(geometry_dump, 4096);
+                        std::cout
+                                << "Display 0:\n mPrimaryDisplayDevice=Built-in Screen\n real "
+                                << geometry.at("primary").get<std::string>()
+                                << ", state ON\nDisplay 1:\n mPrimaryDisplayDevice=Emulator2D\n real "
+                                << geometry.at("secondary").get<std::string>() << ", state ON\n";
+
+                        return 0;
+                    }
+
                     if (std::filesystem::exists(root / "repair-required")) {
                         std::cout << "Display 0:\n mPrimaryDisplayDevice=Built-in Screen\n";
 

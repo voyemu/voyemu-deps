@@ -5279,11 +5279,29 @@ int main(int argc, char **argv) try {
     project_socket_root_guard();
     android_avd_config_guards();
     android_avd_relocation_guards();
+    const auto legacy_screens = android_multimedia_screens(Json::parse(R"([
+        {"role":"primary","guest":"android","width":1920,"height":720,"density":160},
+        {"role":"secondary","guest":"android","width":1920,"height":720,"density":160,
+         "xOffset":1920,"yOffset":0}
+    ])"));
+    const auto unequal_profile = Json::parse(R"([
+        {"role":"primary","guest":"android","width":1600,"height":600,"density":160},
+        {"role":"secondary","guest":"android","width":1280,"height":480,"density":160,
+         "xOffset":1680,"yOffset":180},
+        {"role":"rear","guest":"android","width":1500,"height":800,"density":160,"yOffset":660},
+        {"role":"hud","guest":"qnx","width":2048,"height":900}
+    ])");
+    const auto unequal_screens = android_multimedia_screens(unequal_profile);
+    auto default_offsets = unequal_profile;
+    default_offsets[1].erase("xOffset");
+    default_offsets[1].erase("yOffset");
+    assert(android_displays_delivery(android_multimedia_screens(default_offsets), 1).at("size") ==
+           Json::array({1600, 600}));
     const std::string display =
             "Display 0:\n mPrimaryDisplayDevice=Built-in Screen\nDisplay 4:\n mPrimaryDisplayDevice=Emulator2D\n real 1920 x 720, state ON\n";
     const std::string visible =
             "Window #0 com.qinggan.app.launcher/com.qinggan.secondlauncher.activity.SecondMainActivity\n mDisplayId=4 isOnScreen=true\n";
-    assert(secondary_display_ready(display, visible) == 4);
+    assert(secondary_display_ready(legacy_screens.secondary, display, visible) == 4);
     // API28 OEM secondary HOME: wake_displays() uses the GENERIC parser for this profile id, so
     // these rows only prove the parser's own admission rules on a hand-written fixture:
     //  * it accepts a hand-written Display 1 block carrying the emulator provider identity,
@@ -5302,16 +5320,17 @@ int main(int argc, char **argv) try {
     const std::string primary_only_window =
             "Window #1 Window{9f8e7d6 u0 com.qinggan.app.launcher/com.qinggan.app.launcher.activity.MainActivity}:\n"
             " mDisplayId=0\n mDrawState=HAS_DRAWN\n Surface: shown=true\n isOnScreen=true\n";
-    assert(secondary_display_ready(api28_display, api28_window) == 1);
+    assert(secondary_display_ready(legacy_screens.secondary, api28_display, api28_window) == 1);
     assert(!secondary_display_ready(
+            legacy_screens.secondary,
             "Display 0:\n mDisplayId=0\n mPrimaryDisplayDevice=Built-in Screen\n mUniqueId=local:0\n",
             api28_window));
-    assert(!secondary_display_ready(api28_display,
+    assert(!secondary_display_ready(legacy_screens.secondary, api28_display,
                                     "")); // a foreground app may hide SecondMainActivity
     // Wake admission: the generic parser must keep waiting for the OEM window itself. Production
     // waits up to 120s on exactly this (wake_displays, machine_preparation.cpp:190), and its ACK
     // matcher is an inline exact-row test at :585, not a named helper, so it is not called here.
-    assert(!secondary_display_ready(api28_display, primary_only_window));
+    assert(!secondary_display_ready(legacy_screens.secondary, api28_display, primary_only_window));
     const std::string passion_display =
             "Display 1:\n mPrimaryDisplayDevice=Emulator 2D Display\n real 1920 x 720, state ON\n";
     const std::string passion_window =
@@ -5330,19 +5349,23 @@ int main(int argc, char **argv) try {
     mOverrideDisplayInfo=DisplayInfo{"Emulator 2D Display", displayId 1, FLAG_SHOULD_SHOW_SYSTEM_DECORATIONS, FLAG_TRUSTED, real 1920 x 720, largest app 1920 x 1920, smallest app 720 x 720, appVsyncOff 0, presDeadline 16666666, mode 2, defaultMode 2, modes [{id=2, width=1920, height=720, fps=60.0}], hdrCapabilities null, minimalPostProcessingSupported false, rotation 0, state OFF, type VIRTUAL, uniqueId "virtual:com.android.emulator.multidisplay:1234562", app 1920 x 720, density 160 (160.0 x 160.0) dpi, layerStack 1, colorMode 0, supportedColorModes [0], deviceProductInfo null, owner com.android.emulator.multidisplay (uid 1000), removeMode 0}
     mRequestedMinimalPostProcessing=false)dms";
     const std::string display_boot = "12345678-1234-1234-1234-123456789abc";
-    assert(!passion_secondary_provider_ready(passion_off));
+    assert(!passion_secondary_provider_ready(legacy_screens.secondary, passion_off));
     assert(!passion_secondary_display_ready(
-            passion_off,
+            legacy_screens.secondary, passion_off,
             "Window #0 com.voyah.os.carlauncher/com.voyah.os.carlauncher.second.LauncherActivityMainSecond\n mDisplayId=1 isOnScreen=false\n"));
-    assert(passion_secondary_provider_preserves_readiness(passion_off, display_boot, display_boot));
-    assert(!passion_secondary_provider_preserves_readiness(passion_off, "", display_boot));
-    assert(!passion_secondary_provider_preserves_readiness(passion_off, display_boot,
+    assert(passion_secondary_provider_preserves_readiness(legacy_screens.secondary, passion_off,
+                                                          display_boot, display_boot));
+    assert(!passion_secondary_provider_preserves_readiness(legacy_screens.secondary, passion_off,
+                                                           "", display_boot));
+    assert(!passion_secondary_provider_preserves_readiness(legacy_screens.secondary, passion_off,
+                                                           display_boot,
                                                            "22345678-1234-1234-1234-123456789abc"));
-    assert(!passion_secondary_provider_preserves_readiness(passion_off, display_boot, ""));
+    assert(!passion_secondary_provider_preserves_readiness(legacy_screens.secondary, passion_off,
+                                                           display_boot, ""));
 
     for (const auto &invalid : {std::string{}, passion_display, passion_off + "\n" + passion_off}) {
-        assert(!passion_secondary_provider_preserves_readiness(invalid, display_boot,
-                                                               display_boot));
+        assert(!passion_secondary_provider_preserves_readiness(legacy_screens.secondary, invalid,
+                                                               display_boot, display_boot));
     }
 
     for (const auto &[from, to] : std::vector<std::pair<std::string, std::string>>{
@@ -5358,8 +5381,8 @@ int main(int argc, char **argv) try {
             pos += to.size();
         }
 
-        assert(!passion_secondary_provider_preserves_readiness(invalid, display_boot,
-                                                               display_boot));
+        assert(!passion_secondary_provider_preserves_readiness(legacy_screens.secondary, invalid,
+                                                               display_boot, display_boot));
     }
 
     // Saved v6: the first provider observation was ON; later OFF/window-hidden verification started
@@ -5372,16 +5395,18 @@ int main(int argc, char **argv) try {
         passion_on.replace(pos, 10, "state ON,");
     }
 
-    assert(!passion_secondary_display_ready(passion_on,
+    assert(!passion_secondary_display_ready(legacy_screens.secondary, passion_on,
                                             "")); // A foreground app may hide LauncherSecond.
 
     for (const auto &observation : {passion_on, passion_off, passion_on}) {
-        assert(passion_secondary_provider_preserves_readiness(observation, display_boot,
-                                                              display_boot));
+        assert(passion_secondary_provider_preserves_readiness(legacy_screens.secondary, observation,
+                                                              display_boot, display_boot));
     }
 
-    assert(!passion_secondary_provider_preserves_readiness(passion_on, "", display_boot));
-    assert(!passion_secondary_provider_preserves_readiness(passion_on, display_boot,
+    assert(!passion_secondary_provider_preserves_readiness(legacy_screens.secondary, passion_on, "",
+                                                           display_boot));
+    assert(!passion_secondary_provider_preserves_readiness(legacy_screens.secondary, passion_on,
+                                                           display_boot,
                                                            "22345678-1234-1234-1234-123456789abc"));
     // Actual v8 rejection: base device OFF and WindowManager override ON, with identical physical
     // identity/geometry.
@@ -5401,18 +5426,21 @@ int main(int argc, char **argv) try {
 )dms";
     // Initial bootstrap still needs the visible launcher; its physical identity can then be pinned
     // across mixed power metadata.
-    assert(passion_secondary_display_ready(passion_mixed_power, passion_window) == 1);
-    assert(!passion_secondary_display_ready(passion_mixed_power, ""));
-    assert(passion_secondary_provider_preserves_readiness(passion_mixed_power, display_boot,
-                                                          display_boot));
+    assert(passion_secondary_display_ready(legacy_screens.secondary, passion_mixed_power,
+                                           passion_window) == 1);
+    assert(!passion_secondary_display_ready(legacy_screens.secondary, passion_mixed_power, ""));
+    assert(passion_secondary_provider_preserves_readiness(
+            legacy_screens.secondary, passion_mixed_power, display_boot, display_boot));
 
     for (const auto &next_observation : {passion_mixed_power, passion_off, passion_on}) {
-        assert(passion_secondary_provider_preserves_readiness(next_observation, display_boot,
-                                                              display_boot));
+        assert(passion_secondary_provider_preserves_readiness(
+                legacy_screens.secondary, next_observation, display_boot, display_boot));
     }
 
-    assert(!passion_secondary_provider_preserves_readiness(passion_mixed_power, "", display_boot));
-    assert(!passion_secondary_provider_preserves_readiness(passion_mixed_power, display_boot,
+    assert(!passion_secondary_provider_preserves_readiness(legacy_screens.secondary,
+                                                           passion_mixed_power, "", display_boot));
+    assert(!passion_secondary_provider_preserves_readiness(legacy_screens.secondary,
+                                                           passion_mixed_power, display_boot,
                                                            "22345678-1234-1234-1234-123456789abc"));
     auto unknown_power = passion_mixed_power;
 
@@ -5423,10 +5451,10 @@ int main(int argc, char **argv) try {
         }
     }
 
-    assert(passion_secondary_provider_preserves_readiness(unknown_power, display_boot,
-                                                          display_boot));
-    const auto unknown_power_record =
-            passion_display_readiness_diagnostic(unknown_power, display_boot, display_boot);
+    assert(passion_secondary_provider_preserves_readiness(legacy_screens.secondary, unknown_power,
+                                                          display_boot, display_boot));
+    const auto unknown_power_record = passion_display_readiness_diagnostic(
+            legacy_screens.secondary, unknown_power, display_boot, display_boot);
     assert(unknown_power_record.at("canonical_physical") == true &&
            unknown_power_record.at("canonical_on") == false &&
            unknown_power_record.at("canonical_off") == false &&
@@ -5460,12 +5488,12 @@ int main(int argc, char **argv) try {
                   "mPrimaryDisplayDevice=FakeEmulator2D"}}) {
         auto invalid = passion_mixed_power;
         invalid.replace(invalid.rfind(from), from.size(), to);
-        assert(!passion_secondary_provider_preserves_readiness(invalid, display_boot,
-                                                               display_boot));
+        assert(!passion_secondary_provider_preserves_readiness(legacy_screens.secondary, invalid,
+                                                               display_boot, display_boot));
     }
 
-    const auto rejected_display = passion_display_readiness_diagnostic(passion_off, display_boot,
-                                                                       display_boot);
+    const auto rejected_display = passion_display_readiness_diagnostic(
+            legacy_screens.secondary, passion_off, display_boot, display_boot);
     assert(rejected_display.at("canonical_off") == true &&
            rejected_display.at("canonical_on") == false &&
            rejected_display.at("boot_match") == true);
@@ -5476,30 +5504,79 @@ int main(int argc, char **argv) try {
     assert(rejected_display.at("raw").get<std::string>().find("Display 1:") != std::string::npos);
     auto large_display = passion_off + "\n    metadata=" + std::string(6000, 'x') +
                          "\nDisplayModeDirector\n unrelated raw";
-    const auto bounded_display = passion_display_readiness_diagnostic(large_display, display_boot,
-                                                                      display_boot);
+    const auto bounded_display = passion_display_readiness_diagnostic(
+            legacy_screens.secondary, large_display, display_boot, display_boot);
     assert(bounded_display.at("raw").get<std::string>().size() == 4096 &&
            bounded_display.at("raw_truncated") == true &&
            bounded_display.at("logical_block_bytes").get<std::size_t>() > 4096);
     assert(bounded_display.at("full_observation_bytes") == large_display.size());
     assert(bounded_display.at("raw").get<std::string>().find("DisplayModeDirector") ==
            std::string::npos);
-    assert(passion_display_readiness_diagnostic(display, display_boot, display_boot).at("reason") ==
-           "secondary_missing");
-    assert(passion_display_readiness_diagnostic(passion_off, "", display_boot).at("reason") ==
-           "missing_established_boot");
-    assert(passion_display_readiness_diagnostic(passion_off, display_boot, "").at("reason") ==
-           "invalid_current_boot");
-    assert(passion_display_readiness_diagnostic(passion_off, display_boot,
+    assert(passion_display_readiness_diagnostic(legacy_screens.secondary, display, display_boot,
+                                                display_boot)
+                   .at("reason") == "secondary_missing");
+    assert(passion_display_readiness_diagnostic(legacy_screens.secondary, passion_off, "",
+                                                display_boot)
+                   .at("reason") == "missing_established_boot");
+    assert(passion_display_readiness_diagnostic(legacy_screens.secondary, passion_off, display_boot,
+                                                "")
+                   .at("reason") == "invalid_current_boot");
+    assert(passion_display_readiness_diagnostic(legacy_screens.secondary, passion_off, display_boot,
                                                 "22345678-1234-1234-1234-123456789abc")
                    .at("reason") == "boot_changed");
-    assert(passion_secondary_provider_ready(passion_display));
-    assert(!passion_secondary_display_ready(passion_display, ""));
-    assert(passion_secondary_display_ready(passion_display, passion_window) == 1);
-    assert(!passion_secondary_display_ready(passion_display, visible));
-    assert(!passion_secondary_display_ready(display, passion_window));
-    assert(!passion_secondary_provider_ready(display));
-    assert(!passion_secondary_provider_ready(passion_display + display));
+    assert(passion_secondary_provider_ready(legacy_screens.secondary, passion_display));
+    assert(!passion_secondary_display_ready(legacy_screens.secondary, passion_display, ""));
+    assert(passion_secondary_display_ready(legacy_screens.secondary, passion_display,
+                                           passion_window) == 1);
+    assert(!passion_secondary_display_ready(legacy_screens.secondary, passion_display, visible));
+    assert(!passion_secondary_display_ready(legacy_screens.secondary, display, passion_window));
+    assert(!passion_secondary_provider_ready(legacy_screens.secondary, display));
+    assert(!passion_secondary_provider_ready(legacy_screens.secondary, passion_display + display));
+
+    {
+        const auto &expected = unequal_screens.secondary;
+        auto unequal_display = [](std::string text) {
+            const std::string legacy = "real 1920 x 720,";
+            const std::string geometry = "real 1280 x 480,";
+
+            for (std::size_t pos = 0; (pos = text.find(legacy, pos)) != std::string::npos;
+                 pos += geometry.size()) {
+                text.replace(pos, legacy.size(), geometry);
+            }
+
+            return text;
+        };
+        const auto on = unequal_display(passion_on), off = unequal_display(passion_off);
+        assert(passion_secondary_provider_ready(expected, on));
+        assert(passion_secondary_display_ready(expected, on, passion_window) == 1);
+        assert(!passion_secondary_display_ready(expected, passion_on, passion_window));
+        assert(!passion_secondary_display_ready(expected, off, passion_window));
+        assert(!passion_secondary_display_ready(expected, on, visible));
+        assert(passion_secondary_provider_preserves_readiness(expected, off, display_boot,
+                                                              display_boot));
+        assert(!passion_secondary_provider_preserves_readiness(expected, passion_off, display_boot,
+                                                               display_boot));
+        const std::string incomplete =
+                "Display 1:\n mPrimaryDisplayDevice=Emulator2D\n"
+                " uniqueId \"virtual:com.android.emulator.multidisplay:1234562\"\n"
+                " real 1280 x 480 state ON,\n";
+        assert(passion_secondary_display_ready(expected, incomplete, passion_window) == 1);
+        assert(!passion_secondary_provider_preserves_readiness(expected, incomplete, display_boot,
+                                                               display_boot));
+        const auto accepted = passion_display_readiness_diagnostic(expected, off, display_boot,
+                                                                   display_boot);
+        const auto rejected = passion_display_readiness_diagnostic(expected, passion_off,
+                                                                   display_boot, display_boot);
+        assert(accepted.at("expected_size") == Json::array({1280, 480}) &&
+               accepted.at("canonical_off") == true && accepted.at("canonical_on") == false &&
+               accepted.at("canonical_physical") == true);
+        assert(rejected.at("reason") == "canonical_provider_rejected" &&
+               rejected.at("canonical_physical") == false);
+        assert(!secondary_display_ready(
+                expected,
+                "Display 4:\n mPrimaryDisplayDevice=Emulator2D\n real 1280 x 4800, state ON\n",
+                visible));
+    }
 
     for (const auto &invalid :
          {std::string{},
@@ -5509,43 +5586,48 @@ int main(int argc, char **argv) try {
                   "Display 1:\n mPrimaryDisplayDevice=Emulator2D\n real 1920 x 720, state OFF\n"),
           std::string(
                   "Display 1:\n mPrimaryDisplayDevice=Emulator2D\n real 1280 x 720, state ON\n")}) {
-        assert(!passion_secondary_provider_ready(invalid));
+        assert(!passion_secondary_provider_ready(legacy_screens.secondary, invalid));
     }
 
     const std::string spaced_display =
             "Display 4:\n mPrimaryDisplayDevice=Emulator 2D Display\n real 1920 x 720, state ON\n";
-    assert(secondary_display_ready(spaced_display, visible) == 4);
+    assert(secondary_display_ready(legacy_screens.secondary, spaced_display, visible) == 4);
 
     for (const auto name : {"FakeEmulator2D", "Emulator2D Extra", "Emulator 2D Display Extra"}) {
-        assert(!secondary_display_ready("Display 4:\n mPrimaryDisplayDevice=" + std::string(name) +
+        assert(!secondary_display_ready(legacy_screens.secondary,
+                                        "Display 4:\n mPrimaryDisplayDevice=" + std::string(name) +
                                                 "\n real 1920 x 720, state ON\n",
                                         visible));
     }
 
     assert(!secondary_display_ready(
+            legacy_screens.secondary,
             spaced_display +
                     "Display 5:\n mPrimaryDisplayDevice=Emulator2D\n real 1920 x 720, state ON\n",
             visible));
     assert(!secondary_display_ready(
+            legacy_screens.secondary,
             "Display 4:\n mPrimaryDisplayDevice=Emulator 2D Display\n real 1920 x 1080, state ON\n",
             visible));
     assert(!secondary_display_ready(
+            legacy_screens.secondary,
             "Display 4:\n mPrimaryDisplayDevice=Emulator 2D Display\n real 1920 x 720, state OFF\n",
             visible));
     assert(!secondary_display_ready(
-            spaced_display,
+            legacy_screens.secondary, spaced_display,
             "Window #0 com.qinggan.app.launcher/com.qinggan.secondlauncher.activity.SecondMainActivity\n mDisplayId=1 isOnScreen=true\n"));
 
     assert(!secondary_display_ready(
-            display,
+            legacy_screens.secondary, display,
             "Window #0 com.qinggan.app.launcher/com.qinggan.secondlauncher.activity.SecondMainActivity\n mDisplayId=1 isOnScreen=true\n"));
     assert(!secondary_display_ready(
-            display,
+            legacy_screens.secondary, display,
             "Window #0 com.qinggan.app.launcher/com.qinggan.secondlauncher.activity.SecondMainActivity\n mDisplayId=4 isOnScreen=false\n"));
     assert(!secondary_display_ready(
-            display,
+            legacy_screens.secondary, display,
             "Window #0 unrelated\n mDisplayId=4 isOnScreen=true\nWindow #1 com.qinggan.app.launcher/com.qinggan.secondlauncher.activity.SecondMainActivity\n mDisplayId=1 isOnScreen=true\n"));
     assert(!secondary_display_ready(
+            legacy_screens.secondary,
             "Display 4:\n mPrimaryDisplayDevice=Emulator2D\n real 1920 x 1080, state ON\n",
             visible));
 
@@ -5713,18 +5795,25 @@ int main(int argc, char **argv) try {
 
     const std::string bars =
             "Window #0 Window{a u0 StatusBar1}:\n mDisplayId=0 package=com.qinggan.systemui appop=NONE\n mFrame=[0,0][1920,50] isOnScreen=true\nWindow #1 Window{b u0 StatusBar2}:\n mDisplayId=4 package=com.qinggan.systemui appop=NONE\n mFrame=[0,0][1920,50] isOnScreen=true\n";
-    assert(oem_status_bars_ready(bars, 4));
-    assert(!oem_status_bars_ready(bars, 1));
-    assert(!oem_status_bars_ready(bars, 0));
+    assert(oem_status_bars_ready(legacy_screens, bars, 4));
+    auto unequal_bars = bars;
+    unequal_bars.replace(unequal_bars.find("1920,50"), 7, "1600,50");
+    unequal_bars.replace(unequal_bars.find("1920,50"), 7, "1280,50");
+    assert(oem_status_bars_ready(unequal_screens, unequal_bars, 4));
+    assert(!oem_status_bars_ready(unequal_screens, bars, 4));
+    assert(oem_status_bars_delivery(legacy_screens, 4).at("bar_size") == Json::array({1920, 50}));
+    assert(!oem_status_bars_delivery(unequal_screens, 4).contains("bar_size"));
+    assert(!oem_status_bars_ready(legacy_screens, bars, 1));
+    assert(!oem_status_bars_ready(legacy_screens, bars, 0));
     auto wrong = bars;
     wrong.replace(wrong.find("mDisplayId=4"), 12, "mDisplayId=0");
-    assert(!oem_status_bars_ready(wrong, 4));
+    assert(!oem_status_bars_ready(legacy_screens, wrong, 4));
     wrong = bars;
     wrong.replace(wrong.rfind("isOnScreen=true"), 15, "isOnScreen=false");
-    assert(!oem_status_bars_ready(wrong, 4));
+    assert(!oem_status_bars_ready(legacy_screens, wrong, 4));
     wrong = bars;
     wrong.replace(wrong.rfind("package=com.qinggan.systemui"), 27, "package=com.android.systemui");
-    assert(!oem_status_bars_ready(wrong, 4));
+    assert(!oem_status_bars_ready(legacy_screens, wrong, 4));
 
     std::string token(32, 'a');
     std::filesystem::path long_session =
@@ -6313,37 +6402,43 @@ int main(int argc, char **argv) try {
                    {"content_subviews", Json::array({{{"class", "EmuGLViewWithMetal"},
                                                       {"frame_points", {0, 0, 1920, 360}},
                                                       {"bounds_points", {0, 0, 1920, 360}}}})}};
-    assert(multimedia_canvas_ready(canvas));
+    assert(multimedia_canvas_ready(canvas, legacy_screens.extent()));
+    auto unequal_canvas = canvas;
+    unequal_canvas["content_points"] = {1480, 330};
+    unequal_canvas["content_subviews"][0]["frame_points"] = {0, 0, 1480, 330};
+    unequal_canvas["content_subviews"][0]["bounds_points"] = {0, 0, 1480, 330};
+    assert(multimedia_canvas_ready(unequal_canvas, unequal_screens.extent()));
+    assert(!multimedia_canvas_ready(canvas, unequal_screens.extent()));
     auto cropped = canvas;
     cropped["content_subviews"][0]["frame_points"][2] = 960;
     cropped["content_subviews"][0]["bounds_points"][2] = 960;
-    assert(!multimedia_canvas_ready(cropped));
+    assert(!multimedia_canvas_ready(cropped, legacy_screens.extent()));
     auto too_tall = canvas;
     too_tall["content_points"][1] = 453;
-    assert(!multimedia_canvas_ready(too_tall));
+    assert(!multimedia_canvas_ready(too_tall, legacy_screens.extent()));
     auto tall_canvas = canvas;
     tall_canvas["content_points"][1] = 453;
     tall_canvas["content_subviews"][0]["frame_points"][3] = 453;
     tall_canvas["content_subviews"][0]["bounds_points"][3] = 453;
-    assert(!multimedia_canvas_ready(tall_canvas));
+    assert(!multimedia_canvas_ready(tall_canvas, legacy_screens.extent()));
     auto shifted = canvas;
     shifted["content_subviews"][0]["frame_points"][0] = 960;
-    assert(!multimedia_canvas_ready(shifted));
+    assert(!multimedia_canvas_ready(shifted, legacy_screens.extent()));
     auto scrolled = canvas;
     scrolled["content_subviews"][0]["bounds_points"][1] = 93;
-    assert(!multimedia_canvas_ready(scrolled));
+    assert(!multimedia_canvas_ready(scrolled, legacy_screens.extent()));
     auto wrong_layer = canvas;
     wrong_layer["content_subviews"][0]["class"] = "NSView";
-    assert(!multimedia_canvas_ready(wrong_layer));
+    assert(!multimedia_canvas_ready(wrong_layer, legacy_screens.extent()));
     auto bounds_only = canvas;
     bounds_only["content_subviews"][0]["bounds_points"][3] = 453;
-    assert(!multimedia_canvas_ready(bounds_only));
+    assert(!multimedia_canvas_ready(bounds_only, legacy_screens.extent()));
     auto duplicate = canvas;
     duplicate["content_subviews"].push_back(canvas["content_subviews"][0]);
-    assert(!multimedia_canvas_ready(duplicate));
+    assert(!multimedia_canvas_ready(duplicate, legacy_screens.extent()));
     auto foreign = canvas;
     foreign["bundle_identifier"] = "other.app";
-    assert(!multimedia_canvas_ready(foreign));
+    assert(!multimedia_canvas_ready(foreign, legacy_screens.extent()));
     app_launch_guards();
     android_startup_stage_isolation();
     android_short_pair_guards();

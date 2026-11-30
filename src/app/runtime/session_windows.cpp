@@ -813,7 +813,8 @@ void Session::reset_android_identity_for_new_boot() {
     android_identity_ = false;
 }
 
-bool Session::android_host_canvas_ready(const std::function<void()> &) {
+bool Session::android_host_canvas_ready(const AndroidMultimediaScreens &,
+                                        const std::function<void()> &) {
     return true;
 }
 

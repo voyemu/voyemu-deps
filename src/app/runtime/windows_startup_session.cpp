@@ -1627,29 +1627,22 @@ void Session::advance_windows_android_transaction() {
                 }
 
                 if (multiple) {
-                    const auto secondary = secondary_display_ready(sections[4], sections[5]);
+                    const auto screens = android_multimedia_screens(android_spec_.at("screens"));
+                    const auto secondary = secondary_display_ready(screens.secondary, sections[4],
+                                                                   sections[5]);
 
                     if (!secondary || (android_spec_.contains("systemui_adapter") &&
-                                       !oem_status_bars_ready(sections[5], *secondary))) {
+                                       !oem_status_bars_ready(screens, sections[5], *secondary))) {
                         invalidate_windows_android_readiness();
                         transaction.phase = Phase::display_read;
                         break;
                     }
 
                     android_displays_ready_ = true;
-                    android["displays"] = {
-                            {"status", "both_guest_displays_ready"},
-                            {"secondary_display_id", *secondary},
-                            {"size", Json::array({3840, 720})},
-                            {"source", "matching visible secondary launcher and display geometry"}};
+                    android["displays"] = android_displays_delivery(screens, *secondary);
 
                     if (android_spec_.contains("systemui_adapter")) {
-                        android["systemui"] = {
-                                {"status", "both_OEM_bars_visible"},
-                                {"primary_display_id", 0},
-                                {"secondary_display_id", *secondary},
-                                {"bar_size", Json::array({1920, 50})},
-                                {"source", "com.qinggan.systemui; exact visible windows"}};
+                        android["systemui"] = oem_status_bars_delivery(screens, *secondary);
                     }
 
                     for (const char *attempt :
@@ -2202,11 +2195,13 @@ void Session::advance_windows_android_transaction() {
                 }
 
                 transaction.window_text = result->output;
-                const auto secondary = secondary_display_ready(transaction.display_text,
-                                                               transaction.window_text);
+                const auto screens = android_multimedia_screens(android_spec_.at("screens"));
+                const auto secondary = secondary_display_ready(
+                        screens.secondary, transaction.display_text, transaction.window_text);
 
-                if (!secondary || (android_spec_.contains("systemui_adapter") &&
-                                   !oem_status_bars_ready(transaction.window_text, *secondary))) {
+                if (!secondary ||
+                    (android_spec_.contains("systemui_adapter") &&
+                     !oem_status_bars_ready(screens, transaction.window_text, *secondary))) {
                     android_displays_ready_ = false;
                     android.erase("displays");
                     android.erase("systemui");
@@ -2221,19 +2216,10 @@ void Session::advance_windows_android_transaction() {
                 }
 
                 android_displays_ready_ = true;
-                android["displays"] = {
-                        {"status", "both_guest_displays_ready"},
-                        {"secondary_display_id", *secondary},
-                        {"size", Json::array({3840, 720})},
-                        {"source", "matching visible secondary launcher and display geometry"}};
+                android["displays"] = android_displays_delivery(screens, *secondary);
 
                 if (android_spec_.contains("systemui_adapter")) {
-                    android["systemui"] = {
-                            {"status", "both_OEM_bars_visible"},
-                            {"primary_display_id", 0},
-                            {"secondary_display_id", *secondary},
-                            {"bar_size", Json::array({1920, 50})},
-                            {"source", "com.qinggan.systemui; exact visible windows"}};
+                    android["systemui"] = oem_status_bars_delivery(screens, *secondary);
                 }
 
                 transaction.phase = Phase::language;

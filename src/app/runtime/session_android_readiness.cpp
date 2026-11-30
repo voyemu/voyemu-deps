@@ -5,15 +5,39 @@
 namespace voyemu {
 using namespace session_detail;
 
+std::array<std::int64_t, 2> AndroidMultimediaScreens::extent() const {
+    // Match the zero defaults passed to add_avd_screens by runtime_avd_config.
+    const std::int64_t x = secondary.x_offset.value_or(0), y = secondary.y_offset.value_or(0);
+
+    return {std::max<std::int64_t>(primary.width, x + secondary.width) -
+                    std::min<std::int64_t>(0, x),
+            std::max<std::int64_t>(primary.height, y + secondary.height) -
+                    std::min<std::int64_t>(0, y)};
+}
+
+AndroidMultimediaScreens android_multimedia_screens(const Json &displays) {
+    auto screens = android_screens(displays);
+
+    if (screens.size() < 2 || screens.at(1).role != "secondary") {
+        throw VoyemuError("PROFILE_SCREENS",
+                          "multimedia readiness requires a secondary Android screen");
+    }
+
+    return {std::move(screens[0]), std::move(screens[1])};
+}
+
 static std::optional<unsigned>
-secondary_display_for(const std::string &displays, const std::string &windows,
-                      std::string_view component, bool provider_only = false,
-                      std::string_view state = "ON", bool canonical = false) {
+secondary_display_for(const Screen &expected, const std::string &displays,
+                      const std::string &windows, std::string_view component,
+                      bool provider_only = false, std::string_view state = "ON",
+                      bool canonical = false) {
     if (displays.size() > 128 * 1024 || windows.size() > 128 * 1024) {
         return std::nullopt;
     }
 
-    static const std::regex display_header(R"((?:^|\n)\s*Display (\d+):)");
+    static const std::regex display_header(R"((?:^|\n)\s*Display (\d+):)"),
+            geometry(R"(\breal (\d+) x (\d+)([, \t\r\n]|$))");
+    const auto width = std::to_string(expected.width), height = std::to_string(expected.height);
     std::vector<std::pair<std::size_t, unsigned>> ids;
 
     for (auto it = std::sregex_iterator(displays.begin(), displays.end(), display_header);
@@ -36,8 +60,25 @@ secondary_display_for(const std::string &displays, const std::string &windows,
             continue;
         }
 
+        bool sized = false;
+
+        for (auto it = std::sregex_iterator(block.begin(), block.end(), geometry);
+             it != std::sregex_iterator(); ++it) {
+            if (canonical && (*it)[3] != ",") {
+                continue;
+            }
+
+            const bool matches = (*it)[1] == width && (*it)[2] == height;
+
+            if (canonical && !matches) {
+                return std::nullopt;
+            }
+
+            sized = sized || matches;
+        }
+
         if (canonical) {
-            if (ids[i].second != 1 || block.find("real 1920 x 720,") == std::string::npos) {
+            if (ids[i].second != 1 || !sized) {
                 return std::nullopt;
             }
 
@@ -57,18 +98,8 @@ secondary_display_for(const std::string &displays, const std::string &windows,
                 return std::nullopt;
             }
 
-            static const std::regex geometry(R"(real (\d+) x (\d+),)"),
-                    power(R"(state ([A-Z_]+),)");
-            bool sized = false, powered = false;
-
-            for (auto it = std::sregex_iterator(block.begin(), block.end(), geometry);
-                 it != std::sregex_iterator(); ++it) {
-                sized = true;
-
-                if ((*it)[1] != "1920" || (*it)[2] != "720") {
-                    return std::nullopt;
-                }
-            }
+            static const std::regex power(R"(state ([A-Z_]+),)");
+            bool powered = false;
 
             if (!state.empty()) {
                 for (auto it = std::sregex_iterator(block.begin(), block.end(), power);
@@ -81,12 +112,12 @@ secondary_display_for(const std::string &displays, const std::string &windows,
                 }
             }
 
-            if (!sized || (!state.empty() && !powered)) {
+            if (!state.empty() && !powered) {
                 return std::nullopt;
             }
         }
 
-        if (block.find("real 1920 x 720") == std::string::npos ||
+        if (!sized ||
             (!state.empty() && block.find("state " + std::string(state)) == std::string::npos)) {
             continue;
         }
@@ -130,46 +161,50 @@ secondary_display_for(const std::string &displays, const std::string &windows,
     return std::nullopt;
 }
 
-std::optional<unsigned> secondary_display_ready(const std::string &displays,
+std::optional<unsigned> secondary_display_ready(const Screen &expected, const std::string &displays,
                                                 const std::string &windows) {
     return secondary_display_for(
-            displays, windows,
+            expected, displays, windows,
             "com.qinggan.app.launcher/com.qinggan.secondlauncher.activity.SecondMainActivity");
 }
 
-std::optional<unsigned> passion_secondary_display_ready(const std::string &displays,
+std::optional<unsigned> passion_secondary_display_ready(const Screen &expected,
+                                                        const std::string &displays,
                                                         const std::string &windows) {
-    const auto id = secondary_display_for(displays, windows, passion_secondary);
+    const auto id = secondary_display_for(expected, displays, windows, passion_secondary);
 
     return id && *id == 1 ? id : std::nullopt;
 }
 
-bool passion_secondary_provider_ready(const std::string &displays) {
-    const auto id = secondary_display_for(displays, "", passion_secondary, true);
+bool passion_secondary_provider_ready(const Screen &expected, const std::string &displays) {
+    const auto id = secondary_display_for(expected, displays, "", passion_secondary, true);
 
     return id && *id == 1;
 }
 
-bool passion_secondary_provider_preserves_readiness(const std::string &displays,
+bool passion_secondary_provider_preserves_readiness(const Screen &expected,
+                                                    const std::string &displays,
                                                     const std::string &established_boot,
                                                     const std::string &current_boot) {
     // LogicalDisplay applies WindowManager geometry overrides, but its power state comes from the
     // base device. Availability therefore checks physical identity/geometry only; the fresh power
     // watch owns ON/OFF admission.
     return android_boot_id_valid(current_boot) && established_boot == current_boot &&
-           secondary_display_for(displays, "", passion_secondary, true, "", true) == 1;
+           secondary_display_for(expected, displays, "", passion_secondary, true, "", true) == 1;
 }
 
-Json passion_display_readiness_diagnostic(const std::string &displays,
+Json passion_display_readiness_diagnostic(const Screen &expected, const std::string &displays,
                                           const std::string &established_boot,
                                           const std::string &current_boot) {
     auto result = host_lifecycle_receipt();
     const bool valid = android_boot_id_valid(current_boot),
                match = valid && established_boot == current_boot;
-    const bool on = secondary_display_for(displays, "", passion_secondary, true, "ON", true) == 1,
-               off = secondary_display_for(displays, "", passion_secondary, true, "OFF", true) == 1;
-    const bool physical = secondary_display_for(displays, "", passion_secondary, true, "", true) ==
-                          1;
+    const bool on = secondary_display_for(expected, displays, "", passion_secondary, true, "ON",
+                                          true) == 1,
+               off = secondary_display_for(expected, displays, "", passion_secondary, true, "OFF",
+                                           true) == 1;
+    const bool physical = secondary_display_for(expected, displays, "", passion_secondary, true, "",
+                                                true) == 1;
     static const std::regex header(R"((?:^|\n)[ \t]*Display 1:\r?(?:\n|$))"),
             next(R"(\n(?:[ \t]*Display \d+:|[A-Z][^\n]*))");
     std::smatch found, following;
@@ -200,6 +235,7 @@ Json passion_display_readiness_diagnostic(const std::string &displays,
                    {"canonical_on", on},
                    {"canonical_off", off},
                    {"canonical_physical", physical},
+                   {"expected_size", {expected.width, expected.height}},
                    {"logical_display_1_present", !block.empty()},
                    {"full_observation_bytes", displays.size()},
                    {"logical_block_bytes", block.size()},
@@ -210,12 +246,16 @@ Json passion_display_readiness_diagnostic(const std::string &displays,
     return result;
 }
 
-bool oem_status_bars_ready(std::string_view windows, unsigned secondary_display_id) {
+constexpr unsigned oem_status_bar_height = 50;
+
+bool oem_status_bars_ready(const AndroidMultimediaScreens &screens, std::string_view windows,
+                           unsigned secondary_display_id) {
     if (!secondary_display_id || windows.size() > 128 * 1024) {
         return false;
     }
 
     const std::string text(windows);
+    const std::array widths{screens.primary.width, screens.secondary.width};
     const std::regex header(R"((?:^|\n)\s*Window #\d+[^\n]*StatusBar([12])\}?:[^\n]*\n)");
     std::array<bool, 2> ready{};
     const std::regex any_window(R"((?:^|\n)\s*Window #\d+)");
@@ -233,14 +273,38 @@ bool oem_status_bars_ready(std::string_view windows, unsigned secondary_display_
                             R"((?:\D|$))");
         ready[slot] = block.find("package=com.qinggan.systemui ") != std::string::npos &&
                       block.find("isOnScreen=true") != std::string::npos &&
-                      block.find("mFrame=[0,0][1920,50]") != std::string::npos &&
+                      block.find("mFrame=[0,0][" + std::to_string(widths[slot]) + "," +
+                                 std::to_string(oem_status_bar_height) + "]") !=
+                              std::string::npos &&
                       std::regex_search(block, id);
     }
 
     return ready[0] && ready[1];
 }
 
-bool multimedia_canvas_ready(const Json &record) {
+Json oem_status_bars_delivery(const AndroidMultimediaScreens &screens,
+                              unsigned secondary_display_id) {
+    Json delivery{{"status", "both_OEM_bars_visible"},
+                  {"primary_display_id", 0},
+                  {"secondary_display_id", secondary_display_id},
+                  {"source", "com.qinggan.systemui; exact visible windows"}};
+
+    if (screens.primary.width == screens.secondary.width) {
+        delivery["bar_size"] = {screens.primary.width, oem_status_bar_height};
+    }
+
+    return delivery;
+}
+
+Json android_displays_delivery(const AndroidMultimediaScreens &screens,
+                               unsigned secondary_display_id) {
+    return {{"status", "both_guest_displays_ready"},
+            {"secondary_display_id", secondary_display_id},
+            {"size", screens.extent()},
+            {"source", "matching visible secondary launcher and display geometry"}};
+}
+
+bool multimedia_canvas_ready(const Json &record, const std::array<std::int64_t, 2> &extent) {
     if (!record.is_object() || record.value("schema", 0) != 1 ||
         record.value("source", std::string{}) != "own-window-instrumentation" ||
         record.value("bundle_identifier", std::string{}) != "com.voyemu.emulator") {
@@ -256,8 +320,8 @@ bool multimedia_canvas_ready(const Json &record) {
     auto dimensions = [&](const Json &rect, std::size_t width, std::size_t height) {
         return rect.is_array() && rect.size() > height && rect[width].is_number() &&
                rect[height].is_number() &&
-               std::abs(rect[width].get<double>() * scale - 3840) < .5 &&
-               std::abs(rect[height].get<double>() * scale - 720) < .5;
+               std::abs(rect[width].get<double>() * scale - static_cast<double>(extent[0])) < .5 &&
+               std::abs(rect[height].get<double>() * scale - static_cast<double>(extent[1])) < .5;
     };
 
     if (!record.contains("content_points") || !dimensions(record.at("content_points"), 0, 1) ||
@@ -675,8 +739,11 @@ void Session::prepare_android_displays() {
     }
 
     const bool passion = passion_presentation(android_spec_);
+    const auto screens =
+            multiple ? std::optional{android_multimedia_screens(android_spec_.at("screens"))}
+                     : std::nullopt;
 
-    if (passion && multiple) {
+    if (passion && screens) {
         const auto provider = adb({"shell", "dumpsys", "display"}, 2500);
 
         if (provider.exit_code || provider.timed_out) {
@@ -691,11 +758,13 @@ void Session::prepare_android_displays() {
                                                   .value("displays", Json::object())
                                                   .value("boot_id", std::string{});
 
-            if (!passion_secondary_provider_preserves_readiness(provider.output, established_boot,
+            if (!passion_secondary_provider_preserves_readiness(screens->secondary, provider.output,
+                                                                established_boot,
                                                                 android_transport_boot_)) {
                 try {
                     deliveries_["android"]["display_readiness_rejection"] =
-                            passion_display_readiness_diagnostic(provider.output, established_boot,
+                            passion_display_readiness_diagnostic(screens->secondary,
+                                                                 provider.output, established_boot,
                                                                  android_transport_boot_);
                 } catch (...) { /* Ignored: retain existing rejection behavior if diagnostics are
                                    unavailable. */
@@ -711,7 +780,7 @@ void Session::prepare_android_displays() {
             return;
         }
 
-        if (!passion_secondary_provider_ready(provider.output)) {
+        if (!passion_secondary_provider_ready(screens->secondary, provider.output)) {
             pending();
 
             if (std::chrono::steady_clock::now() >= next_display_activation_) {
@@ -753,7 +822,7 @@ void Session::prepare_android_displays() {
                 {"status", "submitted"}, {"boot_id", android_boot_nonce_}, {"mode", "service"}};
     }
 
-    if (!ensure_android_home() || !multiple) {
+    if (!ensure_android_home() || !screens) {
         return;
     }
 
@@ -771,12 +840,13 @@ void Session::prepare_android_displays() {
         throw VoyemuError("ANDROID_DISPLAY", "secondary verification unavailable");
     }
 
-    const auto display_id = passion ? passion_secondary_display_ready(display.output,
-                                                                      windows.output)
-                                    : secondary_display_ready(display.output, windows.output);
+    const auto display_id =
+            passion ? passion_secondary_display_ready(screens->secondary, display.output,
+                                                      windows.output)
+                    : secondary_display_ready(screens->secondary, display.output, windows.output);
 
     if (!display_id || (android_spec_.contains("systemui_adapter") &&
-                        !oem_status_bars_ready(windows.output, *display_id))) {
+                        !oem_status_bars_ready(*screens, windows.output, *display_id))) {
         pending();
         const auto now = std::chrono::steady_clock::now();
 
@@ -830,15 +900,10 @@ void Session::prepare_android_displays() {
     }
 
     if (android_spec_.contains("systemui_adapter")) {
-        deliveries_["android"]["systemui"] = {
-                {"status", "both_OEM_bars_visible"},
-                {"primary_display_id", 0},
-                {"secondary_display_id", *display_id},
-                {"bar_size", Json::array({1920, 50})},
-                {"source", "com.qinggan.systemui; exact visible windows"}};
+        deliveries_["android"]["systemui"] = oem_status_bars_delivery(*screens, *display_id);
     }
 
-    if (!android_host_canvas_ready(pending)) {
+    if (!android_host_canvas_ready(*screens, pending)) {
         return;
     }
 
@@ -846,14 +911,10 @@ void Session::prepare_android_displays() {
     // deadline.
     next_display_observation_ = std::chrono::steady_clock::now() + std::chrono::seconds(3);
     android_displays_ready_ = true;
-    deliveries_["android"]["displays"] = {
-            {"status", "both_guest_displays_ready"},
-            {"secondary_display_id", *display_id},
-            {"size", Json::array({3840, 720})},
-            {"source", "matching visible secondary launcher and display geometry"}};
+    deliveries_["android"]["displays"] = android_displays_delivery(*screens, *display_id);
 
-    if (passion &&
-        secondary_display_for(display.output, "", passion_secondary, true, "", true) == 1) {
+    if (passion && secondary_display_for(screens->secondary, display.output, "", passion_secondary,
+                                         true, "", true) == 1) {
         deliveries_["android"]["displays"]["boot_id"] = android_transport_boot_;
     }
 }

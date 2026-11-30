@@ -17,8 +17,10 @@
 #include "qnx_serial_lines.hpp"
 #include "qnx_serial_ready.hpp"
 #include "quickboot.hpp"
+#include "screens.hpp"
 #include "source_registry.hpp"
 #include "windows_startup.hpp"
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <deque>
@@ -139,19 +141,31 @@ struct ThemeState {
 };
 int binder_integer(const std::string &reply);
 Json parse_android_provider_reply(const std::string &reply);
-std::optional<unsigned> secondary_display_ready(const std::string &displays,
+struct AndroidMultimediaScreens {
+    Screen primary, secondary;
+    std::array<std::int64_t, 2> extent() const;
+};
+AndroidMultimediaScreens android_multimedia_screens(const Json &displays);
+std::optional<unsigned> secondary_display_ready(const Screen &expected, const std::string &displays,
                                                 const std::string &windows);
-std::optional<unsigned> passion_secondary_display_ready(const std::string &displays,
+std::optional<unsigned> passion_secondary_display_ready(const Screen &expected,
+                                                        const std::string &displays,
                                                         const std::string &windows);
-bool passion_secondary_provider_ready(const std::string &displays);
-bool passion_secondary_provider_preserves_readiness(const std::string &displays,
+bool passion_secondary_provider_ready(const Screen &expected, const std::string &displays);
+bool passion_secondary_provider_preserves_readiness(const Screen &expected,
+                                                    const std::string &displays,
                                                     const std::string &established_boot,
                                                     const std::string &current_boot);
-Json passion_display_readiness_diagnostic(const std::string &displays,
+Json passion_display_readiness_diagnostic(const Screen &expected, const std::string &displays,
                                           const std::string &established_boot,
                                           const std::string &current_boot);
-bool oem_status_bars_ready(std::string_view windows, unsigned secondary_display_id);
-bool multimedia_canvas_ready(const Json &record);
+bool oem_status_bars_ready(const AndroidMultimediaScreens &screens, std::string_view windows,
+                           unsigned secondary_display_id);
+Json oem_status_bars_delivery(const AndroidMultimediaScreens &screens,
+                              unsigned secondary_display_id);
+Json android_displays_delivery(const AndroidMultimediaScreens &screens,
+                               unsigned secondary_display_id);
+bool multimedia_canvas_ready(const Json &record, const std::array<std::int64_t, 2> &extent);
 void prepare_android_emulator_home(const std::filesystem::path &project,
                                    const std::filesystem::path &home);
 // Seed the selected SDK image version independently of RAM snapshots; preserves existing QCOW data.
@@ -598,7 +612,8 @@ private:
     Json observe_can_boundary(const std::function<Json(const std::string &)> &unavailable,
                               std::unique_lock<std::recursive_mutex> &lock,
                               std::chrono::steady_clock::time_point received, int timeout);
-    bool android_host_canvas_ready(const std::function<void()> &pending);
+    bool android_host_canvas_ready(const AndroidMultimediaScreens &screens,
+                                   const std::function<void()> &pending);
     void request_frontend_stop();
     // Platform strategy of the QNX guest: QMP and the shutdown event monitor over Unix-domain
     // sockets on macOS and Linux, over loopback TCP on Windows.

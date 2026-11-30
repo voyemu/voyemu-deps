@@ -232,6 +232,8 @@ int main(int argc, char **argv) try {
     const bool clock_observation = argc == 4 && std::string(argv[3]) == "--clock-observation";
     const bool canonical_api = argc == 4 && std::string(argv[3]) == "--canonical-api";
     const bool secondary_wake = argc == 4 && std::string(argv[3]) == "--secondary-display-wake";
+    const bool display_geometry = argc == 4 &&
+                                  std::string_view(argv[3]) == "--android-display-geometry";
     const bool stop_port_listening = argc == 4 &&
                                      std::string_view(argv[3]) == "--stop-port-listener";
     const bool stop_port_probe = !os::host_windows && argc == 4 &&
@@ -1017,6 +1019,25 @@ int main(int argc, char **argv) try {
             launch["systemui_adapter"] = {{"component", "com.qinggan.systemui/.SystemUIService"}};
         }
 
+        if (display_geometry) {
+            launch["screens"] = Json::array(
+                    {{{"role", "primary"},
+                      {"guest", "android"},
+                      {"width", 1600},
+                      {"height", 600},
+                      {"density", 160}},
+                     {{"role", "secondary"},
+                      {"guest", "android"},
+                      {"width", 1280},
+                      {"height", 480},
+                      {"density", 160},
+                      {"xOffset", 1680},
+                      {"yOffset", 180}},
+                     {{"role", "hud"}, {"guest", "qnx"}, {"width", 2048}, {"height", 900}}});
+            launch["home"] = {{"package", "com.qinggan.app.launcher"}};
+            launch["features"] = {{"MultiDisplay", "on"}};
+        }
+
         // The slow startup fixture drives the Windows SDK control over gRPC.
         if (os::host_windows && slow_startup) {
             launch["sdk_control"] = {{"grpc_port", port + 30000},
@@ -1541,7 +1562,8 @@ int main(int argc, char **argv) try {
                     "fresh API fixture unexpectedly has a cached activation");
         }
 
-        if (canonical_api || api_first_bind || warm_reboot || secondary_wake || stop_port_probe) {
+        if (canonical_api || api_first_bind || warm_reboot || secondary_wake || display_geometry ||
+            stop_port_probe) {
             try {
                 const auto named = configuration / qinggan09_profile();
 
@@ -1568,6 +1590,14 @@ int main(int argc, char **argv) try {
                                        {{"result", "missing"}});
                 }
 
+                const auto geometry_dump = root / "display-geometry.json";
+
+                if (display_geometry) {
+                    write_private_json(root / "readiness-probes.json", Json::object());
+                    write_private_json(geometry_dump,
+                                       {{"primary", "1920 x 720"}, {"secondary", "1920 x 720"}});
+                }
+
                 const auto input = root / ".local/build/canonical-api-start.json";
                 write_private_json(input, {{"schema", 1},
                                            {"request_id", random_token()},
@@ -1580,6 +1610,50 @@ int main(int argc, char **argv) try {
                 require(started.exit_code == 0, "canonical API machine failed: " + started.output);
                 const auto response = Json::parse(started.output);
                 require(response.at("ok") == true, "canonical API start not accepted");
+
+                if (display_geometry) {
+                    auto observe = [&](const auto &ready) {
+                        const auto deadline = std::chrono::steady_clock::now() +
+                                              std::chrono::seconds(15);
+                        Json android;
+
+                        do {
+                            android = json({"status"}).at("deliveries").at("android");
+
+                            if (ready(android)) {
+                                return android;
+                            }
+
+                            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                        } while (std::chrono::steady_clock::now() < deadline);
+
+                        throw std::runtime_error("display geometry fixture timed out " +
+                                                 android.dump());
+                    };
+                    const auto legacy = observe([&](const Json &android) {
+                        return android.value("home", Json::object())
+                                               .value("status", std::string{}) ==
+                                       "visible_on_primary" &&
+                               read_private_json(root / "readiness-probes.json")
+                                               .value("display", 0) >= 2;
+                    });
+                    require(!legacy.contains("displays"),
+                            "legacy 1920 x 720 displays reached readiness for a different profile");
+                    write_private_json(geometry_dump,
+                                       {{"primary", "1600 x 600"}, {"secondary", "1280 x 480"}});
+                    const auto ready = observe([](const Json &android) {
+                        return android.value("displays", Json::object())
+                                       .value("status", std::string{}) ==
+                               "both_guest_displays_ready";
+                    });
+                    require(ready.at("displays").at("size") == Json::array({2960, 660}),
+                            "readiness receipt does not match the Android multimedia extent");
+                    json({"stop"});
+                    require_disks();
+                    std::filesystem::remove_all(root);
+
+                    return 0;
+                }
 
                 if (secondary_wake) {
                     verify_secondary_display_wake(root, [&] {
