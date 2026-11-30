@@ -29,6 +29,7 @@ Every record follows the same template: **Decision → Context → Alternatives 
 - [Profiles as sources, machines as results](profiles-machines.md) — direct profile reads, self-contained machines
 - [Four `.local` roots](local-roots.md) — one rule per kind of local data
 - [Private state files](state-files.md) — one directory lock for readers and writers on every host
+- [Offline system image](offline-system.md) — the system partition written on the host with deduplicated blocks kept
 
 ## Runtime and API
 

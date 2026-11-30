@@ -1,4 +1,4 @@
-# Builds the e2fsprogs image helpers a9-offline-labels and api30-root-layout of one host from the pinned
+# Builds the e2fsprogs image helpers a9-offline-labels, api30-root-layout and offline-system of one host from the pinned
 # e2fsprogs release tarball and the helper sources with the pinned Zig: the recipe of the release assets
 # that preparation downloads by the e2fsprogs.helpers pins of src/app/toolchain.json. The build directory
 # has a random name and the file prefix map removes it, so every build of one target yields the same
@@ -86,14 +86,20 @@ if(compat_include)
     # As in the library build, the compatibility linux/types.h defines the integer types and dev_t first.
     set(compat_flags "-I${source}/${compat_include}" -include linux/types.h)
 endif()
-foreach(helper a9-offline-labels api30-root-layout)
+foreach(helper a9-offline-labels api30-root-layout offline-system)
     string(REPLACE "-" "_" name "${helper}")
+    set(extra)
+    if(helper STREQUAL offline-system)
+        # The grow step links the resize2fs engine of the same e2fsprogs release, without its main program.
+        set(extra "-I${source}/resize" "${source}/resize/resize2fs.c" "${source}/resize/extent.c")
+    endif()
     if(result EQUAL 0)
         execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${environment}
                                 "${toolchains}/zig-cc" -target ${zig_target} ${flags} -s -Wall -Werror
                                 "-I${work}/build/lib" "-I${source}/lib"
                                 ${compat_flags}
                                 "${voyemu_root}/src/app/prepare/${name}_helper.c"
+                                ${extra}
                                 "${work}/build/lib/libext2fs.a" "${work}/build/lib/libcom_err.a"
                                 -o "${work}/${helper}"
                         RESULT_VARIABLE result)
