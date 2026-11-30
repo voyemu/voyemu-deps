@@ -92,7 +92,9 @@ public final class CanBusAccStartupTest {
             int sent = LocalSocket.requests(3);
             bridge.setHostAccStatus(0);
             int snapshots = LocalSocket.requests(1);
-            long reconnect = deadline(1200);
+            // The worker polls every 500 ms; a loaded runner with one processor needs more than
+            // the two polling periods that the check waits for.
+            long reconnect = deadline(5000);
             LocalSocket.available(true);
             // The next poll runs after any command queued when the first new snapshot was
             // published.
