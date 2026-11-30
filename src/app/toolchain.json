@@ -180,8 +180,8 @@
         }
     },
     "androidJava": {
-        "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-java-b3a424f7/android-java.zip",
-        "sha256": "da3c72f1029300993f73baecc1c3577853abe4886ee1b00e2597fe53c2a241fb"
+        "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-java-db9f72a0/android-java.zip",
+        "sha256": "6e2f1590b84f68016dc8f20347a938ccca17ebfb087788d37c94666d1f17b1c1"
     },
     "androidNativeComponents": {
         "free-09-chinese-20221230-nxp-rc45/qg-runtime": {
