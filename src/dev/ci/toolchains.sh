@@ -104,13 +104,6 @@ while IFS=$'\t' read -r kind url sha destination binary; do
             mkdir -p "$(dirname "$destination")"
             fetch "$url" "$sha" "$destination" --retry 6 --retry-max-time 90 --max-time 60
             ;;
-        signing)
-            # The public AOSP test key and certificate are pinned by their decoded bytes. Gitiles
-            # rate-limits CI runners; give it the Maven retry budget to lift the limit.
-            mkdir -p "$downloads/native"
-            curl -fsSL --retry 6 --retry-max-time 90 --max-time 60 "$url" | base64 -d > "$destination"
-            check "$sha" "$destination"
-            ;;
         lint-build-tools | lint-platform)
             fetch "$url" "$sha" "$archive"
             mkdir -p "$destination"

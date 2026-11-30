@@ -12,6 +12,15 @@ enum class DownloadEncoding {
     raw,
     base64
 };
+
+// The encoding of a pinned URL: gitiles serves a ?format=TEXT file as base64 of its pinned bytes;
+// every other pin is served as it is.
+inline DownloadEncoding pinned_url_encoding(std::string_view url) {
+    return url.starts_with("https://android.googlesource.com/") && url.ends_with("?format=TEXT")
+                   ? DownloadEncoding::base64
+                   : DownloadEncoding::raw;
+}
+
 struct DownloadPin {
     std::string url, sha256;
     std::uint64_t maximum_bytes = 8ULL << 30;

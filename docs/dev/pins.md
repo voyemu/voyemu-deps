@@ -14,7 +14,7 @@ Every external input has an exact version, a URL and a SHA-256, recorded in one 
 | `profile.json` | The Android system image with the pins of its contents in `android.clean_base` (the file list of the extracted archive, the boot files, the system and vendor images, the logical partitions of an API 30 image and single guest files), the development kernel image, OEM inputs and their acquisition from firmware archives |
 | `profile-qnx.json` | OEM QNX images of a profile |
 
-OEM inputs are pinned by name, size and SHA-256 only; their bytes never enter the repository. Files of the repository itself are never pinned. Code reads every pin from its file and never repeats it.
+OEM inputs are pinned by name, size and SHA-256 only; their bytes never enter the repository. Files of the repository itself are never pinned. Code reads every pin from its file and never repeats it. A public input whose host throttles CI runners, such as the AOSP platform test key and certificate on android.googlesource.com, is mirrored byte for byte to a `voyemu-deps` release, and its pin keeps the same SHA-256.
 
 The Passion field catalog `src/app/core/passion_catalog.inc` is generated from an OEM file: `src/app/core/generator/GeneratePassionCatalog.java` reads the SOME/IP service table `H53_SOMEIP_ServiceTable_V6.0.0_OIB_8155_QNX_20240103-142433.json` extracted from `system_la.img` of the Passion profile, checks its SHA-256, which is also the `map_sha256` of a Passion state, and writes the catalog; its Javadoc gives the commands.
 

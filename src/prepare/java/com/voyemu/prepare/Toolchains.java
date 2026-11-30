@@ -249,7 +249,11 @@ final class Toolchains {
         for (String kind : List.of("key", "cert")) {
             Map<String, Object> pin = Json.obj(platform, kind);
             Path fetched =
-                    Downloads.cached(pin, storage.cache().resolve("sources"), 1024 * 1024, true);
+                    Downloads.cached(
+                            pin,
+                            storage.cache().resolve("sources"),
+                            1024 * 1024,
+                            Json.str(pin, "url").endsWith("?format=TEXT"));
             Path destination = key(kind);
             Storage.directory(destination.getParent());
 

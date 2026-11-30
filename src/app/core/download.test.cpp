@@ -211,6 +211,15 @@ int main(int argc, char **argv) try {
            "DOWNLOAD_OFFLINE: pinned is not downloaded and --offline forbids downloads.\nRun the "
            "command without --offline while online.");
     assert(std::filesystem::is_empty(root / "network"));
+    // Only a gitiles text view is base64; a mirror of the same pinned bytes is served raw.
+    assert(pinned_url_encoding("https://android.googlesource.com/platform/build/+/refs/tags/"
+                               "android-9.0.0_r61/target/product/security/platform.pk8"
+                               "?format=TEXT") == DownloadEncoding::base64);
+    assert(pinned_url_encoding("https://github.com/voyemu/voyemu-deps/releases/download/"
+                               "aosp-platform-signing-0a8327f9/platform.pk8") ==
+           DownloadEncoding::raw);
+    assert(pinned_url_encoding("https://example.invalid/file?format=TEXT") ==
+           DownloadEncoding::raw);
     auto encoded = pin;
     encoded.encoding = DownloadEncoding::base64;
     const auto decoded = download_pinned(encoded, root / "base64", false, 0,

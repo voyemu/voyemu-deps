@@ -79,11 +79,9 @@ runs:
               New-Item -ItemType Directory -Force .local/toolchains/downloads/native | Out-Null
               foreach ($role in 'key', 'cert') {
                   $pin = $manifest.signing.platform.$role
-                  # Gitiles rate-limits CI runners; give it the Maven retry budget.
-                  $encoded = curl.exe -fsSL --retry 6 --retry-max-time 90 --max-time 60 $pin.url
-                  if ($LASTEXITCODE -ne 0) { throw "Download failed: $($pin.url)" }
                   $destination = ".local/toolchains/downloads/native/$($pin.sha256).blob"
-                  [IO.File]::WriteAllBytes("$PWD/$destination", [Convert]::FromBase64String(($encoded -join '')))
+                  curl.exe -fsSL --retry 3 -o $destination $pin.url
+                  if ($LASTEXITCODE -ne 0) { throw "Download failed: $($pin.url)" }
                   if ((Get-FileHash -Algorithm SHA256 $destination).Hash -ne $pin.sha256) { throw "SHA-256 mismatch: $destination" }
               }
               New-Item -ItemType Directory -Force .local/toolchains/java/libraries | Out-Null

@@ -2320,8 +2320,9 @@ Json fetch_native_inputs(const std::filesystem::path &root, std::string_view pro
 
     for (const auto *name : {"key", "cert"}) {
         const auto &entry = embedded_toolchain_manifest().at("signing").at("platform").at(name);
-        DownloadPin pin{entry.at("url").get<std::string>(), entry.at("sha256").get<std::string>(),
-                        65536, DownloadEncoding::base64};
+        const auto url = entry.at("url").get<std::string>();
+        DownloadPin pin{url, entry.at("sha256").get<std::string>(), 65536,
+                        pinned_url_encoding(url)};
         pin.label = std::string_view(name) == "key" ? "signing_key" : "signing_certificate";
         const auto file = download_pinned(pin, root / ".local/toolchains/downloads/native", offline,
                                           reserve);
@@ -2442,10 +2443,7 @@ Json fetch_native_inputs(const std::filesystem::path &root, std::string_view pro
             if (std::filesystem::exists(cached) || std::filesystem::is_symlink(cached)) {
                 verify_file(cached, hash, maximum);
             } else {
-                const auto encoding = url.starts_with("https://android.googlesource.com/") &&
-                                                      url.ends_with("?format=TEXT")
-                                              ? DownloadEncoding::base64
-                                              : DownloadEncoding::raw;
+                const auto encoding = pinned_url_encoding(url);
 
                 // One phase line stands for the hundreds of small source files of a profile.
                 if (!sources_downloaded++) {

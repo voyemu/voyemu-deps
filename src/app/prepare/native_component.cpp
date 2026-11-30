@@ -704,12 +704,9 @@ build_profile_native_component(const std::filesystem::path &root, const std::str
                 continue;
             }
 
-            const auto blob =
-                    download_pinned({url, sha, 1ULL << 20,
-                                     url.ends_with("?format=TEXT") ? DownloadEncoding::base64
-                                                                   : DownloadEncoding::raw},
-                                    cache, offline)
-                            .file;
+            const auto blob = download_pinned({url, sha, 1ULL << 20, pinned_url_encoding(url)},
+                                              cache, offline)
+                                      .file;
             std::filesystem::copy_file(blob, cache / sha);
         }
 

@@ -1090,11 +1090,11 @@
     "signing": {
         "platform": {
             "key": {
-                "url": "https://android.googlesource.com/platform/build/+/refs/tags/android-9.0.0_r61/target/product/security/platform.pk8?format=TEXT",
+                "url": "https://github.com/voyemu/voyemu-deps/releases/download/aosp-platform-signing-0a8327f9/platform.pk8",
                 "sha256": "1ad8ef556870edb70f69a9d3c112544c07de5162ba440d84d33f8bb0c5962875"
             },
             "cert": {
-                "url": "https://android.googlesource.com/platform/build/+/refs/tags/android-9.0.0_r61/target/product/security/platform.x509.pem?format=TEXT",
+                "url": "https://github.com/voyemu/voyemu-deps/releases/download/aosp-platform-signing-0a8327f9/platform.x509.pem",
                 "sha256": "9837de028f460c35cc8d3fa45f14eecce30f6fbfe4b93d399aef1acb80c20d14"
             }
         }
