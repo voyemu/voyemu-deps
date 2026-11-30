@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
         const auto &helpers = embedded_toolchain_manifest().at("e2fsprogs").at("helpers");
 
         for (const auto *host : {"darwin-arm64", "linux-x64", "win32-x64"}) {
-            for (const auto *name : {"a9-offline-labels", "api30-root-layout"}) {
+            for (const auto *name : {"a9-offline-labels", "api30-root-layout", "offline-system"}) {
                 const auto &pin = helpers.at(host).at(name);
                 check(pin.at("url").get<std::string>().ends_with(std::string("/") + name + "-" +
                                                                  host) &&

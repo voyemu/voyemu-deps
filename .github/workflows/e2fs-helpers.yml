@@ -64,6 +64,8 @@ jobs:
                       /sbin/mke2fs /sbin/debugfs "$work/api30"
                   bash src/app/prepare/a9_offline_labels_helper.test.sh "$out/a9-offline-labels-linux-x64" \
                       /sbin/mke2fs /sbin/debugfs /sbin/e2fsck "$work/a9"
+                  bash src/app/prepare/offline_system_helper.test.sh "$out/offline-system-linux-x64" \
+                      /sbin/mke2fs /sbin/debugfs /sbin/e2fsck "$work/offline-system"
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: ${{ steps.select.outputs.tag }}
@@ -89,7 +91,7 @@ jobs:
                   TAG: ${{ needs.build.outputs.tag }}
               run: |
                   gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --title "$TAG" \
-                      --notes "Reproducible e2fsprogs image helpers built at $GITHUB_SHA by src/app/prepare/e2fsprogs_build.cmake from the pinned e2fsprogs release tarball and the helper sources with the pinned Zig. NOTICE is the e2fsprogs license notice." \
+                      --notes "Reproducible e2fsprogs image helpers a9-offline-labels, api30-root-layout and offline-system built at $GITHUB_SHA by src/app/prepare/e2fsprogs_build.cmake from the pinned e2fsprogs release tarball and the helper sources with the pinned Zig. NOTICE is the e2fsprogs license notice." \
                       asset/*
 
     pins:

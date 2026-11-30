@@ -17,9 +17,12 @@ c=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 d=dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 e=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 f=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-printf '%s  %s\n' "$a" a9-offline-labels-darwin-arm64 "$b" api30-root-layout-darwin-arm64 \
-    "$c" a9-offline-labels-linux-x64 "$d" api30-root-layout-linux-x64 \
-    "$e" a9-offline-labels-win32-x64 "$f" api30-root-layout-win32-x64 > expected-sums
+g=1111111111111111111111111111111111111111111111111111111111111111
+h=2222222222222222222222222222222222222222222222222222222222222222
+i=3333333333333333333333333333333333333333333333333333333333333333
+printf '%s  %s\n' "$a" a9-offline-labels-darwin-arm64 "$b" api30-root-layout-darwin-arm64 "$g" offline-system-darwin-arm64 \
+    "$c" a9-offline-labels-linux-x64 "$d" api30-root-layout-linux-x64 "$h" offline-system-linux-x64 \
+    "$e" a9-offline-labels-win32-x64 "$f" api30-root-layout-win32-x64 "$i" offline-system-win32-x64 > expected-sums
 set_sha=$(sha256sum < expected-sums)
 tag="e2fs-helpers-${set_sha:0:8}"
 base="https://github.com/voyemu/voyemu-deps/releases/download/$tag/"
@@ -29,11 +32,14 @@ write() {
     cat > src/app/toolchain.json << EOF
 {"e2fsprogs":{"version":"1.47.4","helpers":{
 "darwin-arm64":{"a9-offline-labels":{$darwin_url"sha256":"$darwin_sha"},
-"api30-root-layout":{"url":"${base}api30-root-layout-darwin-arm64","sha256":"$b"}},
+"api30-root-layout":{"url":"${base}api30-root-layout-darwin-arm64","sha256":"$b"},
+"offline-system":{"url":"${base}offline-system-darwin-arm64","sha256":"$g"}},
 "linux-x64":{"a9-offline-labels":{"url":"${base}a9-offline-labels-linux-x64",$linux_sha},
-"api30-root-layout":{"url":"$linux_url","sha256":"$d"}},
+"api30-root-layout":{"url":"$linux_url","sha256":"$d"},
+"offline-system":{"url":"${base}offline-system-linux-x64","sha256":"$h"}},
 "win32-x64":{"a9-offline-labels":{"url":"${base}a9-offline-labels-win32-x64","sha256":"$e"},
-"api30-root-layout":{"url":"${base}api30-root-layout-win32-x64","sha256":"$f"}}}}}
+"api30-root-layout":{"url":"${base}api30-root-layout-win32-x64","sha256":"$f"},
+"offline-system":{"url":"${base}offline-system-win32-x64","sha256":"$i"}}}}}
 EOF
 }
 reset() {
@@ -86,6 +92,9 @@ reject wrong-host
 reset
 linux_url="${base}a9-offline-labels-linux-x64"
 reject wrong-helper
+reset
+linux_url="${base}offline-system-linux-x64"
+reject other-helper
 reset
 GITHUB_REPOSITORY=fork/voyemu
 accept independent-checkout-repository
