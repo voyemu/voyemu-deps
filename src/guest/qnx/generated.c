@@ -3,6 +3,7 @@
 #include "interguest_network.c"
 #if !defined(QGFX_QINGGAN11_MCU)
 #include "startup_extension.c"
+#define QGFX_NATIVE_MCU_NV 1
 #define QGFX_HELPER_DISPATCH()                                                                     \
     do {                                                                                           \
         qbw_start();                                                                               \

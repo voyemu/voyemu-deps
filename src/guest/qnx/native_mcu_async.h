@@ -100,6 +100,10 @@ QGFX_INITIALIZER static void native_async_start(void) {
         return;
     }
 
+#ifdef QGFX_NATIVE_MCU_START
+    QGFX_NATIVE_MCU_START();
+#endif
+
     if (!pthread_create(&native_async_thread, 0, native_async_worker, 0)) {
         __atomic_store_n(&native_async_created, 1, __ATOMIC_RELEASE);
     }

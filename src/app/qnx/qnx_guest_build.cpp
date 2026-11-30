@@ -606,6 +606,10 @@ Json build_qnx_guest_recipe(const std::filesystem::path &root, const std::filesy
             }
         }
 
+        if (module == "observer" && qinggan09) {
+            args.push_back("-DQGFX_QINGGAN09=1");
+        }
+
         compile(std::move(args));
         link_module(module == "front" ? "libvoyemu-gl-client.so"
                     : passion         ? "libvoyemu-bounded.so"
@@ -847,6 +851,9 @@ Json build_qnx_guest_modules(const std::filesystem::path &root, std::string_view
     Json sysmgrtool_compat = nullptr;
 
     if (qinggan09) {
+        need(qnx_link_exports(modules.at(observer_name), "libvoyemu-mcd-observer.so")
+                     .contains("voyemu_qnx_setting_ready_v1"),
+             "QNX_GUEST_A9_SETTING_READY_ABI");
         modules.at("front.so") = qnx_qinggan09_front_oem_data(
                 modules.at("front.so"), startup_baseline, sysmgrtool_original);
         sysmgrtool_compat = {{"original_sha256", sha256_bytes(sysmgrtool_original)},

@@ -136,7 +136,15 @@ std::string qnx_qinggan09_runtime(std::string_view source, std::string_view pers
         need(begin != runtime.npos && end != runtime.npos && begin < end,
              "QNX_QINGGAN09_USERDATA_STAGE");
         runtime.replace(begin, end - begin, persistent_runtime);
-        // Native sysmgr reads the persistent config before starting the graphics owners.
+
+        const std::string rpcd = "QGFX_NATIVE_MCU=1 QGFX_NATIVE_MCU_ASYNC=1 ";
+        const auto launch_rpcd = runtime.find(rpcd);
+
+        need(launch_rpcd != runtime.npos && launch_rpcd > begin &&
+                     runtime.find(rpcd, launch_rpcd + 1) == runtime.npos,
+             "QNX_QINGGAN09_MCU_NV");
+        runtime.insert(launch_rpcd, "VOYEMU_QNX_MCU_NV=1 ");
+        // The stock initial argv has no restart argument. Sysmgr keeps the OEM restart policy.
         const std::string background = "qm_background=$!\n",
                           screen = "# Stream the real Screen composition";
         const auto background_pos = runtime.find(background), screen_pos = runtime.find(screen);
@@ -146,16 +154,22 @@ std::string qnx_qinggan09_runtime(std::string_view source, std::string_view pers
                      runtime.find(screen, screen_pos + 1) == runtime.npos,
              "QNX_QINGGAN09_GRAPHICS_START");
         const auto owner_start = background_pos + background.size();
-        const auto owner_block = runtime.substr(owner_start, screen_pos - owner_start);
-        need(owner_block.find(" /usr/bin/point ") != owner_block.npos &&
-                     owner_block.find(" /usr/bin/light ") != owner_block.npos &&
-                     owner_block.find(" /usr/bin/gauge ") != owner_block.npos,
-             "QNX_QINGGAN09_GRAPHICS_OWNERS");
-        runtime.replace(
-                owner_start, owner_block.size(),
-                "for qm_owner in point light gauge; do\n"
-                "[ ! -e /log/run/$qm_owner.pid ] && qm_bounded \"$qm_owner-start\" /usr/bin/sysmgrtool start \"$qm_owner\" || exit 1\n"
-                "done\n");
+        auto owner_block = runtime.substr(owner_start, screen_pos - owner_start);
+
+        for (const auto *owner : {"point", "light", "gauge"}) {
+            const auto executable = std::string(" /usr/bin/") + owner + " ";
+            const auto launch_owner = owner_block.find(executable);
+            need(launch_owner != owner_block.npos &&
+                         owner_block.find(executable, launch_owner + 1) == owner_block.npos,
+                 "QNX_QINGGAN09_GRAPHICS_OWNERS");
+            owner_block.insert(launch_owner, " XDG_RUNTIME_DIR=/run/user/0 TMPDIR=/data");
+        }
+
+        runtime.replace(owner_start, screen_pos - owner_start,
+                        "for qm_owner in point light gauge; do\n"
+                        "[ ! -e /log/run/$qm_owner.pid ] || exit 1\n"
+                        "done\n" +
+                                owner_block);
         const std::string exporter = "qm_export=$!\n";
         const auto export_pos = runtime.find(exporter);
         need(export_pos != runtime.npos && export_pos > owner_start &&
@@ -163,7 +177,9 @@ std::string qnx_qinggan09_runtime(std::string_view source, std::string_view pers
              "QNX_QINGGAN09_GRAPHICS_EXPORT");
         runtime.insert(
                 export_pos + exporter.size(),
-                "qm_point=$(qm_owner_pid point) && qm_light=$(qm_owner_pid light) && qm_gauge=$(qm_owner_pid gauge) || exit 1\n");
+                "[ \"$(qm_owner_pid point)\" = \"$qm_point\" ] &&\n"
+                "[ \"$(qm_owner_pid light)\" = \"$qm_light\" ] &&\n"
+                "[ \"$(qm_owner_pid gauge)\" = \"$qm_gauge\" ] || { echo 'QIP FAIL graphics-owner-mismatch'; exit 1; }\n");
         const std::string owner_cleanup =
                 "kill \"$qm_gauge\" 2>/dev/null\nwait \"$qm_gauge\"\necho \"QMC GAUGE exit=$?\"\n"
                 "for qm_service in \"$qm_background\" \"$qm_point\" \"$qm_light\"";
@@ -174,6 +190,46 @@ std::string qnx_qinggan09_runtime(std::string_view source, std::string_view pers
                 cleanup, owner_cleanup.size(),
                 "for qm_owner in gauge light point; do qm_bounded \"$qm_owner-stop\" /usr/bin/sysmgrtool stop \"$qm_owner\"; done\n"
                 "for qm_service in \"$qm_background\"");
+        const auto replace_startup = [&](std::string_view from, std::string_view to) {
+            const auto pos = runtime.find(from);
+            need(pos != runtime.npos && runtime.find(from, pos + 1) == runtime.npos,
+                 "QNX_QINGGAN09_STARTUP_READINESS");
+            runtime.replace(pos, from.size(), to);
+        };
+
+        constexpr auto setting = "/usr/bin/setting &\nqm_setting=$!\n";
+        const std::string observer_probe_start =
+                "qm_observer_hash=$(/bin/openssl dgst -sha256 /proc/boot/bin/qditest)\n";
+        const std::string observer_probe_end = "echo 'QIP OBSERVER IFS-loader-probe-passed'\n";
+        const auto probe_begin = runtime.find(observer_probe_start),
+                   probe_end = runtime.find(observer_probe_end);
+        need(runtime.find(setting) < probe_begin && probe_begin < probe_end &&
+                     runtime.find(observer_probe_start, probe_begin + 1) == runtime.npos &&
+                     runtime.find(observer_probe_end, probe_end + 1) == runtime.npos,
+             "QNX_QINGGAN09_OBSERVER_ORDER");
+        auto probe = runtime.substr(probe_begin,
+                                    probe_end + observer_probe_end.size() - probe_begin);
+        runtime.erase(probe_begin, probe.size());
+        replace_startup(
+                setting,
+                probe + "for qm_file in /log/run/setting.pid /log/run/hmimgr.pid /log/run/themmgr.pid; do\n"
+                        "[ ! -e \"$qm_file\" ] && [ ! -L \"$qm_file\" ] || exit 1\n"
+                        "done\n"
+                        "qm_mark=/update/.qfilerecord\n"
+                        "qm_mode=$(qm_setting_state \"$qm_mark\" /var/voyemu-mcu/settings.bin) || exit 1\n"
+                        "VOYEMU_QNX_SETTING_READY=1 LD_PRELOAD=\"/proc/boot/bin/qditest\" /usr/bin/setting 2>/log/setting.log &\n"
+                        "qm_setting=$!\n"
+                        "qm_bounded setting-ready qm_ready \"$qm_setting\" 4 /log/setting.log \"$qm_mode\" /log/run/setting.pid \"$qm_mark\" || exit 1\n"
+                        "echo \"QIP SETTING READY mode=$qm_mode pid=$qm_setting\"\n");
+        replace_startup(
+                "qm_hmi=$!\n/bin/sleep 3\n/bin/cat /log/hmi-console.log\n"
+                "if ! kill -0 \"$qm_hmi\" 2>/dev/null || /bin/grep -q 'FATAL:' /log/hmi-console.log; then echo 'QIP FAIL hmi-startup'; exit 1; fi\n",
+                "qm_hmi=$!\n"
+                "qm_bounded hmi-ready qm_ready \"$qm_hmi\" 3 /log/hmi-console.log pid /log/run/hmimgr.pid || { /bin/cat /log/hmi-console.log; exit 1; }\n");
+        replace_startup(
+                "echo \"QIP HMI startup-alive=$qm_hmi\"\n",
+                "echo \"QIP HMI startup-alive=$qm_hmi\"\n"
+                "qm_bounded themmgr-ready qm_ready \"$qm_theme\" 3 /dev/null pid /log/run/themmgr.pid || exit 1\n");
         const auto applications = runtime.find("/bin/pps -m /var/pps ");
         const std::string preload = "LD_PRELOAD=/proc/boot/bin/Snapdragon.rgb";
 
@@ -194,12 +250,12 @@ std::string qnx_qinggan09_runtime(std::string_view source, std::string_view pers
         }
     }
 
-    if (cluster_ui && persistent_runtime.empty()) {
-        return qnx_kanzi_gauge_runtime(runtime);
+    if (cluster_ui) {
+        runtime = qnx_kanzi_gauge_runtime(runtime);
     }
 
     // The guest writes the Gauge launch of the supervisor config; the Kanzi observer is its switch.
-    if (cluster_ui) {
+    if (cluster_ui && !persistent_runtime.empty()) {
         const std::string marker = "VOYEMU_SUPERVISOR_CONFIG=owners ";
         const auto gauge = runtime.find(marker);
         need(gauge != runtime.npos && runtime.find(marker, gauge + 1) == runtime.npos &&

@@ -49,6 +49,7 @@
     "mcu_input_relay.c",
     "native_mcu_async.h",
     "native_mcu_copy.c",
+    "native_mcu_nv.c",
     "native_mcu_layout.inc",
     "observer_rpc.c",
     "observer_transport.inc",

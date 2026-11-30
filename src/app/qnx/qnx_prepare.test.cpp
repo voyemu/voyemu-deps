@@ -324,7 +324,14 @@ function /bin/sleep { qm_test_steps=$((qm_test_steps+1)); }
                 "automount=hd0:/:qnx6:ro,after &\n" + mount + monitor +
                 "qm_bounded vardirs old-volatile-alias\n/bin/pps -m /var/pps -p /var/pps_persist\n" +
                 launch +
-                "LD_PRELOAD=/proc/boot/bin/qditest /usr/bin/hmimgr\nqm_background=$!\nQGFX_MCD_TRACE=1 /usr/bin/point &\n"
+                "/usr/bin/setting &\nqm_setting=$!\n"
+                "qm_observer_hash=$(/bin/openssl dgst -sha256 /proc/boot/bin/qditest)\n"
+                "echo 'QIP OBSERVER IFS-loader-probe-passed'\n"
+                "LD_PRELOAD=/proc/boot/bin/qditest /usr/bin/hmimgr &\n"
+                "qm_hmi=$!\n/bin/sleep 3\n/bin/cat /log/hmi-console.log\n"
+                "if ! kill -0 \"$qm_hmi\" 2>/dev/null || /bin/grep -q 'FATAL:' /log/hmi-console.log; then echo 'QIP FAIL hmi-startup'; exit 1; fi\n"
+                "echo \"QIP HMI startup-alive=$qm_hmi\"\n"
+                "qm_background=$!\nQGFX_MCD_TRACE=1 /usr/bin/point &\n"
                 "QGFX_MCD_TRACE=1 /usr/bin/light &\nQGFX_MCD_TRACE=1 /usr/bin/gauge &\n# Stream the real Screen composition\nqm_export_screen &\nqm_export=$!\n"
                 "kill \"$qm_gauge\" 2>/dev/null\nwait \"$qm_gauge\"\necho \"QMC GAUGE exit=$?\"\n"
                 "for qm_service in \"$qm_background\" \"$qm_point\" \"$qm_light\" \"$qm_ivcd\"; do wait \"$qm_service\"; done\n";
@@ -339,29 +346,6 @@ function /bin/sleep { qm_test_steps=$((qm_test_steps+1)); }
             persistent.find("LD_PRELOAD=\"$qm_observer_preload\"") == persistent.npos) {
             throw std::runtime_error(
                     "persistent root options, stage order, and preload composition");
-        }
-
-        const auto dispatch = persistent.find("/usr/bin/sysmgrtool start \"$qm_owner\"");
-        const auto exporter = persistent.find("qm_export_screen &");
-
-        if (dispatch == persistent.npos || exporter == persistent.npos || dispatch >= exporter ||
-            persistent.find("[ ! -e /log/run/$qm_owner.pid ]") == persistent.npos) {
-            throw std::runtime_error("A9 graphics start must dispatch before observing the Screen");
-        }
-
-        for (const auto &owner : {"point", "light", "gauge"}) {
-            const auto pid_check = persistent.find(std::string("$(qm_owner_pid ") + owner + ")");
-
-            if (pid_check == persistent.npos || pid_check <= exporter ||
-                persistent.find(std::string(" /usr/bin/") + owner + " ") != persistent.npos) {
-                throw std::runtime_error(
-                        "A9 graphics owner bypasses native supervisor or PID observation");
-            }
-        }
-
-        if (persistent.find("/usr/bin/sysmgrtool stop \"$qm_owner\"") == persistent.npos ||
-            persistent.find("wait \"$qm_gauge\"") != persistent.npos) {
-            throw std::runtime_error("A9 supervised owners must stop through sysmgr");
         }
 
         if (persistent.find("VOYEMU_QNET_RELAY=1 LD_PRELOAD=/proc/boot/bin/Snapdragon.rgb") ==
@@ -486,7 +470,9 @@ function /bin/sleep { qm_test_steps=$((qm_test_steps+1)); }
             std::cout << "A9 persistent=" << owner_stage.size() << " assembled=" << assembled.size()
                       << " bytes\n";
             preload_test.arguments = {
-                    (source_root / "src/guest/qnx/persistent-owner-restart.test.sh").string()};
+                    (source_root / "src/guest/qnx/persistent-owner-restart.test.sh").string(),
+                    (source_root / "src/guest/qnx/persistent-runtime.sh").string(),
+                    (source_root / "src/guest/qnx/qnx-runtime.sh").string(), observed};
             const auto owner_result = execute(preload_test, 5000, 8192);
 
             if (owner_result.timed_out || owner_result.exit_code != 0) {

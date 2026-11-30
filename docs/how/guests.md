@@ -16,6 +16,10 @@ The cluster runs the OEM QNX images of the firmware in the pinned QEMU for aarch
 
 The cluster shows the values of the [vehicle model](vehicle.md) through an adapter of the OEM MCU protocol. An adapter supports a set of MCU fields per profile; the cluster receives the other fields with their initial values, while the model keeps the written values. `cluster.reboot` restarts QNX within the session and starts a new generation, `qnx_generation`. The cluster is observed through frames and `cluster.system`; on the Free 6.0.3, 6.11.1 and 7.3.1 profiles `session.ui` also reads its Kanzi node tree, see [the cluster UI tree](api.md#cluster-ui-tree).
 
+With the `sa8155-qinggan09` hardware adapter, used by the Free 6.0.3 profile, the virtual MCU saves confirmed OEM settings in the QNX userdata and supplies the saved page to the cluster at the next cold boot. Move that userdata with the rest of the prepared machine to keep its settings. The same disk carries the firmware’s first-boot metadata from `/update`. The firmware creates that metadata on first boot and chooses its default settings.
+
+With the same adapter the cluster graphics processes receive the OEM initial arguments on cold boot, so the firmware can play the startup sequence for the active theme. A graphics process relaunched by the OEM supervisor receives the OEM restart arguments. The cluster waits for the OEM settings service to restore the saved settings or finish first-boot initialization. The graphics processes start when the OEM HMI and theme manager are ready.
+
 ## Interguest link
 
 In the vehicle the multimedia and the cluster share a network and talk over QNET. The interguest link recreates it: the supervisor relays Ethernet frames between the Android Emulator and QEMU over loopback sockets that only the session owns. The link has no host networking, NAT or forwarding to other hosts.

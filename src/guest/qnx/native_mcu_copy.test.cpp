@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cassert>
 #include <chrono>
@@ -5,10 +7,18 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <future>
 #include <mutex>
+#include <string_view>
 #include <thread>
 #include <vector>
+#ifdef QGFX_NATIVE_MCU_NV_TEST
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 using u32 = unsigned;
 using u64 = unsigned long long;
 using usize = unsigned long;
@@ -27,6 +37,12 @@ static unsigned wheel_malformed = 0, malformed = 0, host_ign = 0, native_calls =
 static std::atomic<unsigned> dlopen_calls{0}, dlsym_calls{0};
 static std::atomic<unsigned> serializer_calls{0};
 static std::thread *worker = nullptr;
+using NvBlock = std::array<unsigned char, 10>;
+static const NvBlock classic{0x00, 0x43, 0x27, 0x93, 0xc9, 0x8c, 0x00, 0x00, 0x00, 0x77},
+        minimalist{0x00, 0x23, 0x27, 0x93, 0xc9, 0x8c, 0x00, 0x00, 0x00, 0x17};
+static bool nv_test = false;
+static const NvBlock *oem_block = nullptr;
+static std::atomic<bool> force_rename_failure{false}, rename_attempted{false};
 static std::vector<u64> mcu_args, wheel_args;
 
 static void copy(void *d, const void *s, usize n) {
@@ -48,6 +64,10 @@ static char *test_getenv(const char *name) {
 
     if (!std::strcmp(name, "QGFX_NATIVE_MCU_ASYNC")) {
         return async_mode ? (char *)"1" : nullptr;
+    }
+
+    if (!std::strcmp(name, "VOYEMU_QNX_MCU_NV")) {
+        return nv_test ? (char *)"1" : nullptr;
     }
 
     return nullptr;
@@ -72,6 +92,13 @@ static int original_serializer(void *, void *out, unsigned size) {
 
     auto *p = (unsigned char *)out;
     std::memset(p, 0, 40);
+
+    if (oem_block) {
+        std::copy(oem_block->begin(), oem_block->end(), p + 30);
+
+        return 0;
+    }
+
     unsigned parity = 0xc5;
 
     for (unsigned i = 0; i < 9; i++) {
@@ -145,6 +172,21 @@ static u64 call(u32, const u64 *, unsigned, const void *, unsigned);
         if (helper)                                                                                \
             return;                                                                                \
     } while (0)
+#ifdef QGFX_NATIVE_MCU_NV_TEST
+#define QGFX_NATIVE_MCU_NV 1
+
+static int qnv_rename(const char *from, const char *to) {
+    rename_attempted = true;
+
+    if (force_rename_failure) {
+        errno = EIO;
+
+        return -1;
+    }
+
+    return std::rename(from, to);
+}
+#endif
 #include "native_mcu_copy.c"
 #include <exception>
 #include <iostream>
@@ -275,7 +317,113 @@ static unsigned field(const unsigned char *out, unsigned index) {
     return result;
 }
 
-int main() try {
+static int check_nv_process(std::string_view mode) {
+    constexpr char file[] = "voyemu-mcu/settings.bin";
+    NvBlock invalid = minimalist;
+
+    invalid.back() ^= 1;
+
+    if (mode == "fixture-short" || mode == "fixture-long" || mode == "fixture-parity") {
+        const auto &bytes = mode == "fixture-parity" ? invalid : minimalist;
+        std::ofstream output(file, std::ios::binary | std::ios::trunc);
+        output.write(reinterpret_cast<const char *>(bytes.data()),
+                     bytes.size() - (mode == "fixture-short" ? 1 : 0));
+
+        if (mode == "fixture-long") {
+            output.put('x');
+        }
+
+        output.close();
+
+        return output ? 0 : 2;
+    }
+
+    nv_test = true;
+    NvBlock expected = mode == "write-classic" || mode == "read-classic" ? classic : minimalist;
+    const bool write = mode == "write-classic" || mode == "write-minimal" ||
+                       mode == "bad-oem-parity" || mode == "write-failure";
+
+    if (mode == "read-absent") {
+        expected = {};
+    }
+
+    if (mode == "bad-oem-parity") {
+        oem_block = &invalid;
+    } else if (mode == "write-failure") {
+        oem_block = &classic;
+        force_rename_failure = true;
+    } else if (write) {
+        oem_block = &expected;
+    }
+
+    native_async_start();
+    wait_until(staged);
+
+    if (write) {
+        unsigned char output[40]{};
+
+        if (dataparser_makesoc2mcudata(output, output, sizeof output)) {
+            native_async_shutdown();
+
+            return 3;
+        }
+    }
+
+    NvBlock observed{};
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+
+    do {
+        unsigned char frame[280]{};
+
+        if (dataParser_makedumydata(frame, sizeof frame) != sizeof frame) {
+            native_async_shutdown();
+
+            return 4;
+        }
+
+        std::copy_n(frame + 250, observed.size(), observed.begin());
+
+        if (!write || (observed == expected && (mode != "write-failure" || rename_attempted))) {
+            break;
+        }
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    } while (std::chrono::steady_clock::now() < deadline);
+
+    native_async_shutdown();
+
+    if (observed != expected || (mode == "write-failure" && !rename_attempted)) {
+        std::cerr << mode << ": first available virtual MCU block differs";
+
+        for (auto byte : observed) {
+            std::fprintf(stderr, " %02x", static_cast<unsigned>(byte));
+        }
+
+        std::cerr << '\n';
+
+        return 1;
+    }
+
+    if (mode == "write-classic" || mode == "write-minimal") {
+        std::ifstream input(file, std::ios::binary);
+        NvBlock stored{};
+        input.read(reinterpret_cast<char *>(stored.data()), stored.size());
+
+        if (!input || input.peek() != std::char_traits<char>::eof() || stored != expected) {
+            std::cerr << "MCU NV did not publish the whole block in its private directory\n";
+
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+int main(int argc, char **argv) try {
+    if (argc == 2) {
+        return check_nv_process(argv[1]);
+    }
+
     reset();
     async_mode = false;
     native_async_start();

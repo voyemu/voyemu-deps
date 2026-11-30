@@ -1,6 +1,11 @@
 /* NOLINTBEGIN(modernize-use-nullptr): C source without nullptr, also included by C++ tests. */
 /* Research adapter at the original 280-byte dummy MCU receive boundary. */
+#ifdef QGFX_NATIVE_MCU_NV
+static void native_mcu_restore(void);
+#define QGFX_NATIVE_MCU_START() native_mcu_restore()
+#endif
 #include "native_mcu_async.h"
+#undef QGFX_NATIVE_MCU_START
 #include "native_mcu_layout.inc"
 #include "original_symbol.h"
 static u32 native_mcu_values[579], native_mcu_wheel[10];
@@ -9,6 +14,83 @@ static unsigned native_mcu_have;
 static unsigned char native_mcu_settings[10];
 static unsigned native_mcu_settings_have;
 static void *native_parser_library, *native_parser_entry, *native_serializer_entry;
+
+static int native_mcu_valid(const unsigned char *settings) {
+    unsigned parity = 0xc5;
+
+    for (unsigned i = 0; i < 9; i++) {
+        parity ^= settings[i];
+    }
+
+    return settings[9] == parity;
+}
+
+#ifdef QGFX_NATIVE_MCU_NV
+#include "native_mcu_nv.c"
+static unsigned native_nv_enabled, native_nv_pending, native_nv_known;
+static unsigned char native_nv_queued[10], native_nv_durable[10];
+
+static void native_mcu_restore(void) {
+    const char *persist = getenv("VOYEMU_QNX_MCU_NV");
+
+    native_nv_enabled = persist && persist[0] == '1' && !persist[1];
+
+    if (!native_nv_enabled) {
+        return;
+    }
+
+    const int loaded = qnv_load(native_nv_durable);
+
+    if (loaded > 0) {
+        copy(native_mcu_settings, native_nv_durable, 10);
+        native_mcu_settings_have = native_nv_known = 1;
+    } else if (loaded < 0) {
+        static const char warning[] = "QSTORE MCU NV read unverified\n";
+        (void)qnv_write(2, warning, sizeof(warning) - 1);
+    }
+}
+
+/* Only this worker touches the file after startup. OEM threads queue bytes without I/O. */
+static void native_mcu_publish_pending(void) {
+    if (!native_nv_enabled || !native_cache_try()) {
+        return;
+    }
+
+    const unsigned pending = native_nv_pending;
+    unsigned char settings[10];
+
+    if (pending) {
+        copy(settings, native_nv_queued, 10);
+        native_nv_pending = 0;
+    }
+
+    native_cache_release();
+
+    if (!pending) {
+        return;
+    }
+
+    unsigned same = native_nv_known;
+
+    for (unsigned i = 0; i < 10; ++i) {
+        same &= settings[i] == native_nv_durable[i];
+    }
+
+    if (!same && qnv_store(settings)) {
+        static const char warning[] = "QSTORE MCU NV write unverified\n";
+        (void)qnv_write(2, warning, sizeof(warning) - 1);
+
+        return;
+    }
+
+    copy(native_nv_durable, settings, 10);
+    native_nv_known = 1;
+    native_cache_wait();
+    copy(native_mcu_settings, settings, 10);
+    native_mcu_settings_have = 1;
+    native_cache_release();
+}
+#endif
 
 /* Original SoC serializer exports ten settings bytes at bits240..319. The virtual
  * MCU returns successful writes at bits2000..2079; the original parser validates
@@ -29,15 +111,19 @@ int dataparser_makesoc2mcudata(void *state, void *output, unsigned capacity) {
     }
 
     const unsigned char *settings = (const unsigned char *)output + 30;
-    unsigned parity = 0xc5;
 
-    for (unsigned i = 0; i < 9; i++) {
-        parity ^= settings[i];
-    }
-
-    if (settings[9] == parity) {
+    if (native_mcu_valid(settings)) {
         if (native_mcu_async_enabled()) {
             native_cache_wait();
+#ifdef QGFX_NATIVE_MCU_NV
+            if (native_nv_enabled) {
+                copy(native_nv_queued, settings, 10);
+                native_nv_pending = 1;
+                native_cache_release();
+
+                return result;
+            }
+#endif
             copy(native_mcu_settings, settings, 10);
             native_mcu_settings_have = 1;
             native_cache_release();
@@ -80,6 +166,9 @@ static int native_async_values_valid(const u32 *values) {
 }
 
 static void native_async_poll(void) {
+#ifdef QGFX_NATIVE_MCU_NV
+    native_mcu_publish_pending();
+#endif
     u32 values[581];
     u64 args[1];
     u64 seq = native_async_fetch(364, args, 1, &native_mcu_ack, &native_async_mcu_staged, 0, values,

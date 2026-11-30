@@ -100,6 +100,101 @@ int libsettingpers_setSettingValue(unsigned item, void *data, unsigned bytes) {
     return rc;
 }
 
+#ifdef QGFX_QINGGAN09
+/* The A9 libsettingpers ABI copies three pointer slots. Only the loaded callback is invoked
+ * here; keep the original change and log pointers untouched. */
+typedef void (*SettingLoaded)(void);
+typedef struct {
+    SettingLoaded change, loaded, log;
+} SettingPersistenceCallbacks;
+_Static_assert(sizeof(SettingPersistenceCallbacks) == 3 * sizeof(SettingLoaded),
+               "A9 settings callback ABI");
+extern int pthread_detach(int);
+
+enum {
+    SETTING_BOUND = 1,
+    SETTING_LOADED = 2,
+    SETTING_INITIALIZED = 4,
+    SETTING_REJECTED = 8,
+    SETTING_REPORTED = 16
+};
+static unsigned persistence_state;
+static SettingLoaded persistence_loaded;
+static SettingPersistenceCallbacks persistence_callbacks;
+
+static void setting_loaded(void) {
+    persistence_loaded();
+    __atomic_fetch_or(&persistence_state, SETTING_LOADED, __ATOMIC_RELEASE);
+}
+
+void *voyemu_qnx_setting_ready_v1(void *argument) {
+    (void)argument;
+    const unsigned ready = SETTING_BOUND | SETTING_LOADED | SETTING_INITIALIZED;
+
+    for (unsigned attempt = 0; attempt < 160; ++attempt) {
+        unsigned state = __atomic_load_n(&persistence_state, __ATOMIC_ACQUIRE);
+
+        if (state == ready &&
+            __atomic_compare_exchange_n(&persistence_state, &state, ready | SETTING_REPORTED, 0,
+                                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            char text[64];
+            snprintf(text, sizeof(text), "QIP SETTING OEM-LOADED pid=%d\n", getpid());
+            emit(text);
+
+            break;
+        }
+
+        if ((state & (SETTING_REPORTED | SETTING_REJECTED)) || usleep(25000)) {
+            break;
+        }
+    }
+
+    return 0;
+}
+
+static void *setting_ready_bind(void *callbacks, const char *name) {
+    const char *enabled = getenv("VOYEMU_QNX_SETTING_READY");
+    const SettingPersistenceCallbacks *original = callbacks;
+
+    if (!enabled || strcmp(enabled, "1") || !name || strcmp(name, "mset") || !original ||
+        !original->loaded) {
+        return callbacks;
+    }
+
+    unsigned unbound = 0;
+
+    if (!__atomic_compare_exchange_n(&persistence_state, &unbound, SETTING_BOUND, 0,
+                                     __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        __atomic_fetch_or(&persistence_state, SETTING_REJECTED, __ATOMIC_RELEASE);
+
+        return callbacks;
+    }
+
+    persistence_loaded = original->loaded;
+    persistence_callbacks = *original;
+    persistence_callbacks.loaded = setting_loaded;
+
+    return &persistence_callbacks;
+}
+
+static void setting_ready_initialized(void *callbacks, int rc) {
+    if (callbacks != &persistence_callbacks) {
+        return;
+    }
+
+    __atomic_fetch_or(&persistence_state, rc ? SETTING_REJECTED : SETTING_INITIALIZED,
+                      __ATOMIC_RELEASE);
+
+    if (!rc) {
+        int worker;
+
+        if (!pthread_create(&worker, 0, voyemu_qnx_setting_ready_v1, 0)) {
+            (void)pthread_detach(worker);
+        }
+    }
+}
+#endif
+
 int libsettingpers_initialize(void *callbacks, const char *name) {
     void *library = dlopen("/lib64/libsettingpers.so.0", 2);
 
@@ -117,7 +212,13 @@ int libsettingpers_initialize(void *callbacks, const char *name) {
         emit(text);
     }
 
+#ifdef QGFX_QINGGAN09
+    callbacks = setting_ready_bind(callbacks, name);
+#endif
     int rc = native(callbacks, name);
+#ifdef QGFX_QINGGAN09
+    setting_ready_initialized(callbacks, rc);
+#endif
 
     if (selected) {
         char text[128];

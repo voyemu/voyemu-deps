@@ -18,7 +18,15 @@ case "$qm_userdata_initialize" in
 esac
 qm_bounded userdata-mount /bin/mount -t qnx6 -o sync=optional "$qm_userdata_device" /var || exit 1
 qm_bounded userdata-dirs /bin/mkdir -p /var/pps_persist /var/run /var/data || exit 1
+qm_bounded userdata-mcu /bin/mkdir -p -m 0700 /var/voyemu-mcu || exit 1
 qm_bounded userdata-data /bin/ln -sfP /var/data /data || exit 1
+# The OEM setting service initializes its own update metadata on the first boot.
+qm_bind_oem_update() {
+[ ! -e /update ] && [ ! -L /update ] && [ ! -L /var/update ] || return 1
+qm_bounded userdata-update-dir /bin/mkdir -p -m 0700 /var/update &&
+qm_bounded userdata-update-link /bin/ln -sP /var/update /update
+}
+qm_bind_oem_update || { echo 'QSTORE FAIL userdata-update'; exit 1; }
 VOYEMU_STARTUP_EXTENSION=1 LD_PRELOAD=/proc/boot/bin/Snapdragon.rgb /bin/ls || { echo 'QSTORE FAIL startup-extension'; exit 1; }
 qm_ancestor_preload_present=${LD_PRELOAD+x}
 qm_ancestor_preload=${LD_PRELOAD-}
@@ -32,6 +40,33 @@ else
 unset LD_PRELOAD
 fi
 echo 'QSTORE READY root=ro userdata=persistent'
+qm_setting_state() {
+if [ ! -e "$1" ] && [ ! -L "$1" ] && [ ! -e "$2" ] && [ ! -L "$2" ]; then
+echo fresh
+elif [ -f "$1" ] && [ ! -L "$1" ] && [ ! -s "$1" ] && [ -f "$2" ] && [ ! -L "$2" ] &&
+[ "$(/usr/bin/wc -c <"$2")" -eq 10 ]; then echo saved
+else return 1
+fi
+}
+qm_pid_matches() {
+[ -f "$2" ] && [ ! -L "$2" ] && [ "$(/usr/bin/wc -c <"$2")" -eq "${#1}" ] && [ "$(/bin/cat "$2")" = "$1" ]
+}
+qm_ready() (
+/bin/sleep "$2" &
+qm_end=$!
+trap '{ kill "$qm_end" || :; wait "$qm_end" || :; } 2>/dev/null' 0
+while kill -0 "$1" && kill -0 "$qm_end"; do
+/bin/grep -q FATAL: "$3" && return 1
+if case "$4" in
+pid) qm_pid_matches "$1" "$5";;
+saved) /bin/grep -Fqx "QIP SETTING OEM-LOADED pid=$1" "$3";;
+fresh) [ -f "$6" ] && [ ! -L "$6" ] && [ ! -s "$6" ] && qm_pid_matches "$1" "$5";;
+*) return 1;;
+esac && kill -0 "$1" && kill -0 "$qm_end"; then return 0; fi
+/bin/sleep .05 || return 1
+done 2>/dev/null
+return 1
+)
 qm_owner_pid() {
 qm_file=/log/run/$1.pid
 qm_i=0

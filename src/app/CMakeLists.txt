@@ -334,9 +334,20 @@ if(BUILD_TESTING)
         voyemu_add_test(${name} LABELS host TIMEOUT 60 COMMAND ${name}_test)
     endforeach()
     find_package(Threads REQUIRED)
+    add_executable(qnx_setting_ready_test "../guest/qnx/setting_ready.test.c")
+    foreach(mode inline delayed rejected disabled foreign missing never)
+        voyemu_add_test(qnx_setting_ready_${mode} LABELS host TIMEOUT 5 COMMAND qnx_setting_ready_test "${mode}")
+    endforeach()
     add_executable(qnx_native_mcu_copy_test "${CMAKE_CURRENT_SOURCE_DIR}/../guest/qnx/native_mcu_copy.test.cpp")
     target_link_libraries(qnx_native_mcu_copy_test PRIVATE Threads::Threads)
     voyemu_add_test(qnx_native_mcu_copy LABELS host TIMEOUT 10 COMMAND qnx_native_mcu_copy_test)
+    if(UNIX)
+        target_compile_definitions(qnx_native_mcu_copy_test PRIVATE QGFX_NATIVE_MCU_NV_TEST=1)
+        voyemu_add_test(qnx_native_mcu_nv LABELS host TIMEOUT 10 COMMAND "${CMAKE_COMMAND}"
+            "-DBINARY=$<TARGET_FILE:qnx_native_mcu_copy_test>"
+            "-DSTORAGE=${CMAKE_CURRENT_BINARY_DIR}/qnx-native-mcu-nv-test"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/../guest/qnx/native_mcu_nv.test.cmake")
+    endif()
     # The actual shell fixture needs a POSIX /bin/bash.
     if(NOT WIN32)
         add_executable(qnx_runtime_test "${CMAKE_CURRENT_SOURCE_DIR}/../guest/qnx/qnx-runtime_posix.test.cpp")
