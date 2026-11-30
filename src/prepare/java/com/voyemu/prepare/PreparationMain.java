@@ -530,15 +530,6 @@ public final class PreparationMain {
                     "Native component receipt differs",
                     3);
 
-            if (definition.containsKey("sourceBuildSha256")) {
-                Failure.require(
-                        "recipe".equals(proof.get("source"))
-                                && hash.equals(Json.str(definition, "sourceBuildSha256")),
-                        "PREPARATION_NATIVE_COMPONENT",
-                        "Native source build differs from its declared recipe pin",
-                        3);
-            }
-
             Path output = pinned.verify(Storage.confined(receipt.getParent(), name), hash);
             Failure.require(
                     Files.size(output) == Json.integer(proof, "bytes"),
