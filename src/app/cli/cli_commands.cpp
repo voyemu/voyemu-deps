@@ -163,8 +163,8 @@ int deps_command(const Arguments &args, const Emit &emit) {
     const auto jdk = voyemu::profile_preparation_jdk(
             args.root, args.jdk, voyemu::embedded_toolchain_manifest().at("javaHelper"),
             !target.empty());
-    // The Java runtime of preparation; while its asset is neither published nor cached and no
-    // recipe JDK links it, deps reports it unavailable.
+    // The Java runtime of preparation; offline without its cached asset, deps reports it
+    // unavailable.
     try {
         result["java_runtime"] =
                 step("java_runtime", [&] {
@@ -176,8 +176,7 @@ int deps_command(const Arguments &args, const Emit &emit) {
     } catch (const std::runtime_error &error) {
         const std::string_view message = error.what();
 
-        if (!message.starts_with("JAVA_RUNTIME_ASSET_MISSING:") &&
-            !message.starts_with("DOWNLOAD_OFFLINE:")) {
+        if (!message.starts_with("DOWNLOAD_OFFLINE:")) {
             throw;
         }
 
@@ -199,7 +198,6 @@ int deps_command(const Arguments &args, const Emit &emit) {
         const std::string_view message = error.what();
 
         if (!jdk.empty() || !(message.starts_with("JAVA_HELPER_ASSET_MISSING:") ||
-                              message.starts_with("JAVA_RUNTIME_ASSET_MISSING:") ||
                               message.starts_with("DOWNLOAD_OFFLINE:"))) {
             throw;
         }

@@ -2,7 +2,6 @@
 #include "download.hpp"
 #include "model.hpp"
 #include "qnx_adapter.hpp"
-#include <functional>
 #include <string>
 #include <vector>
 namespace voyemu {
@@ -46,14 +45,12 @@ Json build_qnx_guest_recipe(const std::filesystem::path &root, const std::filesy
                             const std::filesystem::path &fresh_directory, bool offline,
                             QnxGuestAdapter adapter, const Json &initial_native_state);
 // Installs the module set of the adapter pinned in pins (its qnxGuestModules entry) into
-// .local/toolchains/qnx-guest/<digest> and returns that directory. It downloads the CI-built
-// release assets; while they cannot be downloaded, build (by default the recipe with the installed
-// pinned Zig) produces them instead. Both paths are checked against the same pins, and an installed
-// set is checked on every call.
-std::filesystem::path
-install_qnx_guest_modules(const std::filesystem::path &root, QnxGuestAdapter adapter,
-                          const Json &pins, bool offline, const DownloadTransport &transport = {},
-                          const std::function<void(const std::filesystem::path &)> &build = {});
+// .local/toolchains/qnx-guest/<digest> and returns that directory. install_pinned_asset provides
+// the CI-built release assets; an installed set is checked against the pins on every call.
+std::filesystem::path install_qnx_guest_modules(const std::filesystem::path &root,
+                                                QnxGuestAdapter adapter, const Json &pins,
+                                                bool offline,
+                                                const DownloadTransport &transport = {});
 // Writes the OEM startup baseline and the packed OEM sysmgrtool into the reserved section of the
 // Free A9 front module as plain data.
 std::string qnx_qinggan09_front_oem_data(std::string_view front, std::string_view startup_baseline,

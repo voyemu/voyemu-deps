@@ -2,7 +2,6 @@
 #include "e2fs_helper.hpp"
 #include "os/https.hpp"
 #include "os/platform.hpp"
-#include <fstream>
 #include <iostream>
 #include <memory>
 #include <miniz.h>
@@ -101,15 +100,13 @@ int main(int argc, char **) {
             ++served;
             sink(bytes);
         };
-        // Without a recipe JDK of the developer tools the fixture checkout lacks, nothing is
-        // linked.
+        // An unpublished asset is an error; nothing is linked on this host.
         const auto unpublished = scratch / "unpublished";
         ensure_private_directory(unpublished);
         const auto absent = failure([&] {
             install_java_runtime(unpublished, pins, false, 0, missing);
         });
-        check(absent.starts_with("JAVA_RUNTIME_ASSET_MISSING:"),
-              "an unpublished asset without the recipe JDK names the missing asset");
+        check(absent.starts_with("ASSET_MISSING:"), "an unpublished asset is missing");
         check(!std::filesystem::exists(unpublished / ".local/toolchains/java-runtime" / sha),
               "nothing is installed for a missing asset");
         check(failure([&] {
@@ -151,60 +148,6 @@ int main(int argc, char **) {
                                                std::string(64, 'a')),
               "a download that differs from the pin is rejected");
         std::cout << "PASS tampered download\n";
-
-        const auto built = scratch / "built";
-        ensure_private_directory(built);
-        const auto recipe = [&](const std::filesystem::path &job) {
-            ensure_private_directory(job / "asset");
-            std::ofstream(job / "asset" / ("java-runtime-" + host + ".zip"), std::ios::binary)
-                    << bytes;
-        };
-        check(install_java_runtime(built, pins, false, 0, missing, recipe) ==
-                      built / ".local/toolchains/java-runtime" / sha / "bin" / java_name,
-              "an unpublished asset is linked by the recipe and checked against the pin");
-        const auto drifted = scratch / "drifted";
-        ensure_private_directory(drifted);
-        const auto drift = failure([&] {
-            install_java_runtime(drifted, tampered, false, 0, missing, recipe);
-        });
-        check(drift.starts_with("JAVA_RUNTIME:") &&
-                      !std::filesystem::exists(drifted / ".local/toolchains/java-runtime" /
-                                               std::string(64, 'a')),
-              "a recipe output that differs from the pin is rejected");
-        std::cout << "PASS recipe\n";
-
-        // The recipe packs with the ZIP packer of Linux; other hosts need the published asset.
-        if (voyemu::os::platform_name != "Linux") {
-            const auto foreign_host = scratch / "foreign-host";
-            ensure_private_directory(foreign_host / "src");
-            check(failure([&] {
-                      install_java_runtime(foreign_host, pins, false, 0, missing);
-                  }).starts_with("JAVA_RUNTIME_ASSET_MISSING:"),
-                  "the recipe runs on Linux only");
-            std::cout << "PASS recipe host\n";
-        } else {
-            // The fake developer JDK is a pair of POSIX shell scripts.
-            // The recipe itself runs javac and java of the developer JDK within the bounds of
-            // artifact preparation; this JDK only writes the pinned archive.
-            const auto linked = scratch / "linked";
-            ensure_private_directory(linked / "src");
-            const auto jdk = java_developer_jdk(linked) / "bin";
-            std::filesystem::create_directories(jdk);
-            const auto archive = scratch / "runtime.zip";
-            std::ofstream(archive, std::ios::binary) << bytes;
-            std::ofstream(jdk / "javac") << "#!/bin/sh\nexit 0\n";
-            std::ofstream(jdk / "java") << "#!/bin/sh\nmkdir -p \"$6\" && cp '" << archive.string()
-                                        << "' \"$6/java-runtime-" << host << ".zip\"\n";
-
-            for (const auto *name : {"javac", "java"}) {
-                std::filesystem::permissions(jdk / name, std::filesystem::perms::owner_all);
-            }
-
-            check(install_java_runtime(linked, pins, false, 0, missing) ==
-                          linked / ".local/toolchains/java-runtime" / sha / "bin" / java_name,
-                  "an unpublished asset is linked by the recipe on the developer JDK");
-            std::cout << "PASS recipe tools\n";
-        }
 
         return 0;
     } catch (const std::exception &error) {

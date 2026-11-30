@@ -2,10 +2,9 @@
 #include "check.hpp"
 #include "download.hpp"
 #include "error.hpp"
-#include "logging.hpp"
 #include "os/platform.hpp"
+#include "pinned_asset.hpp"
 #include "process.hpp"
-#include "project_files.hpp"
 #include "qnx_link_interface.hpp"
 #include "qnx_passion.hpp"
 #include "qnx_prepare.hpp"
@@ -645,10 +644,9 @@ Json build_qnx_guest_recipe(const std::filesystem::path &root, const std::filesy
             {"files", files}};
 }
 
-std::filesystem::path
-install_qnx_guest_modules(const std::filesystem::path &root, QnxGuestAdapter adapter,
-                          const Json &pins, bool offline, const DownloadTransport &transport,
-                          const std::function<void(const std::filesystem::path &)> &build) {
+std::filesystem::path install_qnx_guest_modules(const std::filesystem::path &root,
+                                                QnxGuestAdapter adapter, const Json &pins,
+                                                bool offline, const DownloadTransport &transport) {
     const auto names = qnx_guest_module_files(adapter);
 
     need(pins.at("files").size() == names.size(), "QNX_GUEST_MODULE_PINS");
@@ -688,68 +686,18 @@ install_qnx_guest_modules(const std::filesystem::path &root, QnxGuestAdapter ada
     } owned{temporary};
     ensure_private_directory(temporary);
 
-    try {
-        for (const auto &module : names) {
-            const auto &pin = pins.at("files").at(module);
-            const auto blob = download_pinned({pin.at("url").get<std::string>(),
-                                               pin.at("sha256").get<std::string>(), 2ULL << 20},
-                                              root / ".local/toolchains/downloads/qnx-guest",
-                                              offline, 0, transport)
-                                      .file;
-            std::filesystem::copy_file(blob, temporary / module);
-        }
-
-        logging::write(logging::Level::info, "prepare", "QNX guest modules downloaded",
-                       {{"adapter", qnx_guest_adapter_name(adapter)}});
-    } catch (const std::runtime_error &error) {
-        const std::string message = error.what();
-
-        // Only assets that are not published fall back; a network failure stays an error.
-        if (offline || !download_unpublished(std::current_exception())) {
-            throw;
-        }
-
-        const auto job = root / ".local/build/jobs" / ("qnx-guest-" + random_token());
-        const Owned job_owner{job};
-        ensure_private_directory(job);
-
-        if (build) {
-            build(job);
-        } else {
-            const auto host = std::string(os::build_tools_host),
-                       binary = "zig" + std::string(os::executable_suffix);
-            const auto zig = root /
-                             embedded_toolchain_manifest()
-                                     .at("optionalTools")
-                                     .at(host)
-                                     .at("zig")
-                                     .at("directory")
-                                     .get<std::string>() /
-                             binary;
-
-            if (!std::filesystem::is_regular_file(zig) || !project_source_checkout(root)) {
-                throw VoyemuError("QNX_GUEST_ASSET_MISSING",
-                                  "the " + qnx_guest_adapter_name(adapter) +
-                                          " module assets cannot be downloaded (" + message +
-                                          ") and the project sources and pinned Zig of the "
-                                          "developer tools that build them are not installed");
-            }
-
-            logging::write(logging::Level::info, "prepare",
-                           "QNX guest modules built from the recipe",
-                           {{"adapter", qnx_guest_adapter_name(adapter)}, {"download", message}});
-            build_qnx_guest_recipe(root, zig, job / "modules", offline, adapter,
-                                   pins.at("initialNativeState"));
-        }
-
-        for (const auto &module : names) {
-            std::filesystem::copy_file(job / "modules" / module, temporary / module);
-        }
+    for (const auto &module : names) {
+        const auto &pin = pins.at("files").at(module);
+        DownloadPin download;
+        download.url = pin.at("url").get<std::string>();
+        download.sha256 = pin.at("sha256").get<std::string>();
+        download.maximum_bytes = 2ULL << 20;
+        std::filesystem::copy_file(install_pinned_asset(root, download, offline, 0, transport),
+                                   temporary / module);
     }
 
     if (!pinned(temporary)) {
-        throw VoyemuError("QNX_GUEST_MODULES", "built or downloaded module differs from its "
-                                               "pin; the recipe output must match qnxGuestModules");
+        throw VoyemuError("QNX_GUEST_MODULES", "copied module differs from its pin");
     }
 
     std::filesystem::rename(temporary, folder);

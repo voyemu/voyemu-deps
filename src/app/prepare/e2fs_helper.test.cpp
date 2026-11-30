@@ -1,7 +1,7 @@
 #include "e2fs_helper.hpp"
-#include "deps.hpp"
 #include "os/https.hpp"
 #include "os/platform.hpp"
+#include "toolchain_manifest.hpp"
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -48,37 +48,12 @@ void unreachable(const DownloadPin &, const DownloadSink &) {
 }
 } // namespace
 
-// Usage: e2fs_helper_test <project root> [--recipe]
-// --recipe builds both helpers of this host with the real recipe while their release asset is
-// missing and checks them against the real pins; it needs the pinned Zig and CMake and the network.
+// Usage: e2fs_helper_test <project root>
 int main(int argc, char **argv) {
     try {
-        check(argc == 2 || (argc == 3 && std::string(argv[2]) == "--recipe"),
-              "project root argument");
+        check(argc == 2, "project root argument");
         const auto root = std::filesystem::canonical(argv[1]);
         const auto &helpers = embedded_toolchain_manifest().at("e2fsprogs").at("helpers");
-
-        if (argc == 3) {
-            const auto scratch = root / ".local/build/tmp" /
-                                 ("e2fs-helper-recipe-" + random_token());
-
-            for (const auto *name : {"a9-offline-labels", "api30-root-layout"}) {
-                const auto helper = install_e2fs_helper(scratch, helpers, name, false, 0, missing,
-                                                        [&](const std::filesystem::path &output) {
-                                                            build_e2fs_helpers(root, output);
-                                                        });
-                check(sha256_file(helper) == helpers.at(e2fs_helper_host())
-                                                     .at(name)
-                                                     .at("sha256")
-                                                     .get<std::string>(),
-                      std::string("recipe reproduces the pinned ") + name);
-            }
-
-            std::filesystem::remove_all(scratch);
-            std::cout << "e2fsprogs helper recipe reproduces the pins\n";
-
-            return 0;
-        }
 
         for (const auto *host : {"darwin-arm64", "linux-x64", "win32-x64"}) {
             for (const auto *name : {"a9-offline-labels", "api30-root-layout"}) {
@@ -102,7 +77,7 @@ int main(int argc, char **argv) {
                   install_e2fs_helper(scratch, fixture, "a9-offline-labels", true, 0);
               }).starts_with("DOWNLOAD_OFFLINE:"),
               "missing download is reported offline");
-        const auto cache = scratch / ".local/toolchains/downloads/e2fsprogs";
+        const auto cache = pinned_asset_cache(scratch);
         ensure_private_directory(cache);
         write(cache / (sha + ".blob"), bytes);
         const std::string installed = "a9-offline-labels" +
@@ -134,36 +109,16 @@ int main(int argc, char **argv) {
               "changed download rejected");
         check(!std::filesystem::exists(helper), "rejected download installs nothing");
         std::filesystem::remove(cache / (sha + ".blob"));
-        const auto build = [&](const std::string &output) {
-            return [&, output](const std::filesystem::path &job) {
-                write(job / (std::string("a9-offline-labels-") + e2fs_helper_host()), output);
-            };
-        };
         check(failure([&] {
-                  install_e2fs_helper(scratch, fixture, "a9-offline-labels", false, 0, missing,
-                                      build(bytes + "changed"));
-              }).starts_with("E2FS_HELPER:"),
-              "recipe output that differs from the pin rejected");
-        check(!std::filesystem::exists(helper), "rejected recipe output installs nothing");
+                  install_e2fs_helper(scratch, fixture, "a9-offline-labels", false, 0, missing);
+              }).starts_with("ASSET_MISSING:") &&
+                      !std::filesystem::exists(helper),
+              "an unpublished release asset is missing; nothing is built");
         check(failure([&] {
-                  install_e2fs_helper(
-                          scratch, fixture, "a9-offline-labels", false, 0,
-                          [&](const DownloadPin &, const DownloadSink &sink) {
-                              sink(bytes + "changed");
-                          },
-                          build(bytes));
-              }).starts_with("DOWNLOAD_"),
-              "changed download does not fall back to the recipe");
-        check(failure([&] {
-                  install_e2fs_helper(scratch, fixture, "a9-offline-labels", false, 0, unreachable,
-                                      build(bytes));
+                  install_e2fs_helper(scratch, fixture, "a9-offline-labels", false, 0, unreachable);
               }).starts_with("DOWNLOAD_HTTP: no connection") &&
                       !std::filesystem::exists(helper),
-              "a network failure does not fall back to the recipe");
-        check(install_e2fs_helper(scratch, fixture, "a9-offline-labels", false, 0, missing,
-                                  build(bytes)) == helper &&
-                      text(helper) == bytes,
-              "missing release asset falls back to the recipe and its pin");
+              "a network failure keeps its error");
         std::filesystem::remove_all(scratch);
         std::cout << "e2fsprogs helper installation passed\n";
 

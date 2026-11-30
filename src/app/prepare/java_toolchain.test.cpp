@@ -376,10 +376,10 @@ void selection_checks(const std::filesystem::path &scratch, const std::filesyste
                   std::filesystem::canonical(jdk) / "bin" / java_name &&
           !std::filesystem::exists(root / ".local/toolchains/java-runtime"));
     check(java_helper_recipe_jdk(root, jdk) == jdk);
-    // Without it, an unpublished runtime or helper without the developer JDK is reported missing.
+    // Without it, an unpublished runtime is missing, and so is a helper without the developer JDK.
     check(failure([&] {
               java_preparation_java(root, {}, runtime, false, 0, missing);
-          }).starts_with("JAVA_RUNTIME_ASSET_MISSING:"));
+          }).starts_with("ASSET_MISSING:"));
     check(failure([&] {
               java_helper_recipe_jdk(root, {});
           }).starts_with("JAVA_HELPER_ASSET_MISSING:"));

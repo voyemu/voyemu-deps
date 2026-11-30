@@ -373,15 +373,6 @@ int main(int argc, char **argv) {
         const DownloadTransport unreachable = [](const DownloadPin &, const DownloadSink &) {
             throw os::HttpsFailure(os::HttpsFailure::Kind::unreachable, 0, "fixture");
         };
-        const auto build = [&](const std::string &suffix) {
-            return [&, suffix](const std::filesystem::path &job) {
-                ensure_private_directory(job / "modules");
-
-                for (const auto &file : modules) {
-                    write(job / "modules" / file, "module " + file + suffix);
-                }
-            };
-        };
         check(failure([&] {
                   install_qnx_guest_modules(scratch, QnxGuestAdapter::sa8155_qinggan09, fixture,
                                             true);
@@ -389,22 +380,25 @@ int main(int argc, char **argv) {
               "missing module download is reported offline");
         check(failure([&] {
                   install_qnx_guest_modules(scratch, QnxGuestAdapter::sa8155_qinggan09, fixture,
-                                            false, missing, build(" changed"));
-              }).starts_with("QNX_GUEST_MODULES:"),
-              "recipe output that differs from the pins rejected");
-        check(!std::filesystem::exists(scratch / ".local/toolchains/qnx-guest") ||
-                      std::filesystem::is_empty(scratch / ".local/toolchains/qnx-guest"),
-              "rejected recipe output installs nothing");
+                                            false, missing);
+              }).starts_with("ASSET_MISSING:"),
+              "unpublished module assets are missing; nothing is built");
         check(failure([&] {
                   install_qnx_guest_modules(scratch, QnxGuestAdapter::sa8155_qinggan09, fixture,
-                                            false, unreachable, build(""));
+                                            false, unreachable);
               }).starts_with("DOWNLOAD_HTTP: no connection"),
-              "a network failure does not fall back to the recipe");
+              "a network failure keeps its error");
+        check(!std::filesystem::exists(scratch / ".local/toolchains/qnx-guest") ||
+                      std::filesystem::is_empty(scratch / ".local/toolchains/qnx-guest"),
+              "a failed installation installs nothing");
+        const DownloadTransport serve = [&](const DownloadPin &pin, const DownloadSink &sink) {
+            sink("module " + pin.url.substr(pin.url.rfind('/') + 1));
+        };
         const auto installed = install_qnx_guest_modules(scratch, QnxGuestAdapter::sa8155_qinggan09,
-                                                         fixture, false, missing, build(""));
+                                                         fixture, false, serve);
         check(installed.parent_path() == scratch / ".local/toolchains/qnx-guest" &&
                       read(installed / "front.so") == "module front.so",
-              "missing release assets fall back to the recipe and its pins");
+              "released module assets are installed by their pins");
         check(install_qnx_guest_modules(scratch, QnxGuestAdapter::sa8155_qinggan09, fixture,
                                         true) == installed,
               "installed module set reused offline");
