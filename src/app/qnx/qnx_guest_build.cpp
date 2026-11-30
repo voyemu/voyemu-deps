@@ -605,8 +605,9 @@ Json build_qnx_guest_recipe(const std::filesystem::path &root, const std::filesy
             }
         }
 
-        if (module == "observer" && qinggan09) {
-            args.push_back("-DQGFX_QINGGAN09=1");
+        // The Free observers report when the OEM settings service restored its settings.
+        if (module == "observer" && !passion) {
+            args.push_back("-DQGFX_SETTING_READY=1");
         }
 
         compile(std::move(args));
@@ -798,10 +799,11 @@ Json build_qnx_guest_modules(const std::filesystem::path &root, std::string_view
 
     Json sysmgrtool_compat = nullptr;
 
+    need(passion || qnx_link_exports(modules.at(observer_name), "libvoyemu-mcd-observer.so")
+                            .contains("voyemu_qnx_setting_ready_v1"),
+         "QNX_GUEST_SETTING_READY_ABI");
+
     if (qinggan09) {
-        need(qnx_link_exports(modules.at(observer_name), "libvoyemu-mcd-observer.so")
-                     .contains("voyemu_qnx_setting_ready_v1"),
-             "QNX_GUEST_A9_SETTING_READY_ABI");
         modules.at("front.so") = qnx_qinggan09_front_oem_data(
                 modules.at("front.so"), startup_baseline, sysmgrtool_original);
         sysmgrtool_compat = {{"original_sha256", sha256_bytes(sysmgrtool_original)},

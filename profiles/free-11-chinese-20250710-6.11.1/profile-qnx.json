@@ -3,6 +3,11 @@
   "status": "ready",
   "hardware_adapter": "sa8155-qinggan11-611",
   "gauge_observer": "kanzi",
+  "persistence": {
+    "schema": 1,
+    "system_image": "sysla-gpt-ramdisk-v3.img",
+    "userdata_image": "userdata-qnx6.img"
+  },
   "update": {
     "sha256": "ce6d1ffcd158c91383b61a44ea529bf54238512c520b436973fc0f6222047e42",
     "source": "owner-update"

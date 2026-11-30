@@ -270,8 +270,10 @@ echo end
     const auto runtime = read(guest / "qnx-runtime.sh");
     const auto qinggan09 = qnx_qinggan09_runtime(runtime, read(guest / "persistent-runtime.sh"),
                                                  true),
-               qinggan11 = qnx_kanzi_gauge_runtime(prepare_qnx_qinggan11_runtime(
-                       qnx_native_mcu_async_runtime(runtime), std::string(64, '0')));
+               qinggan11 = qnx_kanzi_gauge_runtime(prepare_qnx_qinggan11_startup(
+                       prepare_qnx_qinggan11_runtime(qnx_native_mcu_async_runtime(runtime),
+                                                     std::string(64, '0')),
+                       read(guest / "persistent-runtime.sh")));
     same_parse(qinggan09, prepare_qnx_guest_shell(qinggan09), "A9 runtime");
     same_parse(qinggan11, prepare_qnx_guest_shell(qinggan11), "A11 runtime");
     struct Install {

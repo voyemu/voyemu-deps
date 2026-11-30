@@ -1,9 +1,19 @@
 #include "bounded_wait_entry.c"
 #if !defined(QGFX_PASSION_ROOT_IMAGEFS)
 #include "interguest_network.c"
-#if !defined(QGFX_QINGGAN11_MCU)
+#if defined(QGFX_QINGGAN11_MCU)
+/* The Free A11 front uses only the userdata initializer and the libc ABI of this file. */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-function"
+#pragma clang diagnostic ignored "-Wunused-variable"
+#pragma clang diagnostic ignored "-Wunused-const-variable"
+#endif
 #include "startup_extension.c"
+#if defined(QGFX_QINGGAN11_MCU)
+#pragma clang diagnostic pop
+#endif
 #define QGFX_NATIVE_MCU_NV 1
+#if !defined(QGFX_QINGGAN11_MCU)
 #define QGFX_HELPER_DISPATCH()                                                                     \
     do {                                                                                           \
         qbw_start();                                                                               \
@@ -13,10 +23,12 @@
         qse_start();                                                                               \
     } while (0)
 #else
+/* The Free A11 cluster runs no startup extension or OEM supervisor; it keeps the userdata. */
 #define QGFX_HELPER_DISPATCH()                                                                     \
     do {                                                                                           \
         qbw_start();                                                                               \
         qnet_start();                                                                              \
+        qse_userdata_start();                                                                      \
     } while (0)
 #endif
 #else

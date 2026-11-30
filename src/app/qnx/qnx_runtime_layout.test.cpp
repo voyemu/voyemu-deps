@@ -295,10 +295,22 @@ int main() try {
            actual.loaders.at(2).second != actual.loaders.at(3).second);
     // Metadata without a hardware adapter selects the qinggan09 layout under any profile id.
     assert(qnx_runtime_layout(qinggan11_profile, old).adapter == "sa8155-qinggan09");
+    // The Free A11 cluster keeps the same persistent system and userdata contract as A9.
     auto persistent_free = metadata;
     persistent_free["persistence"] = persisted.at("persistence");
+    const auto persistent_actual = qnx_runtime_layout(qinggan09_profile, persistent_free);
+    assert(persistent_actual.persistence == persisted.at("persistence") &&
+           persistent_actual.images.size() == 11 &&
+           persistent_actual.images.back() == "userdata-qnx6.img");
+    auto renamed_free = persistent_free;
+    renamed_free["persistence"]["system_image"] = "other.img";
     rejects([&] {
-        qnx_runtime_layout(qinggan09_profile, persistent_free);
+        qnx_runtime_layout(qinggan11_profile, renamed_free);
+    });
+    Json persistent_passion = passion_metadata;
+    persistent_passion["persistence"] = persisted.at("persistence");
+    rejects([&] {
+        qnx_runtime_layout(passion_profile, persistent_passion);
     });
     rejects([] {
         qnx_runtime_layout("unknown");

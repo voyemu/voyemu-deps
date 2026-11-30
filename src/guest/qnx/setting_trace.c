@@ -100,15 +100,15 @@ int libsettingpers_setSettingValue(unsigned item, void *data, unsigned bytes) {
     return rc;
 }
 
-#ifdef QGFX_QINGGAN09
-/* The A9 libsettingpers ABI copies three pointer slots. Only the loaded callback is invoked
- * here; keep the original change and log pointers untouched. */
+#ifdef QGFX_SETTING_READY
+/* The libsettingpers ABI of Free 6.0.3, 6.11.1 and 7.3.1 copies three pointer slots. Only the
+ * loaded callback is invoked here; keep the original change and log pointers untouched. */
 typedef void (*SettingLoaded)(void);
 typedef struct {
     SettingLoaded change, loaded, log;
 } SettingPersistenceCallbacks;
 _Static_assert(sizeof(SettingPersistenceCallbacks) == 3 * sizeof(SettingLoaded),
-               "A9 settings callback ABI");
+               "Free settings callback ABI");
 extern int pthread_detach(int);
 
 enum {
@@ -212,11 +212,11 @@ int libsettingpers_initialize(void *callbacks, const char *name) {
         emit(text);
     }
 
-#ifdef QGFX_QINGGAN09
+#ifdef QGFX_SETTING_READY
     callbacks = setting_ready_bind(callbacks, name);
 #endif
     int rc = native(callbacks, name);
-#ifdef QGFX_QINGGAN09
+#ifdef QGFX_SETTING_READY
     setting_ready_initialized(callbacks, rc);
 #endif
 
