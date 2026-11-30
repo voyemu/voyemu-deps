@@ -176,6 +176,7 @@
     "output.stop_hint": "停止：voyemu stop {machine}",
     "output.stopped": "已停止",
     "output.vehicle_updated": "车辆状态已更新：{machine}",
+    "progress.asset_local": "{name}：本地资源 {path}，SHA-256 已验证",
     "progress.build_android": "正在准备 Android",
     "progress.build_android_done": "Android 已在 {time} 内准备好",
     "progress.build_check": "正在检查工具和原始文件",

@@ -176,6 +176,7 @@
     "output.stop_hint": "Остановить: voyemu stop {machine}",
     "output.stopped": "остановлена",
     "output.vehicle_updated": "Состояние автомобиля обновлено: {machine}",
+    "progress.asset_local": "{name}: локальный ресурс {path}, SHA-256 проверен",
     "progress.build_android": "Подготовка Android",
     "progress.build_android_done": "Android подготовлен за {time}",
     "progress.build_check": "Проверка инструментов и оригиналов",
