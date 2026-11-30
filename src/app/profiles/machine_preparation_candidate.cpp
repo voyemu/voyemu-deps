@@ -1047,6 +1047,30 @@ void verify_cold_native_bridge(Candidate &c, const NativeBridge &bridge, Json &c
     }
 }
 
+// Describes the shape and size of a HOME query answer for a failure message, never its content.
+std::string home_declaration_observation(std::string_view declared, unsigned boot, bool establish) {
+    constexpr std::string_view list_suffix = " activities found:";
+    const auto header = declared.substr(0, declared.find_first_of("\r\n"));
+    const auto count = header.ends_with(list_suffix)
+                               ? header.substr(0, header.size() - list_suffix.size())
+                               : std::string_view{};
+    std::string_view shape = "unrecognized";
+
+    if (declared.empty()) {
+        shape = "empty";
+    } else if (header == "No activities found") {
+        shape = "no_activities";
+    } else if (!count.empty() && count.find_first_not_of("0123456789") == std::string_view::npos) {
+        shape = "activity_list";
+    } else if (header.find('/') != std::string_view::npos) {
+        shape = "brief_list";
+    }
+
+    return " [query_shape=" + std::string(shape) +
+           ", query_bytes=" + std::to_string(declared.size()) + ", boot=" + std::to_string(boot) +
+           ", stage=" + (establish ? "establish" : "verify") + ", user=0]";
+}
+
 std::string home_component(Candidate &c, const Json &config, bool establish) {
     const auto package = config.at("home").get<std::string>();
 
@@ -1077,13 +1101,19 @@ std::string home_component(Candidate &c, const Json &config, bool establish) {
             }
         }
 
-        need(candidates.size() == 1, "ambiguous HOME requires profile homeActivity");
+        if (candidates.size() != 1) {
+            throw VoyemuError("MACHINE_PREPARATION",
+                              "ambiguous HOME requires profile homeActivity" +
+                                      home_declaration_observation(declared, c.boots, establish));
+        }
+
         component = candidates[0];
     }
 
-    if (!verify_after_boot) {
-        need(home_component_declared(declared, component, package),
-             "configured HOME not among declared activities");
+    if (!verify_after_boot && !home_component_declared(declared, component, package)) {
+        throw VoyemuError("MACHINE_PREPARATION",
+                          "configured HOME not among declared activities" +
+                                  home_declaration_observation(declared, c.boots, establish));
     }
 
     if (establish) {

@@ -816,6 +816,8 @@ void install_native_bridge(Candidate &c, const NativeBridge &bridge,
 bool native_bridge_files_pinned(Candidate &c, const NativeBridge &bridge);
 // Records the cold checks of the donated files and of each property that enables the bridge.
 void verify_cold_native_bridge(Candidate &c, const NativeBridge &bridge, Json &checks);
+// Appends the shape and size of a HOME query answer to a failure message without its content.
+std::string home_declaration_observation(std::string_view declared, unsigned boot, bool establish);
 std::string home_component(Candidate &c, const Json &config, bool establish);
 // Guest mode, owner and label of one path in the form of android_candidate_file_metadata.
 std::string guest_file_metadata(Candidate &c, const std::string &path);

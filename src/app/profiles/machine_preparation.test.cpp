@@ -6581,6 +6581,22 @@ int main(int argc, char **argv) {
                                       "com.qinggan.app.launcher"));
         check(!home_component_declared(choices, "com.qinggan.app.launcher/.Missing",
                                        "com.qinggan.app.launcher"));
+        check(machine_preparation_detail::home_declaration_observation("", 3, false) ==
+              " [query_shape=empty, query_bytes=0, boot=3, stage=verify, user=0]");
+        check(machine_preparation_detail::home_declaration_observation("No activities found\n", 1,
+                                                                       true) ==
+              " [query_shape=no_activities, query_bytes=20, boot=1, stage=establish, user=0]");
+        check(machine_preparation_detail::home_declaration_observation(
+                      "2 activities found:\r\n  Activity #0:\n", 2, false)
+                      .starts_with(" [query_shape=activity_list, query_bytes=36,"));
+        check(machine_preparation_detail::home_declaration_observation(choices, 2, false)
+                      .starts_with(" [query_shape=brief_list, query_bytes=" +
+                                   std::to_string(choices.size()) + ","));
+        check(machine_preparation_detail::home_declaration_observation(
+                      "x activities found:\nError: secret", 2, false)
+                      .starts_with(" [query_shape=unrecognized, query_bytes=33,"));
+        check(machine_preparation_detail::home_declaration_observation(choices, 2, false)
+                      .find("qinggan") == std::string::npos);
         verify_candidate_peak_formula();
         verify_candidate_rich_ui();
         verify_retained_candidate_version_marker();
