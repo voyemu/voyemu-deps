@@ -5,6 +5,7 @@
 #include "process.hpp"
 #include "profile_catalog.hpp"
 #include "quickboot.hpp"
+#include "toolchain_manifest.hpp"
 #include <algorithm>
 #include <fstream>
 #include <iostream>
@@ -606,6 +607,51 @@ int main(int argc, char **argv) {
             }
         } cleanup{fixture};
         extraction_cache_checks(fixture);
+        const std::string legacy = "passion-api30-secondary-navigation";
+        auto target_profile = Json{
+                {"schema", 1},
+                {"id", "api30-fixture"},
+                {"android",
+                 {{"package", "system-images;android-30;default;x86_64"},
+                  {"revision", "1"},
+                  {"url",
+                   "https://dl.google.com/android/repository/sys-img/android/x86_64-30_r01.zip"},
+                  {"sha256", std::string(64, 'a')}}},
+                {"targets", {{"sdk-guest", {{"guestAbi", "x86_64"}, {"preparation", "sdk"}}}}},
+                {"patches", {{legacy, {{"input", "android:/system/framework/services.jar"}}}}},
+                {"components", Json::object()}};
+        const auto test_target = [&](std::string_view expected) {
+            write_private_json(fixture / "profiles/api30-fixture/profile.json", target_profile);
+            try {
+                prepare_profile_artifacts(fixture, "api30-fixture", true, "sdk-guest");
+            } catch (const std::exception &error) {
+                if (std::string_view(error.what()).starts_with(expected)) {
+                    return;
+                }
+
+                throw std::runtime_error("Unexpected SDK artifact preflight: " +
+                                         std::string(error.what()));
+            }
+
+            throw std::runtime_error("SDK artifact preparation ignored its preflight");
+        };
+        const auto &helper = embedded_toolchain_manifest().at("javaHelper");
+        const bool supports_legacy_resume = helper.value("legacyActivityResume", Json{}) == true;
+        const auto target_lock = fixture / ".local/build/prepare-api30-fixture.lock";
+        ensure_private_directory(target_lock.parent_path());
+        {
+            const os::FileLock running(target_lock, true);
+            const auto expected = supports_legacy_resume ? "PROFILE_PREPARATION:"
+                                                         : "JAVA_HELPER_ASSET_MISSING:";
+            test_target(expected);
+            target_profile["patches"].erase(legacy);
+            test_target("PROFILE_PREPARATION:");
+            target_profile["android"]["package"] = "system-images;android-30;default;arm64-v8a";
+            target_profile["targets"]["sdk-guest"]["guestAbi"] = "arm64-v8a";
+            target_profile["patches"][legacy] = {
+                    {"input", "android:/system/framework/services.jar"}};
+            test_target("PROFILE_PREPARATION:");
+        }
         auto api30 = read_private_json(
                 root / "profiles/free-11-chinese-20250710-6.11.1/profile.json", 4 << 20);
         api30["android"]["revision"] = "1";

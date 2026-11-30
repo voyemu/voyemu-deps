@@ -1491,14 +1491,29 @@ final class PatchTarget implements Recipes.Target {
 
     @Override
     public void guardSecondaryNavigationDecorated(boolean apply) throws Exception {
+        byte[] dex = entries.get("classes2.dex");
+
+        if ("x86_64".equals(abi)) {
+            Failure.require(
+                    api == 30
+                            && profile.data().get("target") instanceof Map<?, ?> target
+                            && abi.equals(target.get("guestAbi"))
+                            && "sdk".equals(target.get("preparation"))
+                            && "jar".equals(type)
+                            && "android:/system/framework/services.jar".equals(reference),
+                    "LEGACY_ACTIVITY_RESUME_CONTRACT",
+                    "Resolved x86_64 SDK services input required",
+                    3);
+            dex = LegacyActivityResumeGuard.run(dex, apply);
+        }
+
         if (apply) {
             entries.put(
                     "classes2.dex",
                     PassionSecondaryNavigationGuard.apply(
-                            profile.referenceProfile(), api, input, entries.get("classes2.dex")));
+                            profile.referenceProfile(), api, input, dex));
         } else {
-            PassionSecondaryNavigationGuard.validate(
-                    profile.referenceProfile(), api, input, entries.get("classes2.dex"));
+            PassionSecondaryNavigationGuard.validate(profile.referenceProfile(), api, input, dex);
         }
     }
 

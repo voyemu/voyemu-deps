@@ -21,6 +21,8 @@ Android plays sound through the host audio output, see [audio](../how/launch.md#
 
 The target uses API 30 `default` x86_64 r11 and prepares it like the `arm` target on its running guest. The first-stage mount of r11 verifies the vbmeta chain, so the machine boots with its own boot parameters, and dm-verity stays off; see [preparation](../how/preparation.md#build). The ARM code of the firmware runs through the pinned Native Bridge from Google APIs r16: `MonzaCarService` needs its ARM64 JNI library to register the service that both OEM home screens use. See [profiles as sources, machines as results](../why/profiles-machines.md).
 
+The two OEM home activities share an Android process. On x86, preparation adapts the legacy resume policy so the first activity stays resumed when focus moves to the second. Preparing this target requires a pinned [Java helper](../dev/ci.md#the-java-helper-workflow) that declares `legacyActivityResume: true`. A pin without that capability stops artifact preparation with `JAVA_HELPER_ASSET_MISSING`.
+
 ### Prepare and run
 
 [Build the launcher from source](../dev/build.md) with the pinned Linux build tools, including JDK 25. Run the commands from the checkout root in a hardware-accelerated graphical session with access to `/dev/kvm` and the GPU render device. The SDK Emulator needs the Qt/X11 runtime libraries, including `libxkbfile.so.1`, `libSM.so.6` and `libICE.so.6`.

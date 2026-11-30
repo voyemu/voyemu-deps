@@ -367,7 +367,21 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
                                                       std::string_view target) {
     const auto profile = profile_definition(root, name, target);
 
-    require_java_helper_target(embedded_toolchain_manifest().at("javaHelper"), !target.empty());
+    const auto &helper_pin = embedded_toolchain_manifest().at("javaHelper");
+
+    require_java_helper_target(helper_pin, !target.empty());
+    const auto resolved = profile.find("target");
+
+    if (resolved != profile.end() && resolved->is_object() &&
+        resolved->value("guestAbi", Json{}) == "x86_64" &&
+        resolved->value("preparation", Json{}) == "sdk" && profile.contains("patches") &&
+        profile.at("patches").contains("passion-api30-secondary-navigation") &&
+        helper_pin.value("legacyActivityResume", Json{}) != true) {
+        throw VoyemuError("JAVA_HELPER_ASSET_MISSING",
+                          "the pinned Java helper cannot prepare the x86_64 legacy activity "
+                          "resume policy");
+    }
+
     const auto profile_pin = sha256_bytes(authoring_profile_bytes(root, name, target));
     const auto logical = native_profile_android_inputs(root, name);
 
