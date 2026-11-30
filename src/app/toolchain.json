@@ -315,16 +315,16 @@
         },
         "assets": {
             "darwin-arm64": {
-                "url": "https://github.com/voyemu/voyemu-deps/releases/download/java-runtime-63d17686/java-runtime-darwin-arm64.zip",
-                "sha256": "5a87d705d263150268794c238f85ae45812ca98b107ff3cd291cb57dcc66bd68"
+                "url": "https://github.com/voyemu/voyemu-deps/releases/download/java-runtime-22fb298b/java-runtime-darwin-arm64.zip",
+                "sha256": "abd22c9f8ec586ebc6c313b4cbf72f5fa737ceed6e6324539486357ea0d3e2db"
             },
             "linux-x64": {
-                "url": "https://github.com/voyemu/voyemu-deps/releases/download/java-runtime-63d17686/java-runtime-linux-x64.zip",
-                "sha256": "21e0d6b419d121ad53015667437bb4b882c0dcf586495e08c4a91c96984ced4c"
+                "url": "https://github.com/voyemu/voyemu-deps/releases/download/java-runtime-22fb298b/java-runtime-linux-x64.zip",
+                "sha256": "cc129538c600da071aea46356e42ce75dde663d9f3878eddfaa86a7af7195a1d"
             },
             "win32-x64": {
-                "url": "https://github.com/voyemu/voyemu-deps/releases/download/java-runtime-63d17686/java-runtime-win32-x64.zip",
-                "sha256": "08b854d029fb7449f1a8e5311c6dbe617871c62af97801b342925c2b474c044e"
+                "url": "https://github.com/voyemu/voyemu-deps/releases/download/java-runtime-22fb298b/java-runtime-win32-x64.zip",
+                "sha256": "425e81991cc6db83837f8660885af014112297cc2f74ee8774bb9dbeccc44d1d"
             }
         }
     },
