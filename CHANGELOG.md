@@ -2,6 +2,49 @@
 
 English | [Русский](CHANGELOG.ru.md) | [README](README.md)
 
+## 1.0.0-beta5 — 2026-12-01
+
+Beta5 installs every part of Voyemu that is built in CI the same way on macOS, Linux and Windows. The launcher no longer builds anything on the user's machine. On Free 6.0.3, the QNX cluster plays the OEM startup sequence again.
+
+### Installation
+
+- `deps`, `fetch` and `build` install the Java runtime, the e2fsprogs helpers, the QNX guest modules, the QNX cluster engine, the development kernels and Voyemu's own Android components through one installer. Every asset is checked against its pinned SHA-256 and kept in one cache, `.local/toolchains/downloads/assets`.
+- Offline, an asset that is already cached is used; without it, the command stops with `DOWNLOAD_OFFLINE`. An asset that is not published yet stops it with `ASSET_MISSING`. The launcher no longer falls back to building such an asset on the host.
+- Preparation takes the compiled Java code and the linked resources of Voyemu's own Android components from the CI-built `android-java` asset; it no longer needs a JDK or aapt2 on the host. The `--jdk` option is removed.
+- `deps` no longer installs CMake and Ninja from the Android SDK. Existing installations keep working without a reinstall.
+- On Windows, the QNX cluster engine is installed only from its release asset, as on macOS and Linux.
+
+### Network
+
+- Without `--network=yes`, the Android guest no longer reaches the internet through the network that the emulator provides on its own; OEM cloud applications show the same offline state on every host.
+
+### Profiles
+
+- Passion: the native `hab-socket` component is now built in CI, so a clean Passion 2.1.4.80 multimedia build works.
+- Free 6.11.1 and 7.3.1: the rear-screen app (ThirdScreen) shows its overlays on the rear display.
+- Free 6.0.3: the QNX cluster plays the OEM startup sequence of the active theme on cold boot again. The cluster graphics processes start with the OEM initial arguments after the OEM settings, HMI and theme services are ready, and the virtual MCU keeps confirmed OEM settings in the QNX userdata across cold boots.
+
+### Preparation
+
+- When the configured HOME is not declared, machine preparation reports the shape and size of the HOME activity query answer.
+
+### For developers
+
+- `VOYEMU_LOCAL_ASSETS` lets the launcher use a locally built asset before its release is published; see `docs/dev/ci.md`.
+
+### Known limitations
+
+- The QNX instrument cluster is currently unavailable in the Passion profile.
+- Android UI observations can be incomplete.
+- Voyemu does not support real calls, host microphone input or OEM cloud services.
+
+### Known issues
+
+- On Free 6.11.1 and 7.3.1, the QNX cluster starts its graphics processes without waiting for the OEM settings, HMI and theme services and keeps no settings between boots, so the OEM startup sequence may be skipped.
+- On Free 6.11.1 and 7.3.1, a factory build can exit with code `4` if ADB disconnects while applying the Android wallpaper. A reliable fix has yet to be confirmed.
+- Free 7.3.1: continuous video playback, photo display and DVR preview are not yet consistently verified in a combined cold session. The Android UI observer can reject the current UI tree with `TREE_REJECTED`, leaving the application state unconfirmed.
+- After the Android UI observer overruns its deadline, the guest ViewServer can stay running; later `session.ui` reads, selector taps and selector screenshots fail with `TREE_REJECTED` until the multimedia restarts.
+
 ## 1.0.0-beta4 — 2026-11-30
 
 Beta4 makes the launcher behave the same on macOS, Linux and Windows in more places and removes the system libraries it needed on Linux. Android sessions keep the HOME screen that the machine holds.
