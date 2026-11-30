@@ -94,7 +94,7 @@ static void copy(void *destination, const void *source, unsigned bytes) {
     memcpy(destination, source, bytes);
 }
 
-#define QGFX_QINGGAN09 1
+#define QGFX_SETTING_READY 1
 #define dlopen fixture_dlopen
 #define dlsym fixture_dlsym
 #define getenv fixture_getenv

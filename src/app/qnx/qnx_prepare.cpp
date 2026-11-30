@@ -669,6 +669,12 @@ Json prepare_qnx_qinggan11_images(const std::filesystem::path &root, std::string
     need(config.at("schema") == 1 && spec != qnx_adapter_registry.end() &&
                  qnx_qinggan11_adapter_originals_match(spec->adapter, config.at("originals")),
          "QNX_QINGGAN11_DEVELOPER_ADAPTER");
+    // The cluster keeps its QNX userdata, the OEM settings and first-boot metadata, across cold
+    // boots, like the qinggan09 cluster.
+    const Json persistence = {{"schema", 1},
+                              {"system_image", "sysla-gpt-ramdisk-v3.img"},
+                              {"userdata_image", "userdata-qnx6.img"}};
+    need(config.value("persistence", Json()) == persistence, "QNX_PREPARE_PERSISTENCE_CONTRACT");
     const auto adapter = spec->adapter;
     const auto &originals = qnx_qinggan11_adapter_originals(adapter);
     std::map<std::string, std::filesystem::path> files;
@@ -762,8 +768,10 @@ Json prepare_qnx_qinggan11_images(const std::filesystem::path &root, std::string
          "QNX_QINGGAN11_DEVELOPER_PAYLOAD_EXTENT");
     auto padded = observer;
     padded.resize(observer_extent, 0);
-    runtime = prepare_qnx_qinggan11_runtime(qnx_native_mcu_async_runtime(runtime),
-                                            sha256_bytes(padded));
+    runtime = prepare_qnx_qinggan11_startup(
+            prepare_qnx_qinggan11_runtime(qnx_native_mcu_async_runtime(runtime),
+                                          sha256_bytes(padded)),
+            project_file_bytes(root, "src/guest/qnx/persistent-runtime.sh", guest_script_bytes));
     runtime = prepare_qnx_guest_shell(
             qnx_kanzi_gauge_observer(config) ? qnx_kanzi_gauge_runtime(runtime) : runtime);
     auto display = prepare_qnx_qinggan11_display_config(original_display, screen_config);
@@ -847,12 +855,30 @@ Json prepare_qnx_qinggan11_images(const std::filesystem::path &root, std::string
                       prepare_qnx_qinggan11_theme_scene(adapter, theme_scene), 64 * 512);
     std::filesystem::rename(system, output / "sysla-gpt-ramdisk-v3.img");
     std::filesystem::remove(output / "system");
+    // The persistent launch maps the system disk and the userdata disk at their full extents.
+    os::resize_file(output / "sysla-gpt-ramdisk-v3.img", 1025ULL << 20);
+    {
+        std::ofstream userdata(output / "userdata-qnx6.img", std::ios::binary);
+        need(bool(userdata), "QNX_PREPARE_USERDATA_CREATE");
+        userdata.seekp((32ULL << 20) - 1);
+        userdata.put(0);
+        userdata.close();
+        need(bool(userdata) &&
+                     std::filesystem::file_size(output / "userdata-qnx6.img") == 32ULL << 20,
+             "QNX_PREPARE_USERDATA_EXTENT");
+    }
+
+    for (const auto *disk : {"sysla-gpt-ramdisk-v3.img", "userdata-qnx6.img"}) {
+        std::filesystem::permissions(output / disk, std::filesystem::perms::owner_read |
+                                                            std::filesystem::perms::owner_write);
+    }
+
     Json images = Json::object();
 
     for (const auto *name :
          {"hyp-hvf.img", "host-native-lzo.bin", "ifs2-native.img", "smem.bin", "synthetic-gpt.bin",
           "gpt-primary.bin", "gpt-backup.bin", "qnx-ipl-virt.bin", "qnx-ifs2-restore.bin",
-          "sysla-gpt-ramdisk-v3.img"}) {
+          "sysla-gpt-ramdisk-v3.img", "userdata-qnx6.img"}) {
         images[name] = {{"file", name},
                         {"sha256", sha256_file(output / name)},
                         {"bytes", std::filesystem::file_size(output / name)}};
@@ -877,6 +903,7 @@ Json prepare_qnx_qinggan11_images(const std::filesystem::path &root, std::string
             {"kind", "raw-qnx-source-build"},
             {"hardware_adapter", spec->name},
             {"interguest_network", qnx_interguest_contract()},
+            {"persistence", persistence},
             {"mcu_projection", guest.at("mcu_projection")},
             {"simulated_initial_native_state", guest.at("simulated_initial_native_state")},
             {"profile", profile},

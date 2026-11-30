@@ -293,6 +293,167 @@ qm_qconn=$!
     return output;
 }
 
+namespace {
+void startup_check(bool condition) {
+    if (!condition) {
+        throw VoyemuError("QNX_QINGGAN11_STARTUP", "OEM image differs from the expected layout");
+    }
+}
+
+// The single occurrence of from in runtime.
+std::size_t startup_find(const std::string &runtime, std::string_view from) {
+    const auto at = runtime.find(from);
+
+    startup_check(at != std::string::npos && runtime.find(from, at + 1) == std::string::npos);
+
+    return at;
+}
+
+void startup_replace(std::string &runtime, std::string_view from, std::string_view to) {
+    runtime.replace(startup_find(runtime, from), from.size(), to);
+}
+
+// The persistent stage names the root utilities of A9; A11 runs them from its nested IFS.
+std::string startup_utilities(std::string fragment) {
+    auto path_character = [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '/' || c == '.' ||
+               c == '-';
+    };
+
+    for (const auto path : {"/bin/cat", "/bin/grep", "/bin/ln", "/bin/ls", "/bin/mkdir",
+                            "/bin/mount", "/sbin/mkqnx6fs", "/usr/bin/wc"}) {
+        const std::string_view name(path);
+
+        for (std::size_t p = 0; (p = fragment.find(name, p)) != std::string::npos;) {
+            const auto end = p + name.size();
+
+            if ((p && path_character(fragment[p - 1])) ||
+                (end < fragment.size() && path_character(fragment[end]))) {
+                p = end;
+                continue;
+            }
+
+            fragment.insert(p, "/proc/boot");
+            p = end + 10;
+        }
+    }
+
+    for (const auto prefix : {"/bin/", "/sbin/", "/usr/bin/"}) {
+        for (std::size_t p = 0; (p = fragment.find(prefix, p)) != std::string::npos; ++p) {
+            startup_check((p && path_character(fragment[p - 1])) ||
+                          fragment.compare(p, 11, "/bin/sleep ") == 0);
+        }
+    }
+
+    return fragment;
+}
+} // namespace
+
+std::string prepare_qnx_qinggan11_startup(std::string_view prepared_runtime,
+                                          std::string_view persistent_runtime) {
+    std::string runtime(prepared_runtime);
+    const std::string persistent(persistent_runtime);
+    const std::string
+            update_end = "qm_bind_oem_update || { echo 'QSTORE FAIL userdata-update'; exit 1; }\n",
+            helpers_begin = "qm_setting_state() {\n", helpers_end = "qm_owner_pid() {\n";
+    const auto userdata_end = startup_find(persistent, update_end) + update_end.size(),
+               helpers = startup_find(persistent, helpers_begin),
+               helpers_stop = startup_find(persistent, helpers_end);
+
+    startup_check(persistent.find('\0') == std::string::npos && userdata_end < helpers &&
+                  helpers < helpers_stop &&
+                  runtime.find("VOYEMU_QNX_MCU_NV=") == std::string::npos);
+    // The userdata disk holds /var, /data and the OEM /update; the root stays read-only.
+    startup_replace(runtime, "automount=hd0:/:qnx6:ro,after &\n",
+                    "automount=hd0:/:qnx6:ro,after qnx6 sync=optional &\n");
+    const auto var_begin = startup_find(runtime, "qm_bounded vardirs "),
+               var_end = startup_find(runtime, "/proc/boot/bin/pps -m /var/pps ");
+    startup_check(var_begin < var_end);
+    runtime.replace(var_begin, var_end - var_begin,
+                    startup_utilities(persistent.substr(0, userdata_end) +
+                                      "echo 'QSTORE READY root=ro userdata=persistent'\n" +
+                                      persistent.substr(helpers, helpers_stop - helpers)));
+    // The virtual MCU serves the settings page that it saved in the userdata.
+    const std::string rpcd = "QGFX_NATIVE_MCU=1 QGFX_NATIVE_MCU_ASYNC=1 ";
+    runtime.insert(startup_find(runtime, rpcd), "VOYEMU_QNX_MCU_NV=1 ");
+    // The OEM boot list of the image selects the theme background and the welcome animation.
+    const std::string shadow = "qm_bounded monitor-config /proc/boot/bin/ln -sfP "
+                               "/log/clsboot/unboot.list /etc/clsboot/unboot.list || exit 1\n";
+    runtime.insert(startup_find(runtime, shadow),
+                   "qm_units=$(/proc/boot/bin/grep -x '1[56]_[a-z]*' /etc/clsboot/unboot.list)\n");
+    // The settings service runs under the observer, which reports its restored settings.
+    const std::string
+            probe_start =
+                    "qm_observer_hash=$(/proc/boot/bin/openssl dgst -sha256 /proc/boot/bin/qditest)\n",
+            probe_end = "echo 'QIP OBSERVER IFS-loader-probe-passed'\n",
+            setting = "/usr/bin/setting &\nqm_setting=$!\n";
+    const auto probe_at = startup_find(runtime, probe_start),
+               probe_stop = startup_find(runtime, probe_end) + probe_end.size();
+    startup_check(startup_find(runtime, setting) < probe_at && probe_at < probe_stop);
+    const auto probe = runtime.substr(probe_at, probe_stop - probe_at);
+    runtime.erase(probe_at, probe.size());
+    startup_replace(
+            runtime, setting,
+            probe + "for qm_file in /log/run/setting.pid /log/run/hmimgr.pid /log/run/themmgr.pid; do\n"
+                    "[ ! -e \"$qm_file\" ] && [ ! -L \"$qm_file\" ] || exit 1\n"
+                    "done\n"
+                    "qm_mark=/update/.qfilerecord\n"
+                    "qm_mode=$(qm_setting_state \"$qm_mark\" /var/voyemu-mcu/settings.bin) || exit 1\n"
+                    "VOYEMU_QNX_SETTING_READY=1 LD_PRELOAD=/proc/boot/bin/qditest /usr/bin/setting 2>/log/setting.log &\n"
+                    "qm_setting=$!\n"
+                    "qm_bounded setting-ready qm_ready \"$qm_setting\" 30 /log/setting.log \"$qm_mode\" /log/run/setting.pid \"$qm_mark\" || exit 1\n"
+                    "echo \"QIP SETTING READY mode=$qm_mode pid=$qm_setting\"\n");
+    startup_replace(
+            runtime,
+            "qm_hmi=$!\n/bin/sleep 3\n/proc/boot/bin/cat /log/hmi-console.log\n"
+            "if ! kill -0 \"$qm_hmi\" 2>/dev/null || /proc/boot/bin/grep -q 'FATAL:' "
+            "/log/hmi-console.log; then echo 'QIP FAIL hmi-startup'; exit 1; fi\n",
+            "qm_hmi=$!\n"
+            "qm_bounded hmi-ready qm_ready \"$qm_hmi\" 30 /log/hmi-console.log pid /log/run/hmimgr.pid || { /proc/boot/bin/cat /log/hmi-console.log; exit 1; }\n");
+    startup_replace(
+            runtime, "echo \"QIP HMI startup-alive=$qm_hmi\"\n",
+            "echo \"QIP HMI startup-alive=$qm_hmi\"\n"
+            "qm_bounded themmgr-ready qm_ready \"$qm_theme\" 30 /dev/null pid /log/run/themmgr.pid || exit 1\n");
+    // The OEM boot table starts the graphics units with this environment and initial argv.
+    const std::string environment = " XDG_RUNTIME_DIR=/run/user/0 TMPDIR=/data";
+
+    for (const auto *owner : {"point", "light", "gauge"}) {
+        runtime.insert(startup_find(runtime, std::string(" /usr/bin/") + owner + " -config="),
+                       environment);
+    }
+
+    const std::string background =
+            "LD_PRELOAD=/proc/boot/bin/Snapdragon.rgb /usr/bin/themebg "
+            "-config=/usr/share/theme/application_themebg.cfg &\nqm_background=$!\n";
+    const auto background_at = startup_find(runtime, background);
+    const auto line = runtime.rfind('\n', background_at) + 1;
+    const auto flags = runtime.substr(line, background_at - line);
+    startup_check(flags.find_first_of("&;|$") == std::string::npos);
+    runtime.replace(
+            line, background_at + background.size() - line,
+            "case $qm_units in *15_themebg*)\n" + flags +
+                    "LD_PRELOAD=/proc/boot/bin/Snapdragon.rgb" + environment +
+                    " /usr/bin/themebg -config=/usr/share/theme/application_themebg.cfg &\n"
+                    "qm_background=$!;;\nesac\n"
+                    "case $qm_units in *16_animation*)\n"
+                    "QGFX_MCD_TRACE=1 LD_PRELOAD=/proc/boot/bin/Snapdragon.rgb" +
+                    environment +
+                    " /usr/bin/animation -config=/usr/share/theme/application_animation.cfg &\n"
+                    "qm_animation=$!;;\nesac\n");
+    // The A11 runtime replaces the OEM bin/ssplash in place. The startup takes the room of the
+    // DLT state, window and IPC listings that follow the first Gauge window; nothing reads them.
+    const auto listings = startup_find(runtime, "/proc/boot/bin/grep -E 'Gauge:|ign=");
+    const std::string listings_end =
+            "qm_bounded ivcd-paths /proc/boot/bin/ls -l /log/ipc/ivcdserver/server.ipc\n";
+    const auto listings_stop = startup_find(runtime, listings_end) + listings_end.size();
+    startup_check(listings < listings_stop && runtime[listings - 1] == '\n');
+    runtime.erase(listings, listings_stop - listings);
+    startup_replace(runtime, "for qm_service in \"$qm_background\" \"$qm_point\"",
+                    "for qm_service in \"$qm_animation\" \"$qm_background\" \"$qm_point\"");
+
+    return runtime;
+}
+
 std::string prepare_qnx_qinggan11_display_config(std::string_view image,
                                                  std::string_view configuration) {
     if (configuration.empty() || configuration.size() > 1119) {

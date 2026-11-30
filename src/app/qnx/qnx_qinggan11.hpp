@@ -90,6 +90,12 @@ std::string prepare_qnx_qinggan11_theme_scene(QnxGuestAdapter adapter, std::stri
 std::string prepare_qnx_qinggan11_theme_manager(QnxGuestAdapter adapter, std::string_view original);
 std::string prepare_qnx_qinggan11_runtime(std::string_view owned_runtime,
                                           std::string_view padded_observer_sha256);
+// The OEM cold startup of the Free A11 cluster on top of a prepared runtime: QNX userdata from
+// the persistent stage, the settings, HMI and theme manager readiness gates before the graphics
+// processes, the OEM environment of the graphics processes and the units that the OEM boot list
+// of the image enables.
+std::string prepare_qnx_qinggan11_startup(std::string_view prepared_runtime,
+                                          std::string_view persistent_runtime);
 std::string prepare_qnx_qinggan11_display_config(std::string_view original_display,
                                                  std::string_view owned_configuration);
 } // namespace voyemu

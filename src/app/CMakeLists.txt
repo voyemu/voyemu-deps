@@ -360,6 +360,13 @@ if(BUILD_TESTING)
     target_include_directories(qnx_native_mcu_qinggan11_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/qnx")
     target_link_libraries(qnx_native_mcu_qinggan11_test PRIVATE voyemu_core)
     voyemu_add_test(qnx_native_mcu_qinggan11 LABELS host TIMEOUT 10 COMMAND qnx_native_mcu_qinggan11_test "${voyemu_project_root}")
+    if(UNIX)
+        target_compile_definitions(qnx_native_mcu_qinggan11_test PRIVATE QGFX_NATIVE_MCU_NV_TEST=1)
+        voyemu_add_test(qnx_native_mcu_qinggan11_nv LABELS host TIMEOUT 10 COMMAND "${CMAKE_COMMAND}"
+            "-DBINARY=$<TARGET_FILE:qnx_native_mcu_qinggan11_test>"
+            "-DSTORAGE=${CMAKE_CURRENT_BINARY_DIR}/qnx-native-mcu-qinggan11-nv-test"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/../guest/qnx/native_mcu_nv.test.cmake")
+    endif()
     add_executable(qnx_native_mcu_qinggan11_611_test "${CMAKE_CURRENT_SOURCE_DIR}/../guest/qnx/native_mcu_qinggan11_611.test.cpp")
     target_include_directories(qnx_native_mcu_qinggan11_611_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/qnx")
     target_link_libraries(qnx_native_mcu_qinggan11_611_test PRIVATE voyemu_core)

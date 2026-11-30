@@ -123,9 +123,8 @@ inline QnxRuntimeLayout qnx_runtime_layout(std::string_view profile, const Json 
                                {"system_image", "sysla-gpt-ramdisk-v3.img"},
                                {"userdata_image", "userdata-qnx6.img"}};
 
-        // Only the qinggan09 adapter keeps a persistent system image and QNX6 userdata.
-        if (spec.platform != QnxGuestPlatform::qinggan09 ||
-            metadata.at("persistence") != expected) {
+        // The qinggan09 and qinggan11 adapters keep a persistent system image and QNX6 userdata.
+        if (spec.platform == QnxGuestPlatform::passion || metadata.at("persistence") != expected) {
             throw VoyemuError("QNX_LAYOUT", "unsupported persistent storage contract");
         }
 

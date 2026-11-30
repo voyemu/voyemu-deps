@@ -478,10 +478,14 @@ esac
         }
 
         if (argc == 3 && std::string_view(argv[1]) == "--runtime") {
-            const auto original = read(std::filesystem::path(argv[2]) /
-                                       "src/guest/qnx/qnx-runtime.sh"),
-                       adapted = prepare_qnx_qinggan11_runtime(original, hash),
-                       installed = prepare_qnx_guest_shell(qnx_kanzi_gauge_runtime(adapted));
+            const std::filesystem::path source_root = argv[2];
+            const auto original = read(source_root / "src/guest/qnx/qnx-runtime.sh"),
+                       persistent = read(source_root / "src/guest/qnx/persistent-runtime.sh"),
+                       adapted = prepare_qnx_qinggan11_runtime(
+                               qnx_native_mcu_async_runtime(original), hash),
+                       started = qnx_kanzi_gauge_runtime(
+                               prepare_qnx_qinggan11_startup(adapted, persistent)),
+                       installed = prepare_qnx_guest_shell(started);
             // Preparation replaces the 21210-byte OEM bin/ssplash of both A11 displays in place.
             constexpr std::size_t ssplash_slot = 21210;
 
@@ -520,6 +524,35 @@ esac
                 }
             }
 
+            // The cold startup runs against service stubs under the bash of a POSIX host.
+            if (!voyemu::os::host_windows) {
+                ProcessSpec startup;
+                startup.executable = "/bin/bash";
+                startup.directory = source_root;
+                startup.arguments = {
+                        (source_root / "src/guest/qnx/qinggan11-startup.test.sh").string(),
+                        started};
+                const auto result = execute(startup, 60000, 16384);
+                std::cout << result.output;
+
+                if (result.timed_out || result.exit_code != 0) {
+                    throw std::runtime_error("Free cold startup regression");
+                }
+            }
+
+            rejects_code(
+                    [&] {
+                        prepare_qnx_qinggan11_startup(
+                                prepare_qnx_qinggan11_startup(adapted, persistent), persistent);
+                    },
+                    "QNX_QINGGAN11_STARTUP");
+            rejects_code(
+                    [&] {
+                        prepare_qnx_qinggan11_startup(adapted, "echo persistent-stage\n");
+                    },
+                    "QNX_QINGGAN11_STARTUP");
+            std::cout << "A11 runtime: installed " << installed.size() << " of " << ssplash_slot
+                      << " bytes\n";
             std::cout
                     << "qinggan11 exact own-runtime utility namespace source passed; no OEM execution\n";
 

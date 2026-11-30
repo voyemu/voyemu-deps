@@ -1,7 +1,12 @@
 /* NOLINTBEGIN(modernize-use-nullptr): C source without nullptr, also included by C++ tests. */
 /* Versioned Free A11 original650-byte parser boundary, not the A9 280-byte layout. */
 #include "native_mcu_qinggan11.h"
+#ifdef QGFX_NATIVE_MCU_NV
+static void native_mcu_restore(void);
+#define QGFX_NATIVE_MCU_START() native_mcu_restore()
+#endif
 #include "native_mcu_async.h"
+#undef QGFX_NATIVE_MCU_START
 #include "original_symbol.h"
 #ifndef QGFX_QINGGAN11_LAYOUT_DEFINED
 #include "native_mcu_qinggan11_layout.inc"
@@ -10,6 +15,83 @@ static u32 qinggan11_values[QINGGAN11_FIELDS], qinggan11_wheel[10];
 static u64 qinggan11_ack, qinggan11_wheel_ack;
 static unsigned qinggan11_have, qinggan11_rejects;
 static Qinggan11SettingsFeedback qinggan11_settings;
+#ifdef QGFX_NATIVE_MCU_NV
+static int native_mcu_valid(const unsigned char *settings) {
+    unsigned parity = 0xc5;
+
+    for (unsigned i = 0; i < 9; i++) {
+        parity ^= settings[i];
+    }
+
+    return settings[9] == parity;
+}
+
+#include "native_mcu_nv.c"
+static unsigned native_nv_enabled, native_nv_pending, native_nv_known;
+static unsigned char native_nv_queued[10], native_nv_durable[10];
+
+/* The saved page answers the settings service from the first packet of a cold boot. */
+static void native_mcu_restore(void) {
+    const char *persist = getenv("VOYEMU_QNX_MCU_NV");
+
+    native_nv_enabled = persist && persist[0] == '1' && !persist[1];
+
+    if (!native_nv_enabled) {
+        return;
+    }
+
+    const int loaded = qnv_load(native_nv_durable);
+
+    if (loaded > 0) {
+        copy(qinggan11_settings.bytes, native_nv_durable, 10);
+        qinggan11_settings.have = native_nv_known = 1;
+    } else if (loaded < 0) {
+        static const char warning[] = "QSTORE MCU NV read unverified\n";
+        (void)qnv_write(2, warning, sizeof(warning) - 1);
+    }
+}
+
+/* Only the worker touches the file after startup; a page is confirmed once it is durable. */
+static void native_mcu_publish_pending(void) {
+    if (!native_nv_enabled || !native_cache_try()) {
+        return;
+    }
+
+    const unsigned pending = native_nv_pending;
+    unsigned char settings[10];
+
+    if (pending) {
+        copy(settings, native_nv_queued, 10);
+        native_nv_pending = 0;
+    }
+
+    native_cache_release();
+
+    if (!pending) {
+        return;
+    }
+
+    unsigned same = native_nv_known;
+
+    for (unsigned i = 0; i < 10; ++i) {
+        same &= settings[i] == native_nv_durable[i];
+    }
+
+    if (!same && qnv_store(settings)) {
+        static const char warning[] = "QSTORE MCU NV write unverified\n";
+        (void)qnv_write(2, warning, sizeof(warning) - 1);
+
+        return;
+    }
+
+    copy(native_nv_durable, settings, 10);
+    native_nv_known = 1;
+    native_cache_wait();
+    copy(qinggan11_settings.bytes, settings, 10);
+    qinggan11_settings.have = 1;
+    native_cache_release();
+}
+#endif
 /* Bounded evidence from original packets; never synthesize a settings notification. */
 static struct {
     unsigned have, count;
@@ -110,6 +192,9 @@ static int qinggan11_pack(void *output, unsigned capacity, int result) {
 }
 
 static void native_async_poll(void) {
+#ifdef QGFX_NATIVE_MCU_NV
+    native_mcu_publish_pending();
+#endif
     u32 values[QINGGAN11_FIELDS + 2];
     u64 args[] = {0, 650, 736, qinggan11_projected_fields};
     u64 seq = native_async_fetch(364, args, 4, &qinggan11_ack, &native_async_mcu_staged, 0, values,
@@ -168,8 +253,24 @@ int dataparser_makesoc2mcudata(void *state, void *output, unsigned capacity) {
             acquire();
         }
 
+#ifdef QGFX_NATIVE_MCU_NV
+        /* A saving MCU confirms the page only after the worker stored it. */
+        Qinggan11SettingsFeedback queued = {{0}, 0};
+        const int have = qinggan11_settings_capture(
+                async && native_nv_enabled ? &queued : &qinggan11_settings, result, output,
+                capacity);
+
+        if (have && async && native_nv_enabled) {
+            copy(native_nv_queued, queued.bytes, 10);
+            native_nv_pending = 1;
+        }
+
+        copy(captured, have && async && native_nv_enabled ? queued.bytes : qinggan11_settings.bytes,
+             sizeof(captured));
+#else
         const int have = qinggan11_settings_capture(&qinggan11_settings, result, output, capacity);
         copy(captured, qinggan11_settings.bytes, sizeof(captured));
+#endif
 
         if (async) {
             native_cache_release();

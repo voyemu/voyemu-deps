@@ -531,6 +531,10 @@ function /bin/sleep { qm_test_steps=$((qm_test_steps+1)); }
             const Json config = {{"schema", 1},
                                  {"hardware_adapter", "sa8155-qinggan11-731"},
                                  {"gauge_observer", "kanzi"},
+                                 {"persistence",
+                                  {{"schema", 1},
+                                   {"system_image", "sysla-gpt-ramdisk-v3.img"},
+                                   {"userdata_image", "userdata-qnx6.img"}}},
                                  {"originals", originals}};
             write_private_json(fixture_root / "profiles" / base / "profile.json", {{"id", base}});
             write_private_json(fixture_root / "profiles" / other / "profile.json", {{"id", other}});
@@ -573,6 +577,14 @@ function /bin/sleep { qm_test_steps=$((qm_test_steps+1)); }
             changed["unexpected_alias_drift"] = true;
             write_private_json(fixture_root / "profiles" / alias / "profile-qnx.json", changed);
             refused(alias_definition, "QNX_QINGGAN11_DEVELOPER_IDENTITY");
+            // The Free A11 cluster requires the persistent system and userdata contract.
+            auto volatile_config = config;
+            volatile_config.erase("persistence");
+            write_private_json(fixture_root / "profiles" / base / "profile-qnx.json",
+                               volatile_config);
+            write_private_json(fixture_root / "profiles" / alias / "profile-qnx.json",
+                               volatile_config);
+            refused(alias_definition, "QNX_PREPARE_PERSISTENCE_CONTRACT");
         }
         bool dev_failed = false;
         try {
