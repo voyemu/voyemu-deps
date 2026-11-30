@@ -59,6 +59,14 @@ public final class GuestJavaRecipeTest {
         return new GuestJava.Unit(source, 30);
     }
 
+    private static Path writeTemporary(Path root, byte[] bytes) throws Exception {
+        Path file = Files.createTempFile(root, "resources", ".apk");
+
+        Files.write(file, bytes);
+
+        return file;
+    }
+
     public static void main(String[] args) throws Exception {
         Path sdk = Path.of(args[0]), root = Files.createDirectories(Path.of(args[1])).toRealPath();
         Path platform = sdk.resolve("platforms/android-34/android.jar");
@@ -82,6 +90,29 @@ public final class GuestJavaRecipeTest {
         GuestJava.Unit publicUnit = unit(published, "Published");
         GuestJava.Unit sharedUnit = unit(local, "Shared");
         unit(ordinary, "Shared");
+        // An APK component whose own source compiles with the R class of its resources.
+        Path app = Files.createDirectories(ordinary.resolve("components/app"));
+        Files.writeString(
+                app.resolve("component.json"),
+                Json.write(Map.of("type", "apk", "minSdk", 28, "targetSdk", 30)));
+        Files.writeString(
+                app.resolve("AndroidManifest.xml"),
+                "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\""
+                        + " package=\"fixture.app\"/>");
+        Files.createDirectories(app.resolve("res/values"));
+        Files.writeString(
+                app.resolve("res/values/strings.xml"),
+                "<resources><string name=\"name\">App</string></resources>");
+        Files.createDirectories(app.resolve("src/fixture/app"));
+        Files.writeString(
+                app.resolve("src/fixture/app/Main.java"),
+                "package fixture.app; public class Main { public int name() { return"
+                        + " R.string.name; } }");
+        Map<String, Object> ordinaryData =
+                Json.object(Json.parse(Files.readString(ordinary.resolve("profile.json"))));
+        ordinaryData.put(
+                "components", Map.of("native", "components/native", "app", "components/app"));
+        Files.writeString(ordinary.resolve("profile.json"), Json.write(ordinaryData));
         ProfileRegistry registry = new ProfileRegistry(root);
         check(registry.list().size() == 3, "the source registry still exposes local profiles");
 
@@ -108,7 +139,7 @@ public final class GuestJavaRecipeTest {
                         },
                         ignored -> {});
         check(
-                artifacts.guestJavaUnits().contains(localUnit),
+                artifacts.guestJavaUnits(new TreeMap<>()).contains(localUnit),
                 "selected local preparation retains its Java unit");
         check(
                 Files.isRegularFile(
@@ -145,6 +176,33 @@ public final class GuestJavaRecipeTest {
                         .equals(defaultId),
                 "a shared unit is indexed by its public profile");
         check(entries.containsKey("observer/classes.dex"), "the observer is still exported");
+        // The resource APK of the APK component is exported by its resource key, and its own
+        // source by a unit key that names those resources.
+        String resources = GuestJava.resourceKey(app, 28, 30, platform);
+        GuestJava.Unit appUnit =
+                new GuestJava.Unit(app.resolve("src"), GuestJava.COMPILE_ONLY, null, resources, 28);
+        byte[] resourceApk = entries.get(resources + "/resources.apk");
+        check(resourceApk != null, "the resource APK of an APK component is exported");
+        check(
+                NativeCore.entries(writeTemporary(root, resourceApk)).containsKey("resources.arsc"),
+                "the exported resource APK holds the linked resource table");
+        check(
+                Json.obj(index, resources).containsKey("resources"),
+                "the index names the component of the resources");
+        check(
+                entries.containsKey(GuestJava.key(appUnit, platform) + "/classes.dex"),
+                "the own source of an APK component is exported with its resource key");
+        // A developer asset may also hold the local profiles.
+        Path developer = root.resolve("developer");
+        GuestJavaRecipe.main(
+                new String[] {root.toString(), sdk.toString(), developer.toString(), "local"});
+        check(
+                Files.isRegularFile(
+                        developer.resolve(
+                                "android-java/"
+                                        + GuestJava.key(localUnit, platform)
+                                        + "/classes.dex")),
+                "a developer asset exports the local profiles");
         System.out.println("PASS GuestJavaRecipeTest");
     }
 }

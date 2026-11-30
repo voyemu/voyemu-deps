@@ -81,7 +81,7 @@ ProfileTargetSelection build_target_for(const Arguments &args) {
 
 int fetch_command(const Arguments &args, const Emit &emit) {
     auto result = voyemu::fetch_native_inputs(args.root, args.profile, args.offline, args.serial,
-                                              preparation_margin, args.jdk, args.update);
+                                              preparation_margin, args.update);
 
     // The summary names the profile by its title.
     result["profile_name"] = voyemu::profile_display_name(args.root, args.profile);
@@ -160,18 +160,17 @@ int deps_command(const Arguments &args, const Emit &emit) {
         });
     }
 
-    const auto jdk = voyemu::profile_preparation_jdk(
-            args.root, args.jdk, voyemu::embedded_toolchain_manifest().at("javaHelper"),
-            !target.empty());
+    // A selected build target needs a pinned helper that supports profile targets.
+    voyemu::require_java_helper_target(voyemu::embedded_toolchain_manifest().at("javaHelper"),
+                                       !target.empty());
     // The Java runtime of preparation; offline without its cached asset, deps reports it
     // unavailable.
     try {
         result["java_runtime"] =
                 step("java_runtime", [&] {
-                    return voyemu::java_preparation_java(
-                            args.root, target.empty() ? std::filesystem::path{} : jdk,
-                            voyemu::embedded_toolchain_manifest().at("javaRuntime"), args.offline,
-                            preparation_margin);
+                    return voyemu::install_java_runtime(
+                            args.root, voyemu::embedded_toolchain_manifest().at("javaRuntime"),
+                            args.offline, preparation_margin);
                 }).string();
     } catch (const std::runtime_error &error) {
         const std::string_view message = error.what();
@@ -183,22 +182,21 @@ int deps_command(const Arguments &args, const Emit &emit) {
         result["java_runtime"] = {{"status", "unavailable"}, {"reason", error.what()}};
     }
 
-    // Without --jdk the Java helper runs on the Java runtime; while its asset or that of the helper
-    // can be neither downloaded nor built, deps reports preparation unavailable.
+    // The Java helper runs on the Java runtime; offline without its cached asset or that of the
+    // runtime, deps reports preparation unavailable.
     try {
         // A pinned helper that cannot check the signing identity never prepares.
-        voyemu::require_java_helper_signing(voyemu::embedded_toolchain_manifest().at("javaHelper"),
-                                            jdk);
+        voyemu::require_java_helper_signing(voyemu::embedded_toolchain_manifest().at("javaHelper"));
         result["java_preparation"] = step("java_tools", [&] {
                                          return voyemu::ensure_java_preparation_tools(
-                                                 args.root, jdk, args.offline, preparation_margin);
+                                                 args.root, args.offline, preparation_margin);
                                      }).receipt;
         result["preparation_tools_ready"] = true;
     } catch (const std::exception &error) {
         const std::string_view message = error.what();
 
-        if (!jdk.empty() || !(message.starts_with("JAVA_HELPER_ASSET_MISSING:") ||
-                              message.starts_with("DOWNLOAD_OFFLINE:"))) {
+        if (!(message.starts_with("JAVA_HELPER_ASSET_MISSING:") ||
+              message.starts_with("DOWNLOAD_OFFLINE:"))) {
             throw;
         }
 
@@ -206,20 +204,26 @@ int deps_command(const Arguments &args, const Emit &emit) {
         result["preparation_tools_ready"] = false;
     }
 
-    // The CI-built guest Java and UI observer that build reads; while that asset cannot be
-    // downloaded, build compiles them on a JDK.
-    steps.begin();
-    const auto guest_java = voyemu::install_android_java(
-            args.root, voyemu::embedded_toolchain_manifest().at("androidJava"), args.offline,
-            preparation_margin);
+    // The CI-built guest Java, component resources and UI observer that build reads; offline
+    // without the cached asset, deps reports preparation unavailable.
+    try {
+        result["android_java"] =
+                step("guest_java", [&] {
+                    return voyemu::install_android_java(
+                            args.root, voyemu::embedded_toolchain_manifest().at("androidJava"),
+                            args.offline, preparation_margin);
+                }).string();
+    } catch (const std::runtime_error &error) {
+        const std::string_view message = error.what();
 
-    // Without the asset install_android_java reported that build compiles the guest Java.
-    if (!guest_java.empty()) {
-        steps.end("guest_java");
+        if (!message.starts_with("DOWNLOAD_OFFLINE:")) {
+            throw;
+        }
+
+        result["android_java"] = {{"status", "unavailable"}, {"reason", error.what()}};
+        result["preparation_tools_ready"] = false;
     }
 
-    result["android_java"] = guest_java.empty() ? Json{{"status", "unavailable"}}
-                                                : Json(guest_java.string());
     emit(result);
 
     return 0;
@@ -288,7 +292,7 @@ int build_command(const Arguments &args, const Emit &emit) {
     }
 
     auto result = voyemu::build_profile(
-            args.root, args.profile, identity, args.offline, args.jdk,
+            args.root, args.profile, identity, args.offline,
             [] {
                 return interrupted.load();
             },

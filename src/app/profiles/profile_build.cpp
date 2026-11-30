@@ -924,8 +924,7 @@ Json validate_accepted_qnx_reuse(const std::filesystem::path &root, std::string_
 }
 
 Json build_profile(const std::filesystem::path &root, std::string_view profile,
-                   const MachineIdentity &machine, bool offline,
-                   const std::filesystem::path &requested_jdk, std::function<bool()> cancelled,
+                   const MachineIdentity &machine, bool offline, std::function<bool()> cancelled,
                    bool cluster, bool multimedia, const std::filesystem::path &current_program,
                    const std::filesystem::path &reuse_qnx, const std::string &reuse_qnx_pin,
                    const std::filesystem::path &reuse_qnx_source, std::string_view selected) {
@@ -935,13 +934,12 @@ Json build_profile(const std::filesystem::path &root, std::string_view profile,
     root_profile(root, profile);
 
     const auto definition = authoring_profile(root, profile, selected);
-    const auto jdk = profile_preparation_jdk(
-            root, requested_jdk, embedded_toolchain_manifest().at("javaHelper"), !selected.empty());
+    require_java_helper_target(embedded_toolchain_manifest().at("javaHelper"), !selected.empty());
 
     if (std::filesystem::exists(build_target(root, profile, machine)) &&
         profile_feature(definition, "system_upgrade") && !cluster) {
         need(multimedia, "system upgrade requires Android subsystem");
-        const auto candidate = build_profile_android(root, profile, machine, offline, jdk,
+        const auto candidate = build_profile_android(root, profile, machine, offline,
                                                      std::move(cancelled), {}, {}, selected);
         const std::filesystem::path android = candidate.at("candidate").get<std::string>();
 
@@ -970,14 +968,14 @@ Json build_profile(const std::filesystem::path &root, std::string_view profile,
         }
 
         validate_accepted_qnx_reuse(root, profile, reuse_qnx, reuse_qnx_pin, reuse_qnx_source);
-        const auto android = build_profile_android(root, profile, machine, offline, jdk,
+        const auto android = build_profile_android(root, profile, machine, offline,
                                                    std::move(cancelled), {}, {}, selected);
         const std::filesystem::path candidate = android.at("candidate").get<std::string>();
 
         return release_build_generation(root,
                                         finalize_profile_build(root, profile, machine, candidate,
                                                                reuse_qnx, reuse_qnx_pin, true,
-                                                               reuse_qnx_source, jdk),
+                                                               reuse_qnx_source),
                                         candidate);
     }
 
@@ -985,7 +983,7 @@ Json build_profile(const std::filesystem::path &root, std::string_view profile,
     need(multimedia, "cluster-only source publication is not implemented");
 
     if (!cluster) {
-        const auto android = build_profile_android(root, profile, machine, offline, jdk,
+        const auto android = build_profile_android(root, profile, machine, offline,
                                                    std::move(cancelled), {}, {}, selected);
 
         const std::filesystem::path candidate = android.at("candidate").get<std::string>();
@@ -994,7 +992,7 @@ Json build_profile(const std::filesystem::path &root, std::string_view profile,
                 root,
                 finalize_android_profile_build(
                         root, profile, machine, candidate,
-                        android.at("candidate_receipt_sha256").get<std::string>(), jdk),
+                        android.at("candidate_receipt_sha256").get<std::string>()),
                 candidate);
     }
 
@@ -1037,7 +1035,7 @@ Json build_profile(const std::filesystem::path &root, std::string_view profile,
     need(pins.contains(qemu.string()) && pins.contains(graphics.string()),
          "local QNX executable pins missing");
     install_native_dependencies(root, offline);
-    materialize_qnx_originals(root, profile, jdk, offline);
+    materialize_qnx_originals(root, profile, offline);
     checking.done();
     const auto authoring_unchanged = capture_authoring_inputs(root, profile);
     const auto token = random_token(), name = std::string(profile);
@@ -1110,7 +1108,7 @@ Json build_profile(const std::filesystem::path &root, std::string_view profile,
         throw VoyemuError("PROFILE_BUILD", "cancelled after QNX acceptance");
     }
 
-    const auto android = build_profile_android(root, profile, machine, offline, jdk,
+    const auto android = build_profile_android(root, profile, machine, offline,
                                                std::move(cancelled), {}, {}, selected);
     authoring_unchanged();
     const std::filesystem::path candidate = android.at("candidate").get<std::string>();
@@ -1118,13 +1116,13 @@ Json build_profile(const std::filesystem::path &root, std::string_view profile,
     return release_build_generation(
             root,
             finalize_profile_build(root, profile, machine, candidate, accepted / "acceptance.json",
-                                   hash(accepted / "acceptance.json", 1 << 20), false, {}, jdk),
+                                   hash(accepted / "acceptance.json", 1 << 20), false, {}),
             candidate, qnx_source, accepted);
 }
 
 Json build_profile_android(const std::filesystem::path &root, std::string_view profile,
                            const MachineIdentity &machine, bool offline,
-                           const std::filesystem::path &jdk, std::function<bool()> cancelled,
+                           std::function<bool()> cancelled,
                            const std::filesystem::path &artifact_receipt,
                            const std::string &artifact_receipt_pin, std::string_view selected) {
     root_profile(root, profile);
@@ -1142,7 +1140,7 @@ Json build_profile_android(const std::filesystem::path &root, std::string_view p
     }
 
     progress::Phase phase("build_android");
-    (void)prepare_profile_ui_observer(root, jdk);
+    (void)prepare_profile_ui_observer(root);
     auto artifact_lease = artifact_receipt.empty()
                                   ? std::unique_ptr<os::FileLock>()
                                   : artifact_reader(root, artifact_receipt, artifact_receipt_pin);
@@ -1150,7 +1148,7 @@ Json build_profile_android(const std::filesystem::path &root, std::string_view p
         if (artifact_receipt.empty()) {
             need(artifact_receipt_pin.empty(), "artifact receipt pin requires receipt");
 
-            return prepare_profile_artifacts(root, profile, offline, jdk, selected);
+            return prepare_profile_artifacts(root, profile, offline, selected);
         }
 
         const auto receipt = validate_profile_artifact_resume(root, profile, artifact_receipt,

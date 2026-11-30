@@ -473,10 +473,8 @@ static Json request_document(const std::filesystem::path &root,
          "SDK selector bounds");
     const std::string exe(os::executable_suffix);
 
-    for (const auto &required : {"build-tools/" + version + "/aapt2" + exe,
-                                 "build-tools/" + version + "/zipalign" + exe}) {
-        need(files.contains(required), "required SDK tool pin missing");
-    }
+    need(files.contains("build-tools/" + version + "/zipalign" + exe),
+         "required SDK tool pin missing");
 
     Json platform = Json::object();
 
@@ -616,6 +614,8 @@ static Json request_document(const std::filesystem::path &root,
         result["tools"]["platform"] = platform;
     }
 
+    // The helper takes every guest Java unit and component resource from the android-java asset
+    // and stops with ANDROID_JAVA_MISSING without it.
     if (!b.guest_java.empty()) {
         need(inside(b.guest_java, root / ".local/toolchains/android-java") &&
                      b.guest_java.filename() == "android-java.zip",
@@ -657,19 +657,8 @@ Json prepare_java_artifacts(const std::filesystem::path &root,
     const auto document = java_preparation_request(root, request);
     path(runtime.jdk);
     const std::string exe(os::executable_suffix);
-    const auto java = runtime.jdk / "bin" / ("java" + exe),
-               javac = runtime.jdk / "bin" / ("javac" + exe);
+    const auto java = runtime.jdk / "bin" / ("java" + exe);
     pinned(java, runtime.java_sha256, 256ULL << 20);
-    path(javac);
-
-    // Without the CI-built guest Java the helper compiles it, which needs javac.
-    if (request.build && request.build->guest_java.empty() &&
-        !std::filesystem::is_regular_file(javac)) {
-        throw VoyemuError("ANDROID_JAVA_ASSET_MISSING",
-                          "the android-java asset cannot be downloaded and the Java runtime has no "
-                          "javac to compile the guest Java; build with --jdk");
-    }
-
     const auto cp = classpath(root, runtime);
     path(destination);
     need(inside(destination, root / ".local") && destination != root / ".local" &&

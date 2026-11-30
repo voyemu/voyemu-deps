@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
         }
 
         if (argc == 4 && std::string_view(argv[1]) == "--cache") {
-            std::cout << materialize_qnx_originals(std::filesystem::canonical(argv[2]), argv[3], {},
+            std::cout << materialize_qnx_originals(std::filesystem::canonical(argv[2]), argv[3],
                                                    true)
                                  .dump()
                       << '\n';
@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
 
         bool reserve_bound = false;
         try {
-            materialize_qnx_originals({}, "fixture", {}, true, (20ULL << 30) + 1);
+            materialize_qnx_originals({}, "fixture", true, (20ULL << 30) + 1);
         } catch (const std::exception &error) {
             reserve_bound = std::string(error.what()).starts_with("QNX_ORIGINALS_RESERVE_BOUND:");
         }
@@ -176,7 +176,7 @@ int main(int argc, char **argv) {
                             {"originals", foreign_originals}});
         bool old_denied = false;
         try {
-            materialize_qnx_originals(root, old_id, {}, true);
+            materialize_qnx_originals(root, old_id, true);
         } catch (const std::exception &e) {
             old_denied = std::string(e.what()).starts_with("QNX_ORIGINALS_PROFILE:");
         }
@@ -203,7 +203,7 @@ int main(int argc, char **argv) {
                                                               {"originals", adapter_originals}});
             std::string error;
             try {
-                materialize_qnx_originals(root, old_id, {}, true);
+                materialize_qnx_originals(root, old_id, true);
             } catch (const std::exception &e) {
                 error = e.what();
             }
@@ -238,7 +238,7 @@ int main(int argc, char **argv) {
         write_private_json(profile / "profile-qnx.json", {{"schema", 1}, {"originals", originals}});
         failed = false;
         try {
-            materialize_qnx_originals(root, "fixture", {}, true);
+            materialize_qnx_originals(root, "fixture", true);
         } catch (const std::exception &error) {
             // The error names the profile and the fetch that imports its update archive.
             failed = std::string(error.what()) ==
@@ -263,7 +263,7 @@ int main(int argc, char **argv) {
         bool passion_missing = false;
         std::string passion_error;
         try {
-            materialize_qnx_originals(root, passion_id, {}, true);
+            materialize_qnx_originals(root, passion_id, true);
         } catch (const std::exception &error) {
             passion_error = error.what();
             passion_missing = passion_error.starts_with("QNX_ORIGINALS_MISSING:");
@@ -283,7 +283,7 @@ int main(int argc, char **argv) {
         write_private_json(passion_directory / "profile-qnx.json", edited);
         passion_missing = false;
         try {
-            materialize_qnx_originals(root, passion_id, {}, true);
+            materialize_qnx_originals(root, passion_id, true);
         } catch (const std::exception &error) {
             passion_error = error.what();
             passion_missing = passion_error.starts_with("QNX_ORIGINALS_MISSING:");
@@ -324,7 +324,7 @@ int main(int argc, char **argv) {
             write_private_json(passion_directory / "profile-qnx.json", bad);
             bool denied = false;
             try {
-                materialize_qnx_originals(root, passion_id, {}, true);
+                materialize_qnx_originals(root, passion_id, true);
             } catch (const std::exception &error) {
                 denied = std::string(error.what()).starts_with("QNX_ORIGINALS_PROFILE:");
             }
@@ -345,7 +345,7 @@ int main(int argc, char **argv) {
         const auto wrong_pin = sha256_file(wrong_cache);
         bool preserved = false;
         try {
-            materialize_qnx_originals(root, passion_id, {}, true);
+            materialize_qnx_originals(root, passion_id, true);
         } catch (const std::exception &error) {
             preserved = std::string(error.what()).starts_with("QNX_ORIGINALS_CACHED_SHA:");
         }
@@ -375,7 +375,7 @@ int main(int argc, char **argv) {
         const auto retained = qnx / "hyp_la.img";
         const auto before = std::filesystem::last_write_time(retained);
         const auto retained_pin = sha256_file(retained);
-        const auto cached = materialize_qnx_originals(root, "fixture", {}, true);
+        const auto cached = materialize_qnx_originals(root, "fixture", true);
 
         if (cached.at("cached") != true || cached.at("originals_materialized") != 0 ||
             std::filesystem::last_write_time(retained) != before) {
@@ -392,7 +392,7 @@ int main(int argc, char **argv) {
                            read_private_json(profile / "profile-qnx.json"));
 
         if (qnx_originals_directory(root, "local-copy") != qnx ||
-            materialize_qnx_originals(root, "local-copy", {}, true).at("cached") != true ||
+            materialize_qnx_originals(root, "local-copy", true).at("cached") != true ||
             std::filesystem::exists(root / ".local/profiles/local-copy")) {
             throw std::runtime_error(
                     "local copy must read reference originals without duplication");
@@ -430,7 +430,7 @@ int main(int argc, char **argv) {
         const auto changed = sha256_file(retained);
         failed = false;
         try {
-            materialize_qnx_originals(root, "fixture", {}, true);
+            materialize_qnx_originals(root, "fixture", true);
         } catch (const std::exception &error) {
             failed = std::string(error.what()).starts_with("QNX_ORIGINALS_CACHED_SHA:");
         }
@@ -455,7 +455,7 @@ int main(int argc, char **argv) {
         }
         failed = false;
         try {
-            materialize_qnx_originals(root, "fixture", {}, true);
+            materialize_qnx_originals(root, "fixture", true);
         } catch (const std::exception &error) {
             failed = std::string(error.what()).starts_with("QNX_ORIGINALS_UPDATE_SHA:");
         }
@@ -491,7 +491,7 @@ int main(int argc, char **argv) {
                             {"originals", originals},
                             {"update", {{"sha256", sha256_file(inputs / "update.zip")}}}});
         const auto retained_time = std::filesystem::last_write_time(retained);
-        const auto imported = materialize_qnx_originals(root, "fixture", {}, true, 0);
+        const auto imported = materialize_qnx_originals(root, "fixture", true, 0);
 
         if (imported.at("native") != true || imported.at("originals_materialized") != 1 ||
             std::filesystem::last_write_time(retained) != retained_time ||

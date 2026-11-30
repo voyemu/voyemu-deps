@@ -141,9 +141,8 @@ int main(int argc, char **argv) try {
     assert(fetched("nested/../owner.zip") == root / "downloads/owner.zip");
     const auto relative_tools =
             parse({"build", "free-11-chinese-20260731-7.3.1", "--reuse-qnx", "../acceptance.json",
-                   "--reuse-qnx-sha256", std::string(64, 'a'), "--jdk", "jdk"});
-    assert(relative_tools.reuse_qnx == root / "acceptance.json" &&
-           relative_tools.jdk == root / "downloads/jdk");
+                   "--reuse-qnx-sha256", std::string(64, 'a')});
+    assert(relative_tools.reuse_qnx == root / "acceptance.json");
     assert(parse({"start", machine.string(), "--provider", "provider.json"}).providers ==
            std::vector<std::filesystem::path>{root / "downloads/provider.json"});
     assert(parse({"test", "--request", "request.json"}).request_file ==

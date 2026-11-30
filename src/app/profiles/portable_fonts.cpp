@@ -113,8 +113,7 @@ std::string corrected_font(const std::filesystem::path &root, const std::string 
 } // namespace
 
 Json export_portable_fonts(const std::filesystem::path &root, const Json &definition,
-                           std::string_view profile, const std::filesystem::path &seed,
-                           const std::filesystem::path &jdk) {
+                           std::string_view profile, const std::filesystem::path &seed) {
     Json resources = Json::object();
 
     if (!definition.contains("fonts")) {
@@ -147,7 +146,7 @@ Json export_portable_fonts(const std::filesystem::path &root, const Json &defini
 
                 if (font.contains("corrected")) {
                     if (!runtime) {
-                        runtime = ensure_java_preparation_tools(root, jdk, true).runtime;
+                        runtime = ensure_java_preparation_tools(root, true).runtime;
                     }
 
                     data = corrected_font(root, data, font.at("corrected"), stage, *runtime);

@@ -15,7 +15,7 @@ namespace voyemu::cli {
 struct Arguments {
     // Empty until a positional profile, a machine path or the internal --profile names one.
     std::string command = "help", profile;
-    std::filesystem::path root, session, request_file, jdk, update, machine_path, build_destination,
+    std::filesystem::path root, session, request_file, update, machine_path, build_destination,
             reuse_qnx, reuse_qnx_source;
     std::string ownership_id, serial, refresh_session, reuse_qnx_sha256, build_target;
     // Normalized at the end of parse; a positional machine directory, a build destination or the
@@ -234,8 +234,6 @@ inline Arguments parse(int argc, char **argv, const std::filesystem::path &execu
             result.reuse_qnx = user_path(next());
         } else if (option == "--reuse-qnx-sha256") {
             result.reuse_qnx_sha256 = next();
-        } else if (option == "--jdk") {
-            result.jdk = user_path(next());
         } else if (option == "--serial") {
             result.serial = next();
         } else if (option == "--verbose") {
@@ -409,10 +407,6 @@ inline Arguments parse(int argc, char **argv, const std::filesystem::path &execu
     if (result.offline && result.command != "deps" && result.command != "fetch" &&
         result.command != "build") {
         throw LocalizedError("CLI_ARGUMENT", "error.offline_scope");
-    }
-
-    if (!result.jdk.empty() && result.command != "build" && result.command != "deps") {
-        throw LocalizedError("CLI_ARGUMENT", "error.jdk_scope");
     }
 
     if (adb_source && result.serial.empty()) {

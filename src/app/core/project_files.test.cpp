@@ -96,19 +96,14 @@ int main(int argc, char **argv) {
                           embedded_project_file_json(layout, 1);
                       }).starts_with("PROJECT_FILE:"),
               "embedded MCU layout without a root");
-        // The javaHelper pin identifies the helper of an installation; a checkout names its
-        // sources.
-        const auto installed = java_helper_source_inputs(root, false),
-                   checkout = java_helper_source_inputs(project, true);
+        // The javaHelper pin identifies the helper of an installation and of a checkout.
+        const auto installed = java_helper_source_inputs(root);
         check(installed.at("asset_sha256") ==
                               embedded_toolchain_manifest().at("javaHelper").at("sha256") &&
-                      !installed.contains("sources") && checkout.contains("sources") &&
-                      installed.at("dependencies") == checkout.at("dependencies") &&
-                      java_helper_source_inputs(project, false) == installed &&
+                      !installed.contains("sources") &&
+                      java_helper_source_inputs(project) == installed &&
                       !installed.contains("libraries_spec_sha256") &&
-                      !installed.contains("tool_pins_sha256") &&
-                      !checkout.contains("libraries_spec_sha256") &&
-                      !checkout.contains("tool_pins_sha256"),
+                      !installed.contains("tool_pins_sha256"),
               "Java helper inputs of an installation and of its checkout");
 
         const auto metadata = root / "metadata-fixture";
@@ -118,12 +113,11 @@ int main(int argc, char **argv) {
         const auto tools = project_file_json(root, "src/prepare/toolchain.json", 256 * 1024);
         put(libraries_file, libraries.dump());
         put(tools_file, tools.dump());
-        check(project_source_checkout(metadata) &&
-                      java_helper_source_inputs(metadata, false) == installed,
+        check(project_source_checkout(metadata) && java_helper_source_inputs(metadata) == installed,
               "asset helper inputs use the same exact external dependency pins in a checkout");
         put(libraries_file, libraries.dump(2) + " \n");
         put(tools_file, tools.dump(2) + " \n");
-        check(java_helper_source_inputs(metadata, false) == installed,
+        check(java_helper_source_inputs(metadata) == installed,
               "metadata whitespace is not an input pin");
         const auto library = "lib/" + libraries.at(0).at("filename").get<std::string>();
         const std::string changed_pin(
@@ -132,12 +126,12 @@ int main(int argc, char **argv) {
         changed["dependencies"][library] = changed_pin;
         libraries[0]["sha256"] = changed_pin;
         put(libraries_file, libraries.dump());
-        check(java_helper_source_inputs(metadata, false) == changed,
+        check(java_helper_source_inputs(metadata) == changed,
               "one external dependency pin changes exactly its helper input");
         libraries[0]["sha256"] = "not-a-sha256";
         put(libraries_file, libraries.dump());
         check(failure([&] {
-                  java_helper_source_inputs(metadata, false);
+                  java_helper_source_inputs(metadata);
               }).starts_with("JAVA_TOOLCHAIN:"),
               "malformed external dependency pins remain rejected");
 

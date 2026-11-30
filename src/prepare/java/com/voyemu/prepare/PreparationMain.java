@@ -843,23 +843,23 @@ public final class PreparationMain {
                             absolute(Json.str(platform, "file")), Json.str(platform, "sha256"));
         }
 
-        // The CI-built guest Java of the android-java asset; without it the helper compiles on a
-        // JDK.
-        if (tools.containsKey("guest_java")) {
-            Map<String, Object> guestJava = Json.obj(tools, "guest_java");
-            GuestJava.use(
-                    pinned.verify(
-                            absolute(Json.str(guestJava, "file")), Json.str(guestJava, "sha256")));
-        }
+        // The guest Java and component resources come only from the CI-built android-java asset;
+        // preparation compiles and links nothing.
+        Failure.require(
+                tools.containsKey("guest_java"),
+                "ANDROID_JAVA_MISSING",
+                "The android-java asset is required",
+                3);
+        Map<String, Object> guestJava = Json.obj(tools, "guest_java");
+        GuestJava.use(
+                pinned.verify(
+                        absolute(Json.str(guestJava, "file")), Json.str(guestJava, "sha256")));
 
         Toolchains selectedTools =
                 new Toolchains(storage, toolchain, sdk, key, certificate, platformOverride);
         List<Path> requiredTools =
                 new ArrayList<>(
-                        List.of(
-                                selectedTools.platform(),
-                                selectedTools.buildTool("aapt2"),
-                                selectedTools.buildTool("zipalign")));
+                        List.of(selectedTools.platform(), selectedTools.buildTool("zipalign")));
 
         for (Path required : requiredTools) {
             Failure.require(

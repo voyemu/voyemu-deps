@@ -6,21 +6,29 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
 /**
  * The android-java recipe: compiles the guest Java units of every public profile and the UI
- * observer with javac and D8 of the JDK it runs on and writes the tree OUTPUT/android-java with
- * KEY/classes*.dex, observer/classes.dex and index.json, which the workflow packs into
- * android-java.zip with the ZIP packer src/dev/package/zip.cmake. The workflow runs it with the
- * pinned JDK; no OEM input is read.
+ * observer with javac and D8 of the JDK it runs on, links the resources of their APK components
+ * with aapt2 and writes the tree OUTPUT/android-java with KEY/classes*.dex, KEY/resources.apk,
+ * observer/classes.dex and index.json, which src/dev/package/android-java.cmake packs into
+ * android-java.zip with the ZIP packer. A fourth argument "local" also includes the profiles marked
+ * local, for an asset that a developer builds and uses only on their own machine. No OEM input is
+ * read.
  */
 public final class GuestJavaRecipe {
     private GuestJavaRecipe() {}
 
     public static void main(String[] args) throws Exception {
-        Failure.require(args.length == 3, "ANDROID_JAVA_RECIPE", "ROOT SDK OUTPUT required", 2);
+        Failure.require(
+                args.length == 3 || (args.length == 4 && args[3].equals("local")),
+                "ANDROID_JAVA_RECIPE",
+                "ROOT SDK OUTPUT [local] required",
+                2);
+        boolean localProfiles = args.length == 4;
         Path root = Path.of(args[0]).toRealPath(),
                 sdk = Path.of(args[1]).toAbsolutePath().normalize(),
                 output = Path.of(args[2]).toAbsolutePath().normalize();
@@ -56,7 +64,7 @@ public final class GuestJavaRecipe {
         Map<String, byte[]> entries = new TreeMap<>();
 
         for (ProfileRegistry.Profile profile : registry.list()) {
-            if (Boolean.TRUE.equals(profile.data().get("local"))) {
+            if (!localProfiles && Boolean.TRUE.equals(profile.data().get("local"))) {
                 continue;
             }
 
@@ -75,8 +83,11 @@ public final class GuestJavaRecipe {
                             },
                             System.err::println);
             int count = 0;
+            Map<String, Path> resources = new TreeMap<>();
+            List<GuestJava.Unit> units = artifacts.guestJavaUnits(resources);
+            putResources(profile, resources, work, index, entries);
 
-            for (GuestJava.Unit unit : artifacts.guestJavaUnits()) {
+            for (GuestJava.Unit unit : units) {
                 String key = GuestJava.key(unit, tools.platform());
 
                 if (index.containsKey(key)) {
@@ -147,6 +158,32 @@ public final class GuestJavaRecipe {
         }
 
         remove(work);
+    }
+
+    // Puts the resource APK of every resource key that the index does not hold yet into entries as
+    // KEY/resources.apk and indexes it with its profile and component.
+    private static void putResources(
+            ProfileRegistry.Profile profile,
+            Map<String, Path> resources,
+            Path work,
+            Map<String, Object> index,
+            Map<String, byte[]> entries)
+            throws Exception {
+        for (var resource : resources.entrySet()) {
+            if (index.containsKey(resource.getKey())) {
+                continue;
+            }
+
+            entries.put(
+                    resource.getKey() + "/resources.apk", Files.readAllBytes(resource.getValue()));
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("profile", profile.id());
+            entry.put(
+                    "resources",
+                    work.relativize(resource.getValue().getParent()).toString().replace('\\', '/'));
+            index.put(resource.getKey(), entry);
+            System.err.println("Linked " + profile.id() + " " + resource.getKey());
+        }
     }
 
     private static void remove(Path path) throws Exception {

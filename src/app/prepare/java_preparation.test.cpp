@@ -831,17 +831,15 @@ int main(int argc, char **argv) {
         const auto tools = specs.at("sdk").at("buildTools").get<std::string>();
         const std::string exe(voyemu::os::executable_suffix);
 
-        for (const auto &name : {"build-tools/" + tools + "/aapt2" + exe,
-                                 "build-tools/" + tools + "/zipalign" + exe}) {
-            b.tool_files[name] = file(b.sdk / name, "pinned fixture SDK file");
-        }
+        const auto zipalign = "build-tools/" + tools + "/zipalign" + exe;
+        b.tool_files[zipalign] = file(b.sdk / zipalign, "pinned fixture SDK file");
 
         b.platform = overlay_root / ".local/java-sdk/platforms/android-34/android.jar";
         b.platform_sha256 = file(b.platform, "pinned fixture platform JAR");
         const auto overlay = java_preparation_request(overlay_root, build);
         check(overlay.at("tools").at("platform").at("file") == b.platform.string() &&
               overlay.at("tools").at("platform").at("sha256") == b.platform_sha256 &&
-              overlay.at("tools").at("files").size() == 2 &&
+              overlay.at("tools").at("files").size() == 1 &&
               !overlay.at("tools").contains("guest_java"));
         // The helper receives the base certificate that the signing pair must match.
         check(overlay.at("tools").at("signing").at("base_certificate_sha256") ==

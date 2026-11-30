@@ -478,10 +478,12 @@ struct MachineStage {
 
 // Exports the Android-side parts of a new machine from the accepted candidate into stage and
 // records them in runtime.
-static void export_android_machine_parts(
-        const std::filesystem::path &root, std::string_view profile, const Json &definition,
-        const Json &candidate, const std::filesystem::path &android, const MachineStage &machine,
-        const std::string &profile_pin, const std::filesystem::path &jdk, Json &runtime) {
+static void export_android_machine_parts(const std::filesystem::path &root,
+                                         std::string_view profile, const Json &definition,
+                                         const Json &candidate,
+                                         const std::filesystem::path &android,
+                                         const MachineStage &machine,
+                                         const std::string &profile_pin, Json &runtime) {
     const auto &stage = machine.stage;
 
     export_built_owned_package(root, profile, candidate, android, stage, runtime,
@@ -525,14 +527,13 @@ static void export_android_machine_parts(
     }
 
     runtime["resources"] = export_portable_resources(root, definition, profile, stage);
-    runtime["resources"].update(export_portable_fonts(root, definition, profile, stage, jdk));
+    runtime["resources"].update(export_portable_fonts(root, definition, profile, stage));
 }
 
 Json finalize_profile_build(const std::filesystem::path &root, std::string_view profile,
                             const MachineIdentity &machine, const std::filesystem::path &android,
                             const std::filesystem::path &qnx_file, const std::string &qnx_pin,
-                            bool reuse_qnx, const std::filesystem::path &reuse_qnx_source,
-                            const std::filesystem::path &jdk) {
+                            bool reuse_qnx, const std::filesystem::path &reuse_qnx_source) {
     const auto artifact_lease = candidate_artifact_reader(root, android);
 
     if (std::filesystem::exists(build_target(root, profile, machine)) &&
@@ -622,7 +623,7 @@ Json finalize_profile_build(const std::filesystem::path &root, std::string_view 
     }
 
     export_android_machine_parts(root, profile, definition, candidate, android, built, profile_pin,
-                                 jdk, runtime);
+                                 runtime);
 
     if (!reused_qnx.is_null()) {
         write_private_json(stage / "build-provenance.json", {{"schema", 1}, {"qnx", reused_qnx}});
@@ -658,8 +659,7 @@ Json finalize_profile_build(const std::filesystem::path &root, std::string_view 
 Json finalize_android_profile_build(const std::filesystem::path &root, std::string_view profile,
                                     const MachineIdentity &machine,
                                     const std::filesystem::path &android,
-                                    const std::string &receipt_pin,
-                                    const std::filesystem::path &jdk) {
+                                    const std::string &receipt_pin) {
     const auto artifact_lease = candidate_artifact_reader(root, android);
 
     if (std::filesystem::exists(build_target(root, profile, machine)) &&
@@ -714,7 +714,7 @@ Json finalize_android_profile_build(const std::filesystem::path &root, std::stri
     }
 
     export_android_machine_parts(root, profile, definition, candidate, android, built, profile_pin,
-                                 jdk, runtime);
+                                 runtime);
     write_private_json(stage / "runtime.json", runtime);
     need(sha256_bytes(authoring_profile_bytes(root, profile, selected)) == authoring_pin &&
                  hash(receipt, 1 << 20) == receipt_pin,
@@ -850,6 +850,12 @@ Json profile_frontend_bindings(const std::filesystem::path &root, std::string_vi
 }
 
 namespace {
+// The installed android-java asset, which deps or build downloads; this step never downloads and
+// stops with DOWNLOAD_OFFLINE without the cached asset.
+std::filesystem::path installed_android_java(const std::filesystem::path &root) {
+    return install_android_java(root, embedded_toolchain_manifest().at("androidJava"), true, 0);
+}
+
 // The observer sources and host tests of a source checkout by name and SHA-256. An installation
 // has no sources: it takes the observer sources that the index of its android-java asset names,
 // since the androidJava pin identifies that observer, and no host tests.
@@ -858,14 +864,7 @@ std::pair<Json, Json> observer_inventory(const std::filesystem::path &root) {
 
     if (!project_source_checkout(root)) {
         const auto &pin = embedded_toolchain_manifest().at("androidJava");
-        const auto asset = install_android_java(root, pin, true, 0);
-
-        if (asset.empty()) {
-            throw VoyemuError("ANDROID_JAVA_ASSET_MISSING",
-                              "the android-java asset with the UI observer is not installed; run "
-                              "deps");
-        }
-
+        const auto asset = installed_android_java(root);
         const auto index = Json::parse(read_pinned_zip_entry(
                 asset, pin.at("sha256").get<std::string>(), "index.json", 16 << 20));
         need(index.contains("observer") && index.at("observer").contains("sources"),
@@ -931,19 +930,19 @@ Json cached_profile_ui_observer(const std::filesystem::path &root) {
                      digest(record.at("sha256")),
              "observer runtime receipt schema differs");
         const auto &inputs = record.at("inputs");
-        // A compiled observer names its compilers; one from android-java names that asset.
-        const bool asset = inputs.is_object() &&
-                           inputs.value("host_test_policy", Json()) == "android-java-v1";
-        need(inputs.is_object() && inputs.size() == (asset ? 8U : 9U) && inputs.at("schema") == 1 &&
-                     inputs.at("min_api") == 28 &&
-                     (asset || inputs.at("host_test_policy") == "assertions-enabled-v1") &&
-                     sha256_bytes(inputs.dump()) == name,
-             "observer compiler receipt fingerprint differs");
 
-        for (const auto *field :
-             asset ? std::vector<const char *>{"java", "android_java", "platform"}
-                   : std::vector<const char *>{"java", "javac", "platform", "dexer"}) {
-            need(digest(inputs.at(field)), "observer compiler provenance pin missing");
+        // The observer comes only from android-java; a receipt of an observer compiled by an
+        // earlier launcher names its compilers and is not used.
+        if (!inputs.is_object() || inputs.value("host_test_policy", Json()) != "android-java-v1") {
+            continue;
+        }
+
+        need(inputs.size() == 8U && inputs.at("schema") == 1 && inputs.at("min_api") == 28 &&
+                     sha256_bytes(inputs.dump()) == name,
+             "observer receipt fingerprint differs");
+
+        for (const auto *field : {"java", "android_java", "platform"}) {
+            need(digest(inputs.at(field)), "observer provenance pin missing");
         }
 
         if (inputs.at("sources") != sources || inputs.at("test_sources") != tests) {
@@ -960,8 +959,7 @@ Json cached_profile_ui_observer(const std::filesystem::path &root) {
     return selected;
 }
 
-Json prepare_profile_ui_observer(const std::filesystem::path &root,
-                                 const std::filesystem::path &jdk) {
+Json prepare_profile_ui_observer(const std::filesystem::path &root) {
     ordinary(root);
     const auto cached = cached_profile_ui_observer(root);
 
@@ -969,54 +967,21 @@ Json prepare_profile_ui_observer(const std::filesystem::path &root,
         return cached;
     }
 
-    const auto tools = ensure_java_preparation_tools(root, jdk, true);
-    const auto java = tools.runtime.jdk / ("bin/java" + exe()),
-               javac = tools.runtime.jdk / ("bin/javac" + exe()),
-               dexer = tools.runtime.helper.parent_path() / "lib/d8.jar";
-    // Without javac, as on the Java runtime of preparation, or without the observer sources of a
-    // source checkout, the observer comes from android-java.
-    const bool compiler = std::filesystem::is_regular_file(javac) && project_source_checkout(root);
-    std::filesystem::path guest_java;
-
-    if (!compiler) {
-        guest_java = install_android_java(root, embedded_toolchain_manifest().at("androidJava"),
-                                          true, 0);
-
-        if (guest_java.empty()) {
-            throw VoyemuError("ANDROID_JAVA_ASSET_MISSING",
-                              "the android-java asset is not installed and the Java runtime has no "
-                              "javac for the UI observer; run deps or build with --jdk");
-        }
-    }
-
-    Json inputs = compiler ? Json{{"schema", 1},
-                                  {"min_api", 28},
-                                  {"java", hash(java, 512ULL << 20)},
-                                  {"javac", hash(javac, 512ULL << 20)},
-                                  {"platform", tools.platform_sha256},
-                                  {"dexer", java_toolchain_input_sha256(dexer, 128ULL << 20)},
-                                  {"sources", Json::object()}}
-                           : Json{{"schema", 1},
-                                  {"min_api", 28},
-                                  {"java", hash(java, 512ULL << 20)},
-                                  {"android_java", hash(guest_java, 256ULL << 20)},
-                                  {"platform", tools.platform_sha256},
-                                  {"sources", Json::object()}};
+    // The observer comes only from the CI-built android-java asset.
+    const auto tools = ensure_java_preparation_tools(root, true);
+    const auto java = tools.runtime.jdk / ("bin/java" + exe());
+    const auto guest_java = installed_android_java(root);
+    Json inputs = {{"schema", 1},
+                   {"min_api", 28},
+                   {"java", hash(java, 512ULL << 20)},
+                   {"android_java", hash(guest_java, 256ULL << 20)},
+                   {"platform", tools.platform_sha256},
+                   {"sources", Json::object()}};
     const auto [observer_sources, observer_tests] = observer_inventory(root);
-    std::vector<std::filesystem::path> sources, host_tests;
     inputs["sources"] = observer_sources;
     inputs["test_sources"] = observer_tests;
     // The android-java workflow does not run the host tests; CTest guest_android_api_java does.
-    inputs["host_test_policy"] = compiler ? "assertions-enabled-v1" : "android-java-v1";
-
-    for (auto at = observer_sources.begin(); at != observer_sources.end(); ++at) {
-        sources.push_back(root / "src/guest/android/api" / at.key());
-    }
-
-    for (auto at = observer_tests.begin(); at != observer_tests.end(); ++at) {
-        host_tests.push_back(root / "src/guest/android/api" / at.key());
-    }
-
+    inputs["host_test_policy"] = "android-java-v1";
     const auto fingerprint = sha256_bytes(inputs.dump());
     const auto folder = root / ".local/toolchains/ui-observer" / fingerprint,
                receipt = folder / "observer.json", dex = folder / "classes.dex";
@@ -1048,157 +1013,29 @@ Json prepare_profile_ui_observer(const std::filesystem::path &root,
         }
     } cleanup{stage};
 
-    if (!compiler) {
-        const auto archive = inputs.at("android_java").get<std::string>();
-        const auto index =
-                Json::parse(read_pinned_zip_entry(guest_java, archive, "index.json", 16 << 20));
+    const auto archive = inputs.at("android_java").get<std::string>();
+    const auto index =
+            Json::parse(read_pinned_zip_entry(guest_java, archive, "index.json", 16 << 20));
 
-        if (!index.contains("observer") ||
-            index.at("observer").value("sources", Json()) != inputs.at("sources")) {
-            throw VoyemuError("ANDROID_JAVA_MISSING",
-                              "the android-java asset has no UI observer of these sources; "
-                              "install the asset built from them or build with --jdk");
-        }
-
-        const auto dex = read_pinned_zip_entry(guest_java, archive, "observer/classes.dex",
-                                               8 << 20);
-        {
-            std::ofstream out(stage / "classes.dex", std::ios::binary);
-            out.write(dex.data(), static_cast<std::streamsize>(dex.size()));
-            out.close();
-            need(bool(out), "observer DEX write failed");
-        }
-        write_private_json(stage / "observer.json",
-                           {{"schema", 1},
-                            {"kind", "owned-api28-ui-observer"},
-                            {"inputs", inputs},
-                            {"sha256", hash(stage / "classes.dex", 8 << 20)}});
-        publish(stage, folder);
-
-        return verify();
+    if (!index.contains("observer") ||
+        index.at("observer").value("sources", Json()) != inputs.at("sources")) {
+        throw VoyemuError("ANDROID_JAVA_MISSING",
+                          "the android-java asset has no UI observer of these sources; install "
+                          "the asset built from them");
     }
 
-    ensure_private_directory(stage / "classes");
-    ensure_private_directory(stage / "dex");
-    ensure_private_directory(root / ".local/build/tmp");
-    auto run = [&](const std::filesystem::path &tool, std::vector<std::string> args) {
-        ProcessSpec command;
-        command.executable = tool;
-        command.arguments = std::move(args);
-        command.directory = root;
-        command.environment = {{"JAVA_HOME", tools.runtime.jdk.string()},
-                               {"TMPDIR", (root / ".local/build/tmp").string()},
-                               {"TMP", (root / ".local/build/tmp").string()},
-                               {"TEMP", (root / ".local/build/tmp").string()}};
-        const auto result = execute(command, 60000, 128 * 1024);
-        need(!result.timed_out && result.exit_code == 0,
-             ("observer compiler failed: " + result.output).c_str());
-    };
-    std::vector<std::string> args = {"-J-Djava.io.tmpdir=" + (root / ".local/build/tmp").string(),
-                                     "--release",
-                                     "8",
-                                     "-classpath",
-                                     tools.platform.string(),
-                                     "-d",
-                                     (stage / "classes").string()};
-
-    for (const auto &file : sources) {
-        args.push_back(file.string());
+    const auto observer = read_pinned_zip_entry(guest_java, archive, "observer/classes.dex",
+                                                8 << 20);
+    {
+        std::ofstream out(stage / "classes.dex", std::ios::binary);
+        out.write(observer.data(), static_cast<std::streamsize>(observer.size()));
+        out.close();
+        need(bool(out), "observer DEX write failed");
     }
-
-    run(javac, args);
-    ensure_private_directory(stage / "test-classes");
-#ifdef _WIN32
-    const std::string class_separator = ";";
-#else
-    const std::string class_separator = ":";
-#endif
-    args = {"-J-Djava.io.tmpdir=" + (root / ".local/build/tmp").string(),
-            "--release",
-            "8",
-            "-classpath",
-            (stage / "classes").string() + class_separator + tools.platform.string(),
-            "-d",
-            (stage / "test-classes").string()};
-
-    for (const auto &file : host_tests) {
-        args.push_back(file.string());
-    }
-
-    run(javac, args);
-
-    for (const auto &file : host_tests) {
-        run(java,
-            {"-ea", "-Djava.io.tmpdir=" + (root / ".local/build/tmp").string(), "-cp",
-             (stage / "test-classes").string() + class_separator + (stage / "classes").string(),
-             "com.voyemu.api." + file.stem().string()});
-    }
-
-    args = {"-Djava.io.tmpdir=" + (root / ".local/build/tmp").string(),
-            "-cp",
-            dexer.string(),
-            "com.android.tools.r8.D8",
-            "--min-api",
-            "28",
-            "--lib",
-            tools.platform.string(),
-            "--output",
-            (stage / "dex").string()};
-    std::vector<std::string> classes;
-
-    for (const auto &entry : std::filesystem::recursive_directory_iterator(stage / "classes")) {
-        ordinary(entry.path());
-
-        if (entry.is_regular_file() && entry.path().extension() == ".class") {
-            classes.push_back(entry.path().string());
-        }
-    }
-
-    std::sort(classes.begin(), classes.end());
-    need(!classes.empty() && classes.size() <= 512, "bounded observer classes required");
-    args.insert(args.end(), classes.begin(), classes.end());
-    run(java, args);
-    need(hash(java, 512ULL << 20) == inputs.at("java").get<std::string>() &&
-                 hash(javac, 512ULL << 20) == inputs.at("javac").get<std::string>() &&
-                 java_toolchain_input_sha256(tools.platform, 128ULL << 20) ==
-                         inputs.at("platform").get<std::string>() &&
-                 java_toolchain_input_sha256(dexer, 128ULL << 20) ==
-                         inputs.at("dexer").get<std::string>(),
-         "observer compiler inputs changed");
-
-    for (const auto &file : sources) {
-        need(hash(file, 1 << 20) ==
-                     inputs.at("sources").at(file.filename().string()).get<std::string>(),
-             "observer source changed during compilation");
-    }
-
-    for (const auto &file : host_tests) {
-        need(hash(file, 1 << 20) ==
-                     inputs.at("test_sources").at(file.filename().string()).get<std::string>(),
-             "observer host test changed during preparation");
-    }
-
-    std::size_t source_count = 0;
-
-    for (const auto &entry : std::filesystem::directory_iterator(root / "src/guest/android/api")) {
-        if (entry.path().extension() == ".java" &&
-            !entry.path().filename().string().ends_with("Test.java")) {
-            ++source_count;
-            need(inputs.at("sources").contains(entry.path().filename().string()),
-                 "observer source inventory changed");
-        }
-    }
-
-    need(source_count == sources.size(), "observer source inventory changed");
-    std::filesystem::rename(stage / "dex/classes.dex", stage / "classes.dex");
-    const auto pin = hash(stage / "classes.dex", 8 << 20);
-    std::filesystem::remove_all(stage / "classes");
-    std::filesystem::remove_all(stage / "dex");
-    std::filesystem::remove_all(stage / "test-classes");
     write_private_json(stage / "observer.json", {{"schema", 1},
                                                  {"kind", "owned-api28-ui-observer"},
                                                  {"inputs", inputs},
-                                                 {"sha256", pin}});
+                                                 {"sha256", hash(stage / "classes.dex", 8 << 20)}});
     publish(stage, folder);
 
     return verify();

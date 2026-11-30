@@ -1948,15 +1948,37 @@ static void observer_cache_checks(const std::filesystem::path &stage) {
         throw std::runtime_error("absent observer cache accepted");
     }
 
+    // An observer that an earlier launcher compiled names its compilers; it is never used.
+    const Json compiled = {{"schema", 1},
+                           {"min_api", 28},
+                           {"java", std::string(64, '1')},
+                           {"javac", std::string(64, '2')},
+                           {"platform", std::string(64, '3')},
+                           {"dexer", std::string(64, '4')},
+                           {"sources", {{"Observer.java", sha256_file(source)}}},
+                           {"test_sources", {{"ObserverTest.java", sha256_file(test)}}},
+                           {"host_test_policy", "assertions-enabled-v1"}};
+    const auto compiled_folder = root / ".local/toolchains/ui-observer" /
+                                 sha256_bytes(compiled.dump());
+    put(compiled_folder / "classes.dex", "compiled observer DEX fixture");
+    write_private_json(compiled_folder / "observer.json",
+                       {{"schema", 1},
+                        {"kind", "owned-api28-ui-observer"},
+                        {"inputs", compiled},
+                        {"sha256", sha256_file(compiled_folder / "classes.dex")}});
+
+    if (!cached_profile_ui_observer(root).empty()) {
+        throw std::runtime_error("a compiled observer was used");
+    }
+
     Json inputs = {{"schema", 1},
                    {"min_api", 28},
                    {"java", std::string(64, '1')},
-                   {"javac", std::string(64, '2')},
+                   {"android_java", std::string(64, '2')},
                    {"platform", std::string(64, '3')},
-                   {"dexer", std::string(64, '4')},
                    {"sources", {{"Observer.java", sha256_file(source)}}},
                    {"test_sources", {{"ObserverTest.java", sha256_file(test)}}},
-                   {"host_test_policy", "assertions-enabled-v1"}};
+                   {"host_test_policy", "android-java-v1"}};
     const auto folder = root / ".local/toolchains/ui-observer" / sha256_bytes(inputs.dump()),
                dex = folder / "classes.dex", receipt = folder / "observer.json";
     put(dex, "synthetic observer DEX fixture");
@@ -1987,7 +2009,7 @@ static void observer_cache_checks(const std::filesystem::path &stage) {
     rejects_cache();
     put(dex, "synthetic observer DEX fixture");
     auto malformed = record;
-    malformed["inputs"]["javac"] = "missing";
+    malformed["inputs"]["android_java"] = "missing";
     write_private_json(receipt, malformed);
     rejects_cache();
     write_private_json(receipt, record);
@@ -2257,12 +2279,11 @@ static void api30_publication_checks(const std::filesystem::path &stage, bool ol
             {"schema", 1},
             {"min_api", 28},
             {"java", std::string(64, '1')},
-            {"javac", std::string(64, '2')},
+            {"android_java", std::string(64, '2')},
             {"platform", std::string(64, '3')},
-            {"dexer", std::string(64, '4')},
             {"sources", {{"Observer.java", sha256_file(observer_source)}}},
             {"test_sources", {{"ObserverTest.java", sha256_file(observer_test)}}},
-            {"host_test_policy", "assertions-enabled-v1"}};
+            {"host_test_policy", "android-java-v1"}};
     const auto observer_cache = root / ".local/toolchains/ui-observer" /
                                 sha256_bytes(observer_inputs.dump());
     ensure_private_directory(observer_cache);
@@ -2909,12 +2930,11 @@ static void qnx_reuse_checks(const std::filesystem::path &stage) {
             {"schema", 1},
             {"min_api", 28},
             {"java", std::string(64, '1')},
-            {"javac", std::string(64, '2')},
+            {"android_java", std::string(64, '2')},
             {"platform", std::string(64, '3')},
-            {"dexer", std::string(64, '4')},
             {"sources", {{"Observer.java", sha256_file(observer_source)}}},
             {"test_sources", {{"ObserverTest.java", sha256_file(observer_test)}}},
-            {"host_test_policy", "assertions-enabled-v1"}};
+            {"host_test_policy", "android-java-v1"}};
     const auto observer_cache = root / ".local/toolchains/ui-observer" /
                                 sha256_bytes(observer_inputs.dump());
     ensure_private_directory(observer_cache);
@@ -3642,7 +3662,7 @@ int main(int argc, char **argv) {
 
         if (argc == 6 && std::string_view(argv[1]) == "--resume-android") {
             std::cout << build_profile_android(std::filesystem::canonical(argv[2]), argv[3],
-                                               machine_identity(argv[3], {}), true, {}, {},
+                                               machine_identity(argv[3], {}), true, {},
                                                std::filesystem::canonical(argv[4]), argv[5])
                                  .dump()
                       << '\n';
@@ -3671,15 +3691,13 @@ int main(int argc, char **argv) {
             return 0;
         }
 
-        if ((argc == 7 || argc == 8) && std::string_view(argv[1]) == "--finalize-reused-qnx") {
+        if (argc == 7 && std::string_view(argv[1]) == "--finalize-reused-qnx") {
             const auto root = std::filesystem::canonical(argv[2]);
             std::cout << finalize_profile_build(root, qnx_reuse_profile,
                                                 machine_identity(qnx_reuse_profile, ""),
                                                 std::filesystem::canonical(argv[3]),
                                                 std::filesystem::canonical(argv[4]), argv[5], true,
-                                                std::filesystem::canonical(argv[6]),
-                                                argc == 8 ? std::filesystem::canonical(argv[7])
-                                                          : std::filesystem::path{})
+                                                std::filesystem::canonical(argv[6]))
                                  .dump()
                       << '\n';
 
@@ -3726,14 +3744,12 @@ int main(int argc, char **argv) {
             return 0;
         }
 
-        if ((argc == 7 || argc == 8) && std::string_view(argv[1]) == "--finalize-android") {
+        if (argc == 7 && std::string_view(argv[1]) == "--finalize-android") {
             const auto root = std::filesystem::canonical(argv[2]),
                        candidate = std::filesystem::absolute(argv[4]);
-            const auto jdk = argc == 8 ? std::filesystem::canonical(argv[7])
-                                       : std::filesystem::path{};
             std::cout << finalize_android_profile_build(root, argv[3],
                                                         machine_identity(argv[3], argv[6]),
-                                                        candidate, argv[5], jdk)
+                                                        candidate, argv[5])
                                  .dump()
                       << '\n';
 
@@ -3871,48 +3887,6 @@ int main(int argc, char **argv) {
             return 0;
         }
 
-        if (argc == 5 && std::string_view(argv[1]) == "--observer-explicit-jdk") {
-            const auto root = std::filesystem::canonical(argv[2]),
-                       jdk = std::filesystem::canonical(argv[4]);
-
-            if (const auto *home = std::getenv("JAVA_HOME"); home && *home) {
-                throw std::runtime_error("explicit JDK regression requires unset JAVA_HOME");
-            }
-
-            if (!cached_profile_ui_observer(root).empty()) {
-                throw std::runtime_error("explicit JDK regression requires a cold observer cache");
-            }
-
-            bool reached_artifacts = false;
-            try {
-                (void)build_profile_android(root, argv[3], machine_identity(argv[3], {}), true, jdk,
-                                            {}, {}, "observer-dispatch-boundary");
-            } catch (const std::exception &error) {
-                if (std::string_view(error.what()) !=
-                    "PROFILE_BUILD: artifact receipt pin requires receipt") {
-                    throw;
-                }
-
-                reached_artifacts = true;
-            }
-
-            const auto observer = cached_profile_ui_observer(root);
-
-            if (!reached_artifacts || observer.empty() ||
-                observer.at("sha256").get<std::string>() !=
-                        sha256_file(observer.at("dex").get<std::string>())) {
-                throw std::runtime_error("explicit JDK build dispatch did not prepare observer");
-            }
-
-            if (prepare_profile_ui_observer(root) != observer) {
-                throw std::runtime_error("ready observer cache rediscovered a JVM");
-            }
-
-            std::cout << observer.dump() << '\n';
-
-            return 0;
-        }
-
         if (argc == 3 && std::string(argv[1]) == "--observer") {
             const auto root = std::filesystem::absolute(argv[2]);
             const auto first = prepare_profile_ui_observer(root),
@@ -4018,7 +3992,7 @@ int main(int argc, char **argv) {
             bool attempted = false;
             try {
                 build_profile(root, unprepared_id,
-                              machine_identity(unprepared_id, "unprepared-a11"), true, {}, {}, full,
+                              machine_identity(unprepared_id, "unprepared-a11"), true, {}, full,
                               true);
             } catch (const std::exception &error) {
                 const std::string_view text = error.what();
@@ -4036,7 +4010,7 @@ int main(int argc, char **argv) {
             bool denied = false;
             try {
                 build_profile(root, unprepared_id,
-                              machine_identity(unprepared_id, "unprepared-a11"), true, {}, {},
+                              machine_identity(unprepared_id, "unprepared-a11"), true, {},
                               roles.first, roles.second);
             } catch (const std::exception &error) {
                 denied = std::string_view(error.what()).starts_with("PROFILE_BUILD:");
@@ -4380,11 +4354,11 @@ int main(int argc, char **argv) {
             try {
                 if (full) {
                     build_profile(isolated, qinggan09_profile(),
-                                  machine_identity(qinggan09_profile(), alternate), true, {}, {});
+                                  machine_identity(qinggan09_profile(), alternate), true, {});
                 } else {
                     build_profile_android(isolated, qinggan09_profile(),
                                           machine_identity(qinggan09_profile(), alternate), true,
-                                          {}, {});
+                                          {});
                 }
             } catch (const std::exception &error) {
                 refused = std::string(error.what()).starts_with("PROFILE_BUILD: machine ") &&

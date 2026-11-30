@@ -390,7 +390,7 @@ static void owner_fetch_sequence(const std::filesystem::path &project) {
                                    root / ".local/toolchains/downloads/native" / (pin + ".blob"));
     }
 
-    const auto imported = fetch_native_inputs(root, "owner-sequence", true, "", 0, {}, zip);
+    const auto imported = fetch_native_inputs(root, "owner-sequence", true, "", 0, zip);
     const auto &acquired = imported.at("owner_update");
     const auto owner_proof = read_private_json(destination / "owner-inputs.json");
     check(!acquired.contains("profile_sha256") && !acquired.contains("qnx_profile_sha256") &&
@@ -429,8 +429,7 @@ static void owner_fetch_sequence(const std::filesystem::path &project) {
                           sha256_file(destination / "owner-inputs.json") &&
                   ordinary.at("frame_verified") == false,
           "ordinary offline fetch dropped verified acquisition binding");
-    check(fetch_native_inputs(root, "owner-sequence", true, "", 0, {}, zip)
-                                  .at("owner_inputs_sha256") ==
+    check(fetch_native_inputs(root, "owner-sequence", true, "", 0, zip).at("owner_inputs_sha256") ==
                           ordinary.at("owner_inputs_sha256") &&
                   cache_file_identity(destination / "originals/own.jar") == old_id &&
                   cache_file_identity(destination / "owner-inputs.json") == owner_id,
@@ -456,17 +455,17 @@ static void owner_fetch_sequence(const std::filesystem::path &project) {
         out << "x86-archive";
     }
     const auto owner_inventory_pin = sha256_file(destination / "native-inputs.json");
-    const auto x86 = fetch_native_inputs(root, "owner-sequence", true, "", 0, {}, {}, "x86");
+    const auto x86 = fetch_native_inputs(root, "owner-sequence", true, "", 0, {}, "x86");
     check(x86.at("android_archive").at("sha256") == x86_pin && x86.contains("qnx") &&
                   sha256_file(destination / "native-inputs.json") == owner_inventory_pin &&
-                  fetch_native_inputs(root, "owner-sequence", true, "", 0, {}, zip)
+                  fetch_native_inputs(root, "owner-sequence", true, "", 0, zip)
                                   .at("owner_update")
                                   .at("cached") == true,
           "preparing x86 leaves the shared owner import reusable");
-    const auto arm = fetch_native_inputs(root, "owner-sequence", true, "", 0, {}, {}, "arm");
+    const auto arm = fetch_native_inputs(root, "owner-sequence", true, "", 0, {}, "arm");
     check(arm.at("android_archive").at("sha256") == definition.at("android").at("sha256") &&
                   arm.contains("qnx") &&
-                  fetch_native_inputs(root, "owner-sequence", true, "", 0, {}, zip)
+                  fetch_native_inputs(root, "owner-sequence", true, "", 0, zip)
                                   .at("owner_update")
                                   .at("cached") == true &&
                   cache_file_identity(destination / "owner-inputs.json") == owner_id,
@@ -1269,7 +1268,7 @@ int main(int argc, char **argv) {
         std::filesystem::remove(private_originals.parent_path());
         bool conflicting = false;
         try {
-            fetch_native_inputs(root, "fixture", false, "vehicle", 0, {}, root / "owner.zip");
+            fetch_native_inputs(root, "fixture", false, "vehicle", 0, root / "owner.zip");
         } catch (const std::exception &error) {
             conflicting = std::string_view(error.what()).starts_with("FETCH_UPDATE:");
         }
@@ -1648,7 +1647,7 @@ int main(int argc, char **argv) {
               "exact acquisition cache reused");
         bool next_offline = false;
         try {
-            fetch_native_inputs(root, "archive-fixture", true, "", 0, {}, zip);
+            fetch_native_inputs(root, "archive-fixture", true, "", 0, zip);
         } catch (const std::exception &error) {
             next_offline = std::string_view(error.what()).starts_with("DOWNLOAD_OFFLINE:");
         }

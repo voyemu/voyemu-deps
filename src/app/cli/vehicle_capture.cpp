@@ -147,8 +147,7 @@ Json native_qnx_originals(const std::filesystem::path &root, std::string_view pr
 } // namespace
 
 Json materialize_qnx_originals(const std::filesystem::path &root, std::string_view profile,
-                               const std::filesystem::path &jdk, bool offline,
-                               std::uint64_t reserve_bytes) {
+                               bool offline, std::uint64_t reserve_bytes) {
     if (reserve_bytes > (20ULL << 30)) {
         throw VoyemuError("QNX_ORIGINALS_RESERVE_BOUND", "reserve exceeds production bound");
     }
@@ -304,7 +303,7 @@ Json materialize_qnx_originals(const std::filesystem::path &root, std::string_vi
     }
 
     const auto archive_pin = sha256_file(archive);
-    const auto tools = ensure_java_preparation_tools(root, jdk, offline);
+    const auto tools = ensure_java_preparation_tools(root, offline);
     const auto cp = java_preparation_classpath(root, tools.runtime);
     const std::string suffix(os::executable_suffix);
     const auto java = tools.runtime.jdk / "bin" / ("java" + suffix),
@@ -376,8 +375,7 @@ void detail::run_vehicle_capture_helper(const ProcessSpec &command,
 }
 
 Json capture_vehicle_inputs(const std::filesystem::path &root, std::string_view profile,
-                            const std::string &serial, const std::filesystem::path &jdk,
-                            bool offline) {
+                            const std::string &serial, bool offline) {
     if (!root.is_absolute() || std::filesystem::canonical(root) != root ||
         !valid_profile_name(profile) || offline || serial.starts_with("emulator-") ||
         !std::regex_match(serial, std::regex(R"(^[A-Za-z0-9][A-Za-z0-9_.:-]*$)"))) {
@@ -399,7 +397,7 @@ Json capture_vehicle_inputs(const std::filesystem::path &root, std::string_view 
 
     const auto capture_pin = sha256_file(capture), draft_pin = sha256_file(draft);
     install_native_dependencies(root, offline);
-    const auto tools = ensure_java_preparation_tools(root, jdk, offline);
+    const auto tools = ensure_java_preparation_tools(root, offline);
     const auto classpath = java_preparation_classpath(root, tools.runtime);
     const std::string suffix(os::executable_suffix);
     const auto adb = tools.sdk / "platform-tools" / ("adb" + suffix),

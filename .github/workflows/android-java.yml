@@ -1,6 +1,8 @@
-# Own guest Java of the profiles for preparation. A tag android-java-<sha8> compiles every guest Java unit
-# of every profile twice with javac and D8 of the pinned JDK and build tools, checks android-java.zip against
-# the androidJava pin in src/app/toolchain.json and publishes it as the release asset that preparation reads.
+# Own guest Java and component resources of the profiles for preparation. A tag android-java-<sha8> runs
+# src/dev/package/android-java.cmake twice: javac and D8 of the pinned JDK and build tools compile every guest
+# Java unit of every profile and aapt2 links the resources of every APK component. The job checks
+# android-java.zip against the androidJava pin in src/app/toolchain.json and publishes it as the release asset
+# that preparation reads.
 name: android-java
 
 on:
@@ -33,22 +35,15 @@ jobs:
               with:
                   set: linux
                   fixture-inputs: 'true'
-            # The recipe is GuestJavaRecipe of the preparation helper sources.
-            - name: Compile the recipe
-              run: |
-                  out=.local/build/android-java
-                  javac -J-Xmx1g --release 25 -encoding UTF-8 -proc:none -nowarn \
-                      -cp ".local/toolchains/java/libraries/*:.local/toolchains/java-sdk/build-tools/36.1.0/lib/*" \
-                      -d "$out/classes" $(find src/prepare/java -name '*.java' | sort)
+            # The recipe of developers: GuestJavaRecipe of the preparation helper sources and the ZIP packer.
             - name: Build the guest Java twice
               run: |
                   out="$PWD/.local/build/android-java"
+                  mkdir -p "$out"
                   # Each retry reuses the recipe's SHA256-verified download cache on this runner.
                   for copy in asset repeat; do
                       for delay in 30 60 120 0; do
-                          if java -Xmx1g -cp "$out/classes:.local/toolchains/java/libraries/*:.local/toolchains/java-sdk/build-tools/36.1.0/lib/*" \
-                              com.voyemu.prepare.GuestJavaRecipe "$PWD" "$PWD/.local/toolchains/java-sdk" "$out/$copy" \
-                              > "$out/recipe.log" 2>&1; then
+                          if cmake "-DOUTPUT=$out/$copy" -P src/dev/package/android-java.cmake > "$out/recipe.log" 2>&1; then
                               cat "$out/recipe.log"
                               break
                           else
@@ -58,14 +53,9 @@ jobs:
                           if [[ "$delay" == 0 ]] || ! grep -Fxq 'Exception in thread "main" com.voyemu.prepare.Failure: Pinned download returned HTTP 429' "$out/recipe.log"; then
                               exit "$status"
                           fi
-                          rmdir "$out/$copy"
                           echo "Pinned download returned HTTP 429. Retrying in $delay seconds."
                           sleep "$delay"
                       done
-                      # The ZIP packer of every published ZIP, with the 7-Zip of the linux set.
-                      cmake "-DINPUT=$out/$copy/android-java" "-DOUTPUT=$out/$copy/android-java.zip" \
-                          -P src/dev/package/zip.cmake
-                      rm -r "$out/$copy/android-java"
                   done
                   diff -r "$out/asset" "$out/repeat"
             - name: Check the guest Java against the pin
@@ -99,5 +89,5 @@ jobs:
                   TAG: ${{ needs.build.outputs.tag }}
               run: |
                   gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --title "$TAG" \
-                      --notes "Guest Java of the profiles compiled at $GITHUB_SHA by GuestJavaRecipe with javac of the pinned JDK and D8 of the pinned build tools against the pinned android.jar; no OEM input. android-java.zip holds <unit-key>/classes*.dex and index.json." \
+                      --notes "Guest Java and component resources of the profiles built at $GITHUB_SHA by src/dev/package/android-java.cmake with javac of the pinned JDK, D8 and aapt2 of the pinned build tools against the pinned android.jar; no OEM input. android-java.zip holds <unit-key>/classes*.dex, <resource-key>/resources.apk, observer/classes.dex and index.json." \
                       asset/*

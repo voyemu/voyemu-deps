@@ -73,6 +73,71 @@ public final class GuestJavaTest {
             GuestJava.use(null);
         }
 
+        // The resource APK of a component comes from the asset by the key of its resource inputs.
+        Path component = work.resolve("component");
+        Files.createDirectories(component.resolve("res/values"));
+        Files.writeString(
+                component.resolve("AndroidManifest.xml"),
+                "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\""
+                        + " package=\"fixture.app\"/>");
+        Files.writeString(
+                component.resolve("res/values/strings.xml"),
+                "<resources><string name=\"name\">One</string></resources>");
+        String resources = GuestJava.resourceKey(component, 28, 30, platform);
+        check(resources.matches("[0-9a-f]{64}"), "the resource key is a SHA-256");
+        check(
+                !resources.equals(GuestJava.resourceKey(component, 28, 28, platform))
+                        && !resources.equals(GuestJava.resourceKey(component, 30, 30, platform)),
+                "the minimum and target API are part of the resource key");
+        GuestJava.Unit linked =
+                new GuestJava.Unit(source, GuestJava.COMPILE_ONLY, null, resources, 30);
+        check(
+                !GuestJava.key(linked, platform).equals(GuestJava.key(unit, platform)),
+                "the resources that a unit compiles with are part of its key");
+        byte[] apk = "resource apk fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Map<String, byte[]> resourceEntries = new TreeMap<>();
+        resourceEntries.put(resources + "/resources.apk", apk);
+        Path resourceAsset = work.resolve("resources-android-java.zip");
+        NativeCore.zip(resourceAsset, resourceEntries, false);
+        String absent = "";
+
+        try {
+            GuestJava.resources(resources, "app", work.resolve("no-asset"));
+        } catch (Failure error) {
+            absent = code(error);
+        }
+
+        check(absent.equals("ANDROID_JAVA_MISSING"), "resources need the asset: " + absent);
+        GuestJava.use(resourceAsset);
+
+        try {
+            check(
+                    Arrays.equals(
+                            Files.readAllBytes(
+                                    GuestJava.resources(resources, "app", work.resolve("linked"))),
+                            apk),
+                    "the asset resource APK of the component is used");
+            Files.writeString(
+                    component.resolve("res/values/strings.xml"),
+                    "<resources><string name=\"name\">Two</string></resources>");
+            String changed = "";
+
+            try {
+                GuestJava.resources(
+                        GuestJava.resourceKey(component, 28, 30, platform),
+                        "app",
+                        work.resolve("changed-resources"));
+            } catch (Failure error) {
+                changed = code(error);
+            }
+
+            check(
+                    changed.equals("ANDROID_JAVA_MISSING"),
+                    "changed resources are missing: " + changed);
+        } finally {
+            GuestJava.use(null);
+        }
+
         System.out.println("PASS GuestJavaTest");
     }
 }

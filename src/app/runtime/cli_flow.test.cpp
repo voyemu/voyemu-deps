@@ -543,11 +543,10 @@ int main(int argc, char **argv) try {
                         !std::filesystem::exists(root / ".local/profiles") &&
                         !std::filesystem::exists(root / ".local/toolchains"),
                 "read-only help/list/check created runtime or preparation state");
-        auto misplaced_jdk = run({"check", "--jdk", (root / "missing-jdk").string()});
-        require(misplaced_jdk.exit_code != 0 &&
-                        misplaced_jdk.output.find("--jdk is only valid for deps/build") !=
-                                std::string::npos,
-                "JDK option accepted outside preparation commands");
+        auto removed_jdk = run({"build", "--jdk", (root / "missing-jdk").string()});
+        require(removed_jdk.exit_code != 0 &&
+                        removed_jdk.output.find("unknown --jdk") != std::string::npos,
+                "removed JDK option accepted");
 
         if (arguments_only) {
             const auto root_program = (root / "voyemu").string();
@@ -733,10 +732,10 @@ int main(int argc, char **argv) try {
             return 0;
         }
 
-        auto build_parse = run({"build", "--offline", "--jdk", (root / "missing-jdk").string()});
+        auto build_parse = run({"build", "--offline"});
         require(build_parse.exit_code != 0 &&
                         build_parse.output.find("CLI_ARGUMENT") == std::string::npos,
-                "offline build/JDK option rejected before source profile validation");
+                "offline build option rejected before source profile validation");
         require(!std::filesystem::exists(root / ".local/machines" / qinggan09_profile() /
                                          "sessions"),
                 "invalid source build launched a session");

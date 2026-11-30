@@ -18,9 +18,8 @@ Json validate_accepted_qnx_reuse(const std::filesystem::path &root, std::string_
 // Complete source build and bounded guest checks; a machine target preserves the canonical seed.
 Json build_profile(const std::filesystem::path &root, std::string_view profile,
                    const MachineIdentity &machine, bool offline = false,
-                   const std::filesystem::path &jdk = {}, std::function<bool()> cancelled = {},
-                   bool cluster = true, bool multimedia = true,
-                   const std::filesystem::path &current_program = {},
+                   std::function<bool()> cancelled = {}, bool cluster = true,
+                   bool multimedia = true, const std::filesystem::path &current_program = {},
                    const std::filesystem::path &reuse_qnx = {},
                    const std::string &reuse_qnx_sha256 = {},
                    const std::filesystem::path &reuse_qnx_source = {},
@@ -34,7 +33,6 @@ Json validate_profile_artifact_resume(const std::filesystem::path &root, std::st
 // Android preparation stage only; never publishes an Android-only final profile.
 Json build_profile_android(const std::filesystem::path &root, std::string_view profile,
                            const MachineIdentity &machine, bool offline = false,
-                           const std::filesystem::path &jdk = {},
                            std::function<bool()> cancelled = {},
                            const std::filesystem::path &artifact_receipt = {},
                            const std::string &artifact_receipt_sha256 = {},
@@ -56,8 +54,7 @@ Json finalize_profile_build(const std::filesystem::path &root, std::string_view 
                             const std::filesystem::path &android_candidate,
                             const std::filesystem::path &qnx_acceptance,
                             const std::string &qnx_acceptance_sha256, bool reuse_qnx = false,
-                            const std::filesystem::path &reuse_qnx_source = {},
-                            const std::filesystem::path &jdk = {});
+                            const std::filesystem::path &reuse_qnx_source = {});
 // Publisher garbage collection of closed candidate VM working disks after successful publication.
 void purge_android_candidate_working_disks(const std::filesystem::path &root,
                                            const std::filesystem::path &android_candidate,
@@ -74,8 +71,7 @@ Json release_build_generation(const std::filesystem::path &root, Json publicatio
 Json finalize_android_profile_build(const std::filesystem::path &root, std::string_view profile,
                                     const MachineIdentity &machine,
                                     const std::filesystem::path &android_candidate,
-                                    const std::string &candidate_receipt_sha256,
-                                    const std::filesystem::path &jdk = {});
+                                    const std::string &candidate_receipt_sha256);
 // Exact stopped source candidate validation of a system_upgrade profile; exports only its system
 // image descriptor.
 Json validate_profile_android_system_candidate(const std::filesystem::path &root,
@@ -120,8 +116,7 @@ Json profile_frontend_bindings(const std::filesystem::path &root, std::string_vi
 // and explicit private QNX host bindings; never falls back to another profile/peer.
 // Validates ready source-matched DEX receipts without discovering or executing a JVM.
 Json cached_profile_ui_observer(const std::filesystem::path &);
-Json prepare_profile_ui_observer(const std::filesystem::path &root,
-                                 const std::filesystem::path &jdk = {});
+Json prepare_profile_ui_observer(const std::filesystem::path &root);
 // Host-only source observer preparation and stopped configuration CAS; never starts a guest.
 Json refresh_built_profile_ui_observer(const std::filesystem::path &root, std::string_view profile,
                                        const MachineIdentity &machine,

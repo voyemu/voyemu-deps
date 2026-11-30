@@ -49,8 +49,7 @@ std::string zip(const std::map<std::string, std::string> &entries) {
     return result;
 }
 
-// A fixture checkout with one helper source and one library, the java-helper.zip built from it and
-// a recipe that writes the same helper.
+// A fixture checkout with one helper source and one library and the java-helper.zip of its pins.
 void helper_installation_checks(const std::filesystem::path &scratch) {
     const auto root = scratch / "checkout";
     auto put = [](const std::filesystem::path &p, const std::string &value) {
@@ -64,10 +63,6 @@ void helper_installation_checks(const std::filesystem::path &scratch) {
     put(root / "src/prepare/JavaHelperBuild.java",
         "package com.voyemu.prepare;\n\npublic final class JavaHelperBuild {\n}\n");
     put(root / "src/prepare/java/com/voyemu/prepare/PreparationMain.java", "class A {}\n");
-    put(root / "src/prepare/test/fixtures/com/voyemu/prepare/fixture/BuildMarker.java",
-        "class B {}\n");
-    put(root / "src/guest/android/oem/audio/OemAudioPolicy.java", "policy\n");
-    put(root / "src/guest/android/oem/audio/OemAudioPolicyUnavailable.java", "unavailable\n");
     const std::string library = "library", d8 = "d8", apksigner = "apksigner";
     write_private_json(
             root / "src/prepare/libraries.json",
@@ -80,6 +75,7 @@ void helper_installation_checks(const std::filesystem::path &scratch) {
     put(root / ".local/toolchains/java-sdk/build-tools/36.1.0/lib/apksigner.jar", apksigner);
     const auto jar = zip({{"com/voyemu/prepare/PreparationMain.class", "class"}});
     const auto inputs = java_helper_source_inputs(root);
+    check(!inputs.contains("sources") && inputs.contains("asset_sha256"));
     auto receipt = [&] {
         Json dependencies = Json::array();
 
@@ -107,7 +103,7 @@ void helper_installation_checks(const std::filesystem::path &scratch) {
                               "java-helper.zip"},
                       {"sha256", sha256_bytes(asset)}};
     const auto folder = root / ".local/toolchains/java-helper" / sha256_bytes(inputs.dump());
-    int served = 0, built = 0;
+    int served = 0;
     auto serve = [&](const std::string &bytes) {
         return DownloadTransport([&served, bytes](const DownloadPin &, const DownloadSink &sink) {
             ++served;
@@ -117,21 +113,10 @@ void helper_installation_checks(const std::filesystem::path &scratch) {
     const DownloadTransport missing = [](const DownloadPin &, const DownloadSink &) {
         throw os::HttpsFailure(os::HttpsFailure::Kind::status, 404, "fixture");
     };
-    const auto recipe = [&](const std::filesystem::path &, const std::filesystem::path &output) {
-        ++built;
-        put(output / "voyemu-java-helper.jar", jar);
-        put(output / "build-receipt.json", receipt());
-        put(output / "lib/fixture.jar", library);
-        put(output / "lib/d8.jar", d8);
-        put(output / "lib/apksigner.jar", apksigner);
-    };
-    const auto absent = [](const std::filesystem::path &, const std::filesystem::path &) {
-        throw VoyemuError("JAVA_HELPER_ASSET_MISSING", "fixture recipe without a JDK");
-    };
     auto clear = [&] {
         std::filesystem::remove_all(root / ".local/toolchains/java-helper");
         std::filesystem::remove_all(root / ".local/toolchains/downloads");
-        served = built = 0;
+        served = 0;
     };
     auto failure = [](const std::function<void()> &action) {
         try {
@@ -143,37 +128,33 @@ void helper_installation_checks(const std::filesystem::path &scratch) {
         return std::string();
     };
 
-    // A checkout builds once for the actual input key, never adopting an older release helper.
-    check(install_java_helper(root, pin, false, 0, serve(asset), recipe) == folder && served == 0 &&
-          built == 1);
+    // A checkout installs the pinned asset and adds the SDK JARs; nothing is compiled.
+    check(install_java_helper(root, pin, false, 0, serve(asset)) == folder && served == 1);
     check(read(folder / "lib/d8.jar") == d8 && read(folder / "lib/apksigner.jar") == apksigner &&
           read(folder / "voyemu-java-helper.jar") == jar &&
           !read_private_json(folder / "toolchain-receipt.json").contains("inputs") &&
           !read_private_json(folder / "build-receipt.json").contains("sources"));
-    check(install_java_helper(root, pin, true, 0, missing, absent) == folder && served == 0 &&
-          built == 1);
-    // An unpublished asset falls back to the recipe, also offline without a cached asset.
-    clear();
-    check(install_java_helper(root, pin, false, 0, missing, recipe) == folder && built == 1);
-    clear();
-    check(install_java_helper(root, pin, true, 0, missing, recipe) == folder && built == 1);
-    // Without an asset and without a recipe JDK the asset is reported missing.
+    check(install_java_helper(root, pin, true, 0, missing) == folder && served == 1);
+    // An unpublished asset is missing, and offline nothing is installed without a cached asset.
     clear();
     check(failure([&] {
-              install_java_helper(root, pin, false, 0, missing, absent);
-          }).starts_with("JAVA_HELPER_ASSET_MISSING:") &&
+              install_java_helper(root, pin, false, 0, missing);
+          }).starts_with("ASSET_MISSING:") &&
+          !std::filesystem::exists(folder));
+    check(failure([&] {
+              install_java_helper(root, pin, true, 0, missing);
+          }).starts_with("DOWNLOAD_OFFLINE:") &&
           !std::filesystem::exists(folder));
     // Output corruption and external dependency changes are still rejected.
-    clear();
-    check(install_java_helper(root, pin, false, 0, missing, recipe) == folder);
+    check(install_java_helper(root, pin, false, 0, serve(asset)) == folder);
     put(folder / "voyemu-java-helper.jar", "changed");
     check(!failure([&] {
-               install_java_helper(root, pin, true, 0, missing, absent);
+               install_java_helper(root, pin, true, 0, missing);
            }).empty());
     put(folder / "voyemu-java-helper.jar", jar);
     put(folder / "lib/fixture.jar", "changed dependency");
     check(!failure([&] {
-               install_java_helper(root, pin, true, 0, missing, absent);
+               install_java_helper(root, pin, true, 0, missing);
            }).empty());
     put(folder / "lib/fixture.jar", library);
     const auto ownership = read_private_json(folder / "toolchain-receipt.json");
@@ -181,41 +162,34 @@ void helper_installation_checks(const std::filesystem::path &scratch) {
     foreign["fingerprint"] = std::string(64, '0');
     write_private_json(folder / "toolchain-receipt.json", foreign);
     check(!failure([&] {
-               install_java_helper(root, pin, true, 0, missing, absent);
+               install_java_helper(root, pin, true, 0, missing);
            }).empty());
     std::filesystem::remove(folder / "toolchain-receipt.json");
     put(folder / "foreign.txt", "preserve this file");
     check(!failure([&] {
-               install_java_helper(root, pin, true, 0, missing, absent);
+               install_java_helper(root, pin, true, 0, missing);
            }).empty() &&
           !std::filesystem::exists(folder / "toolchain-receipt.json") &&
-          read(folder / "foreign.txt") == "preserve this file" && built == 1);
+          read(folder / "foreign.txt") == "preserve this file");
     write_private_json(folder / "toolchain-receipt.json", ownership);
     std::filesystem::remove(folder / "foreign.txt");
-    // A changed helper source selects a new folder and invokes the recipe.
+    // A changed helper source keeps the pinned helper: only a new asset pin changes it.
     put(root / "src/prepare/java/com/voyemu/prepare/PreparationMain.java", "class C {}\n");
-    check(java_helper_source_inputs(root) != inputs);
-    const auto changed = install_java_helper(root, pin, false, 0, serve(asset), recipe);
-    check(changed != folder && built == 2 && served == 0 && std::filesystem::exists(folder));
-    // Source-free installations select the pinned release without touching a recipe or sources.
+    check(java_helper_source_inputs(root) == inputs &&
+          install_java_helper(root, pin, true, 0, missing) == folder);
+    // A download that differs from the pin is rejected.
     const auto installation = scratch / "installed-helper";
     ensure_private_directory(installation);
-    const auto installed_inputs = java_helper_source_inputs(installation);
-    check(!installed_inputs.contains("sources") && installed_inputs.contains("asset_sha256"));
-    int installed_downloads = 0, installed_builds = 0;
+    int installed_downloads = 0;
     const auto bad_asset = DownloadTransport([&](const DownloadPin &, const DownloadSink &sink) {
         ++installed_downloads;
         sink("not the pinned asset");
     });
     check(failure([&] {
-              install_java_helper(installation, pin, false, 0, bad_asset,
-                                  [&](const auto &, const auto &) {
-                                      ++installed_builds;
-                                  });
+              install_java_helper(installation, pin, false, 0, bad_asset);
           }).starts_with("DOWNLOAD_SHA:") &&
-          installed_downloads == 1 && installed_builds == 0);
-    std::cout
-            << "PASS helper cache rebuild/reuse, output/dependency guards and source-free asset pin\n";
+          installed_downloads == 1);
+    std::cout << "PASS helper asset install/reuse, missing asset, output/dependency guards\n";
 }
 
 // The dependency fixture uses prepared external JARs; the destination has no sources or JDK.
@@ -269,26 +243,19 @@ void installed_helper_checks(const std::filesystem::path &source_root) {
     const auto asset = zip(entries);
     const Json pin = {{"url", "https://fixture.invalid/java-helper.zip"},
                       {"sha256", sha256_bytes(asset)}};
-    int downloads = 0, builds = 0;
+    int downloads = 0;
     DownloadTransport serve = [&](const DownloadPin &, const DownloadSink &sink) {
         ++downloads;
         sink(asset);
     };
-    const auto folder = install_java_helper(root, pin, false, 0, serve,
-                                            [&](const auto &, const auto &) {
-                                                ++builds;
-                                            });
-    check(downloads == 1 && builds == 0 && !std::filesystem::exists(root / "src") &&
+    const auto folder = install_java_helper(root, pin, false, 0, serve);
+    check(downloads == 1 && !std::filesystem::exists(root / "src") &&
           !std::filesystem::exists(root / ".local/toolchains/jdk") &&
           read(folder / "voyemu-java-helper.jar") == jar);
     const auto owner = read_private_json(folder / "toolchain-receipt.json");
     check(!owner.contains("inputs") && owner.at("helper_sha256") == sha256_bytes(jar));
-    check(install_java_helper(root, pin, true, 0, {},
-                              [&](const auto &, const auto &) {
-                                  ++builds;
-                              }) == folder &&
-          downloads == 1 && builds == 0);
-    // A ready launcher inside a checkout still uses the asset unless --jdk selected a recipe.
+    check(install_java_helper(root, pin, true, 0, {}) == folder && downloads == 1);
+    // A ready launcher inside a checkout uses the asset as well.
     ensure_private_directory(root / "src/prepare");
 
     for (const auto *file : {"libraries.json", "toolchain.json"}) {
@@ -298,19 +265,14 @@ void installed_helper_checks(const std::filesystem::path &source_root) {
     ensure_private_directory(root / "src/prepare/java/com/voyemu/prepare");
     {
         std::ofstream source(root / "src/prepare/java/com/voyemu/prepare/PreparationMain.java");
-        source << "This fixture must never be compiled without an explicit recipe request.\n";
+        source << "This fixture is never compiled.\n";
         check(bool(source));
     }
     check(project_source_checkout(root));
-    check(java_helper_source_inputs(root, false).contains("asset_sha256"));
+    check(java_helper_source_inputs(root).contains("asset_sha256"));
     std::filesystem::remove_all(root / ".local/toolchains/java-helper");
-    const auto checkout_folder = install_java_helper(
-            root, pin, false, 0, serve,
-            [&](const auto &, const auto &) {
-                ++builds;
-            },
-            false);
-    check(checkout_folder == folder && downloads == 1 && builds == 0);
+    const auto checkout_folder = install_java_helper(root, pin, false, 0, serve);
+    check(checkout_folder == folder && downloads == 1);
     std::filesystem::remove_all(root / ".local/toolchains/java-helper");
     std::filesystem::remove_all(root / ".local/toolchains/downloads");
     const DownloadTransport missing = [](const DownloadPin &, const DownloadSink &) {
@@ -318,45 +280,30 @@ void installed_helper_checks(const std::filesystem::path &source_root) {
     };
     bool rejected = false;
     try {
-        install_java_helper(
-                root, pin, false, 0, missing,
-                [&](const auto &, const auto &) {
-                    ++builds;
-                },
-                false);
+        install_java_helper(root, pin, false, 0, missing);
     } catch (const std::exception &error) {
-        rejected = std::string(error.what()).starts_with("JAVA_HELPER_ASSET_MISSING:");
+        rejected = std::string(error.what()).starts_with("ASSET_MISSING:");
     }
 
-    check(rejected && builds == 0);
+    check(rejected);
     const DownloadTransport unreachable = [](const DownloadPin &, const DownloadSink &) {
         throw os::HttpsFailure(os::HttpsFailure::Kind::unreachable, 0, "fixture");
     };
     bool network = false;
     try {
-        install_java_helper(
-                root, pin, false, 0, unreachable,
-                [&](const auto &, const auto &) {
-                    ++builds;
-                },
-                false);
+        install_java_helper(root, pin, false, 0, unreachable);
     } catch (const std::exception &error) {
         network = std::string(error.what()).starts_with("DOWNLOAD_HTTP: no connection");
     }
 
-    check(network && builds == 0);
+    check(network);
     std::filesystem::remove_all(root);
     std::cout << "PASS pinned helper installed/reused with or without checkout, no JDK/recipe\n";
 }
 
-// The Java of the helper: --jdk when given, otherwise the Java runtime, whose missing asset is
-// reported; the recipe of an unpublished helper needs --jdk or the developer JDK.
-void selection_checks(const std::filesystem::path &scratch, const std::filesystem::path &jdk) {
-    const auto root = scratch / "selection", installation = scratch / "installation";
-
-    // A checkout holds src/; an installation without it has no recipe sources.
-    ensure_private_directory(root / "src");
-    ensure_private_directory(installation);
+// The pinned helper prepares only when its pin declares the signing check, and builds a selected
+// target only when its pin declares profile targets.
+void pin_requirement_checks() {
     auto failure = [](const std::function<void()> &action) {
         try {
             action();
@@ -366,64 +313,28 @@ void selection_checks(const std::filesystem::path &scratch, const std::filesyste
 
         return std::string();
     };
-    const DownloadTransport missing = [](const DownloadPin &, const DownloadSink &) {
-        throw os::HttpsFailure(os::HttpsFailure::Kind::status, 404, "fixture");
-    };
-    const auto &runtime = embedded_toolchain_manifest().at("javaRuntime");
-    const auto java_name = "java" + std::string(voyemu::os::executable_suffix);
-    // --jdk runs the helper on that JDK and installs no Java runtime.
-    check(java_preparation_java(root, jdk, runtime, true, 0, missing) ==
-                  std::filesystem::canonical(jdk) / "bin" / java_name &&
-          !std::filesystem::exists(root / ".local/toolchains/java-runtime"));
-    check(java_helper_recipe_jdk(root, jdk) == jdk);
-    // Without it, an unpublished runtime is missing, and so is a helper without the developer JDK.
-    check(failure([&] {
-              java_preparation_java(root, {}, runtime, false, 0, missing);
-          }).starts_with("ASSET_MISSING:"));
-    check(failure([&] {
-              java_helper_recipe_jdk(root, {});
-          }).starts_with("JAVA_HELPER_ASSET_MISSING:"));
-    check(failure([&] {
-              java_helper_recipe_jdk(installation, jdk);
-          }).starts_with("JAVA_HELPER_ASSET_MISSING:"));
-    // The pinned helper signs only when it checks the signing identity; --jdk builds the helper
-    // from the sources, which check it.
     const Json unchecked_helper = Json::object();
-    const Json legacy_helper = {{"signingIdentitySchema", 1}};
-    auto compatible_helper = legacy_helper;
-    check(java_helper_checks_signing(legacy_helper) &&
+    const Json checked_helper = {{"signingIdentitySchema", 1}};
+    auto target_helper = checked_helper;
+
+    target_helper["profileTargetSchema"] = 1;
+    check(java_helper_checks_signing(checked_helper) &&
           !java_helper_checks_signing(unchecked_helper) &&
           !java_helper_checks_signing({{"signingIdentitySchema", 2}}));
     check(failure([&] {
-              require_java_helper_signing(unchecked_helper, {});
+              require_java_helper_signing(unchecked_helper);
           })
-                  .starts_with(
-                          "JAVA_HELPER_ASSET_MISSING: the pinned release helper does not check the "
-                          "platform signing identity"));
-    require_java_helper_signing(unchecked_helper, jdk);
-    require_java_helper_signing(legacy_helper, {});
-    check(profile_preparation_jdk(installation, {}, unchecked_helper, false).empty());
-    check(profile_preparation_jdk(root, jdk, unchecked_helper, false) == jdk);
-    check(profile_preparation_jdk(installation, {}, legacy_helper, false).empty());
-    check(profile_preparation_jdk(installation, jdk, legacy_helper, false) == jdk);
+                  .starts_with("JAVA_HELPER_ASSET_MISSING: the pinned helper does not check the "
+                               "platform signing identity"));
+    require_java_helper_signing(checked_helper);
+    require_java_helper_target(checked_helper, false);
     check(failure([&] {
-              profile_preparation_jdk(installation, {}, legacy_helper, true);
+              require_java_helper_target(checked_helper, true);
           }).find("does not support profile build targets") != std::string::npos);
-    check(profile_preparation_jdk(root, jdk, legacy_helper, true) == jdk);
-    compatible_helper["profileTargetSchema"] = 1;
-    check(profile_preparation_jdk(installation, {}, compatible_helper, true).empty());
-    const auto local_jdk = java_developer_jdk(root);
-    ensure_private_directory(local_jdk / "bin");
-    std::ofstream(local_jdk / "bin" / ("javac" + std::string(os::executable_suffix))) << "fixture";
-    check(profile_preparation_jdk(root, {}, legacy_helper, true) == local_jdk);
-    // Even a source checkout with its developer JDK keeps the unchecked asset, which then never
-    // signs: only --jdk builds the helper from its sources.
-    check(profile_preparation_jdk(root, {}, unchecked_helper, false).empty());
-    check(failure([&] {
-              require_java_helper_signing(
-                      unchecked_helper, profile_preparation_jdk(root, {}, unchecked_helper, false));
-          }).starts_with("JAVA_HELPER_ASSET_MISSING:"));
-    std::cout << "PASS --jdk selects its java; missing runtime and helper assets reported\n";
+    require_java_helper_target(target_helper, true);
+    require_java_helper_signing(embedded_toolchain_manifest().at("javaHelper"));
+    require_java_helper_target(embedded_toolchain_manifest().at("javaHelper"), true);
+    std::cout << "PASS helper pin requirements\n";
 }
 } // namespace
 
@@ -435,95 +346,21 @@ int main(int argc, char **argv) {
             return 0;
         }
 
-        if (argc == 3 && std::string(argv[1]) == "--select") {
-            const auto root = std::filesystem::path(__FILE__)
-                                      .parent_path()
-                                      .parent_path()
-                                      .parent_path()
-                                      .parent_path();
-            const auto scratch = root / ".local/build/tmp" /
-                                 ("java-selection-test-" + random_token());
-            ensure_private_directory(scratch);
-            selection_checks(scratch, std::filesystem::canonical(argv[2]));
-            std::filesystem::remove_all(scratch);
-
-            return 0;
-        }
-
-        if (argc == 5 && std::string(argv[1]) == "--ensure") {
-            const std::string mode = argv[4];
-            check(mode == "offline" || mode == "fetch");
-            const auto result = ensure_java_preparation_tools(std::filesystem::absolute(argv[2]),
-                                                              std::filesystem::absolute(argv[3]),
-                                                              mode == "offline", 0);
-            std::cout << result.receipt.dump() << '\n';
-
-            return 0;
-        }
-
         check(argc == 1);
         const auto root = std::filesystem::path(__FILE__)
                                   .parent_path()
                                   .parent_path()
                                   .parent_path()
                                   .parent_path();
-        const std::string script = "package com.voyemu.prepare;\n\n"
-                                   "public final class JavaHelperBuild {\n"
-                                   "    public static void main(String[] args) {}\n"
-                                   "}\n";
-        const auto builder = java_helper_builder_source(script);
-        check(builder == script);
-        std::string crlf;
-
-        for (char c : script) {
-            if (c == '\n') {
-                crlf += '\r';
-            }
-
-            crlf += c;
-        }
-
-        check(java_helper_builder_source(crlf) == builder);
-        auto reject = [&](const std::string &input) {
-            bool failed = false;
-            try {
-                java_helper_builder_source(input);
-            } catch (const std::runtime_error &e) {
-                failed = std::string(e.what()).starts_with("JAVA_TOOLCHAIN:");
-            }
-
-            check(failed);
-        };
-        reject("");
-        reject("not shared Java source");
-        reject("#!/bin/bash\n" + script);
-        reject(script.substr(1));
-        reject(script + "\r");
-        reject(script + std::string(1, '\0'));
-        reject(std::string(256 * 1024 + 1, 'a'));
+        pin_requirement_checks();
         bool failed = false;
         try {
-            ensure_java_preparation_tools("relative", "relative", true, 0);
+            ensure_java_preparation_tools("relative", true, 0);
         } catch (const std::exception &) {
             failed = true;
         }
 
         check(failed);
-        failed = false;
-        try {
-            ensure_java_preparation_tools(root, "relative", true, 0);
-        } catch (const std::exception &) {
-            failed = true;
-        }
-
-        check(failed);
-        failed = false;
-        try {
-            ensure_java_preparation_tools(root, root / ".local/nonexistent-installed-jdk", true, 0);
-        } catch (const std::exception &) {
-            failed = true;
-        }
-
         check(failed);
         const auto temporary = root / ".local/build/tmp" /
                                ("java-helper-publication-test-" + random_token());
@@ -650,8 +487,7 @@ int main(int argc, char **argv) {
         ensure_private_directory(scratch);
         helper_installation_checks(scratch);
         std::filesystem::remove_all(scratch);
-        std::cout
-                << "Java helper source/JDK path guards passed; no compiler/download/process executed\n";
+        std::cout << "Java helper path guards passed; no compiler/download/process executed\n";
 
         return 0;
     } catch (const std::exception &e) {

@@ -284,9 +284,10 @@ final class Artifacts {
     /**
      * The units of the android-java recipe for this profile: the own sources of its components,
      * every src or *-src directory of its patch steps and the AudioPolicy and Phone provider
-     * helpers, each compiled for its minimum API.
+     * helpers, each compiled for its minimum API. Puts the resource APK that aapt2 links for every
+     * APK component into resources by its resource key.
      */
-    List<GuestJava.Unit> guestJavaUnits() throws Exception {
+    List<GuestJava.Unit> guestJavaUnits(Map<String, Path> resources) throws Exception {
         List<GuestJava.Unit> units = new ArrayList<>();
 
         for (String name : new TreeSet<>(Json.obj(profile.data(), "components").keySet())) {
@@ -308,8 +309,7 @@ final class Artifacts {
                             : api;
 
             boolean compiled =
-                    !definition.containsKey("frameworkBase")
-                            && !definition.containsKey("frameworkOriginal")
+                    !framework(definition)
                             && Files.isDirectory(own)
                             && !FilesSupport.tree(own).isEmpty();
 
@@ -325,21 +325,10 @@ final class Artifacts {
                                         ? "stub-cls"
                                         : GuestJava.COMPILE_ONLY,
                                 null,
+                                null,
                                 minimum));
-            } else if (compiled) {
-                linkComponentResources(
-                        tools.buildTool("aapt2"),
-                        tools.platform(),
-                        source,
-                        materialized.dir(),
-                        minimum,
-                        Math.toIntExact(Json.integer(definition, "targetSdk")));
-                units.add(
-                        new GuestJava.Unit(
-                                own,
-                                GuestJava.COMPILE_ONLY,
-                                materialized.dir().resolve("generated"),
-                                minimum));
+            } else if (type.equals("apk")) {
+                apkGuestJava(materialized, compiled, minimum, resources, units);
             }
         }
 
@@ -368,6 +357,51 @@ final class Artifacts {
         }
 
         return units;
+    }
+
+    // Whether the component rebuilds a framework JAR of the base or of the original.
+    private static boolean framework(Map<String, Object> definition) {
+        return definition.containsKey("frameworkBase")
+                || definition.containsKey("frameworkOriginal");
+    }
+
+    // Links the resources of an APK component that rebuilds no framework JAR with aapt2 into
+    // resources by their resource key and
+    // adds the unit of its own source, which compiles with the generated R class.
+    private void apkGuestJava(
+            Materialized materialized,
+            boolean compiled,
+            int minimum,
+            Map<String, Path> resources,
+            List<GuestJava.Unit> units)
+            throws Exception {
+        if (framework(materialized.definition())) {
+            return;
+        }
+
+        int target = Math.toIntExact(Json.integer(materialized.definition(), "targetSdk"));
+        String key =
+                GuestJava.resourceKey(materialized.source(), minimum, target, tools.platform());
+
+        resources.put(
+                key,
+                linkComponentResources(
+                        tools.buildTool("aapt2"),
+                        tools.platform(),
+                        materialized.source(),
+                        materialized.dir(),
+                        minimum,
+                        target));
+
+        if (compiled) {
+            units.add(
+                    new GuestJava.Unit(
+                            materialized.source().resolve("src"),
+                            GuestJava.COMPILE_ONLY,
+                            materialized.dir().resolve("generated"),
+                            key,
+                            minimum));
+        }
     }
 
     // The AudioPolicy and Phone provider helpers of the guard steps of this profile.
@@ -433,7 +467,7 @@ final class Artifacts {
 
         Failure.require(type.equals("apk"), "COMPONENT_TYPE_INVALID", "Unknown component type", 2);
 
-        return apkComponent(definition, source, dir, minimum);
+        return apkComponent(name, definition, source, dir, minimum);
     }
 
     private void copyExternalSources(Map<String, Object> definition, Path source) throws Exception {
@@ -689,7 +723,7 @@ final class Artifacts {
 
         Path dex =
                 GuestJava.dex(
-                        new GuestJava.Unit(source.resolve("src"), compileOnly, null, minimum),
+                        new GuestJava.Unit(source.resolve("src"), compileOnly, null, null, minimum),
                         tools.platform(),
                         dir.resolve("java"));
         Path output = dir.resolve(Json.str(definition, "output"));
@@ -698,7 +732,8 @@ final class Artifacts {
         return output;
     }
 
-    private Path apkComponent(Map<String, Object> definition, Path source, Path dir, int minimum)
+    private Path apkComponent(
+            String name, Map<String, Object> definition, Path source, Path dir, int minimum)
             throws Exception {
         Path manifest = source.resolve("AndroidManifest.xml");
         String xml = Files.readString(manifest);
@@ -709,14 +744,20 @@ final class Artifacts {
                 "External entities are forbidden",
                 2);
         Path generated = dir.resolve("generated");
+        int target = Math.toIntExact(Json.integer(definition, "targetSdk"));
+        String resources = GuestJava.resourceKey(source, minimum, target, tools.platform());
+        // Preparation takes the resource APK that aapt2 linked in CI from the android-java asset;
+        // only the recipe and the tests link it themselves.
         Path resourceApk =
-                linkComponentResources(
-                        tools.buildTool("aapt2"),
-                        tools.platform(),
-                        source,
-                        dir,
-                        minimum,
-                        Math.toIntExact(Json.integer(definition, "targetSdk")));
+                GuestJava.usesAsset()
+                        ? GuestJava.resources(resources, name, dir)
+                        : linkComponentResources(
+                                tools.buildTool("aapt2"),
+                                tools.platform(),
+                                source,
+                                dir,
+                                minimum,
+                                target);
         Map<String, byte[]> entries = new TreeMap<>(NativeCore.entries(resourceApk));
         DexOperations.Donor donor = null;
 
@@ -782,7 +823,8 @@ final class Artifacts {
         if (Files.isDirectory(own) && !FilesSupport.tree(own).isEmpty()) {
             Path dex =
                     GuestJava.dex(
-                            new GuestJava.Unit(own, GuestJava.COMPILE_ONLY, generated, minimum),
+                            new GuestJava.Unit(
+                                    own, GuestJava.COMPILE_ONLY, generated, resources, minimum),
                             tools.platform(),
                             dir.resolve("java"));
             Map<String, byte[]> compiled = bytes(dex);

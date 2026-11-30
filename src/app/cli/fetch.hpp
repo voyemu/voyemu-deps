@@ -33,6 +33,5 @@ std::filesystem::path install_development_kernel(const std::filesystem::path &ro
 Json fetch_native_inputs(const std::filesystem::path &root, std::string_view profile,
                          bool offline = false, const std::string &serial = "",
                          std::uint64_t reserve_bytes = 20ULL << 30,
-                         const std::filesystem::path &jdk = {},
                          const std::filesystem::path &update = {}, std::string_view target = {});
 } // namespace voyemu

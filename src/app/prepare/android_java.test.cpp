@@ -52,10 +52,21 @@ int main(int argc, char **) {
 
         const auto unpublished = scratch / "unpublished";
         ensure_private_directory(unpublished);
-        check(install_android_java(unpublished, pin, false, 0, missing).empty(),
-              "an unpublished asset leaves the guest Java to the helper JDK");
-        check(install_android_java(unpublished, pin, true, 0, missing).empty(),
-              "an asset that is not cached offline leaves the guest Java to the helper JDK");
+        const auto failure = [&](bool offline, const DownloadTransport &transport) {
+            try {
+                install_android_java(unpublished, pin, offline, 0, transport);
+            } catch (const std::exception &error) {
+                return std::string(error.what());
+            }
+
+            return std::string();
+        };
+        check(failure(false, missing).starts_with("ASSET_MISSING:"),
+              "an unpublished asset is missing; nothing is compiled instead");
+        check(failure(true, missing).starts_with("DOWNLOAD_OFFLINE:"),
+              "an asset that is not cached offline stays an offline miss");
+        check(!std::filesystem::exists(unpublished / ".local/toolchains/android-java"),
+              "a missing asset installs nothing");
         bool network = false;
         try {
             install_android_java(unpublished, pin, false, 0, unreachable);

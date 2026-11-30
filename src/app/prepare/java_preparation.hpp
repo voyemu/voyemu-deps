@@ -31,7 +31,7 @@ struct JavaPreparationBuildInputs {
     // Optional public Android platform JAR overlay; installed native SDK stays immutable.
     std::filesystem::path platform;
     std::string platform_sha256;
-    // Optional CI-built guest Java (android-java.zip); without it the helper compiles on its JDK.
+    // The CI-built guest Java and component resources (android-java.zip) of every build request.
     std::filesystem::path guest_java;
     std::string guest_java_sha256;
     std::string patch_data_sha256, tool_manifest_sha256, key_sha256, certificate_sha256;

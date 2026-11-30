@@ -1,8 +1,7 @@
 #include "android_java.hpp"
 #include "error.hpp"
-#include "logging.hpp"
+#include "pinned_asset.hpp"
 #include "process.hpp"
-#include "progress.hpp"
 namespace voyemu {
 std::filesystem::path install_android_java(const std::filesystem::path &root, const Json &pin,
                                            bool offline, std::uint64_t reserve,
@@ -21,35 +20,14 @@ std::filesystem::path install_android_java(const std::filesystem::path &root, co
         return archive;
     }
 
-    std::filesystem::path blob;
-
-    try {
-        blob = download_pinned({pin.at("url").get<std::string>(),
-                                sha,
-                                256ULL << 20,
-                                DownloadEncoding::raw,
-                                {},
-                                "guest_java"},
-                               root / ".local/toolchains/downloads/android-java", offline, reserve,
-                               transport)
-                       .file;
-    } catch (const std::runtime_error &error) {
-        const std::string message = error.what();
-
-        // Only an asset that is not published or not cached offline falls back; a network failure
-        // stays an error.
-        if (!download_unpublished(std::current_exception()) &&
-            !message.starts_with("DOWNLOAD_OFFLINE:")) {
-            throw;
-        }
-
-        logging::write(logging::Level::debug, "prepare", "guest Java download failed",
-                       {{"sha256", sha}, {"download", message}});
-        progress::report("guest_java_build");
-
-        return {};
-    }
-
+    const auto blob = install_pinned_asset(root,
+                                           {pin.at("url").get<std::string>(),
+                                            sha,
+                                            256ULL << 20,
+                                            DownloadEncoding::raw,
+                                            {},
+                                            "guest_java"},
+                                           offline, reserve, transport);
     ensure_private_directory(folder);
     const auto temporary = folder / (".part-" + random_token());
     std::filesystem::copy_file(blob, temporary);

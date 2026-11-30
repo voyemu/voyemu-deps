@@ -618,7 +618,7 @@ Json validate_profile_artifact_resume(const std::filesystem::path &root, std::st
     need(producer.at("dependencies").is_array() && producer.at("dependencies").size() <= 64 &&
                  !producer.at("dependencies").empty(),
          "prepared producer dependencies required");
-    const auto expected_dependencies = java_helper_source_inputs(root, false).at("dependencies");
+    const auto expected_dependencies = java_helper_source_inputs(root).at("dependencies");
     std::set<std::string> dependencies;
 
     for (const auto &dependency : producer.at("dependencies")) {

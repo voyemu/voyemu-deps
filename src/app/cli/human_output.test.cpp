@@ -118,7 +118,8 @@ int main() try {
     const auto deps = human_cli_output("deps", {{"preparation_tools_ready", false}},
                                        "free-profile");
     plain(deps);
-    assert(deps.find("--jdk") != std::string::npos && deps.find("QNX") == std::string::npos);
+    assert(deps.find("not downloaded") != std::string::npos &&
+           deps.find("QNX") == std::string::npos);
     // build names the machine, its build time and how to start it; the configuration file only
     // with --verbose.
     const Json ready{{"android_ready", true},

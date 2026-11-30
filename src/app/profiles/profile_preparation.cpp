@@ -364,11 +364,10 @@ std::uint64_t native_profile_executable_reserve(const Json &profile, std::string
 
 ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::path &root,
                                                       std::string_view name, bool offline,
-                                                      const std::filesystem::path &requested_jdk,
                                                       std::string_view target) {
     const auto profile = profile_definition(root, name, target);
-    const auto jdk = profile_preparation_jdk(
-            root, requested_jdk, embedded_toolchain_manifest().at("javaHelper"), !target.empty());
+
+    require_java_helper_target(embedded_toolchain_manifest().at("javaHelper"), !target.empty());
     const auto profile_pin = sha256_bytes(authoring_profile_bytes(root, name, target));
     const auto logical = native_profile_android_inputs(root, name);
 
@@ -382,9 +381,9 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
     }
 
     const auto dependencies = install_native_dependencies(root, offline);
-    const auto fetched = fetch_native_inputs(root, name, offline, "", 20ULL << 30, {}, {}, target);
+    const auto fetched = fetch_native_inputs(root, name, offline, "", 20ULL << 30, {}, target);
     const auto tools = ensure_java_preparation_tools(
-            root, jdk, offline, android_candidate_reserve_bytes(profile, name));
+            root, offline, android_candidate_reserve_bytes(profile, name));
     ProfilePreparationArtifacts output;
     output.sdk = tools.sdk;
     const auto archive_pin = profile.at("android").at("sha256").get<std::string>();
@@ -413,15 +412,10 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
     inputs.platform = tools.platform;
     inputs.platform_sha256 = tools.platform_sha256;
 
-    if (jdk.empty()) {
-        inputs.guest_java =
-                install_android_java(root, embedded_toolchain_manifest().at("androidJava"), offline,
-                                     android_candidate_reserve_bytes(profile, name));
-
-        if (!inputs.guest_java.empty()) {
-            inputs.guest_java_sha256 = sha256_file(inputs.guest_java);
-        }
-    }
+    inputs.guest_java = install_android_java(root, embedded_toolchain_manifest().at("androidJava"),
+                                             offline,
+                                             android_candidate_reserve_bytes(profile, name));
+    inputs.guest_java_sha256 = sha256_file(inputs.guest_java);
 
     bool extracting = false;
 
@@ -530,11 +524,8 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
     const std::string exe(os::executable_suffix);
     const auto manifest = project_file_json(root, "src/app/toolchain.json", 128 * 1024);
     const auto build_version = manifest.at("sdk").at("buildTools").get<std::string>();
-
-    for (const auto &file : {"build-tools/" + build_version + "/aapt2" + exe,
-                             "build-tools/" + build_version + "/zipalign" + exe}) {
-        inputs.tool_files[file] = hash(tools.sdk / file);
-    }
+    const auto zipalign = "build-tools/" + build_version + "/zipalign" + exe;
+    inputs.tool_files[zipalign] = hash(tools.sdk / zipalign);
 
     std::optional<ProfileFileNodes> native_files;
 
@@ -645,7 +636,7 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
     need(sha256_bytes(authoring_profile_bytes(root, name, target)) == profile_pin,
          "profile changed before artifact preparation");
     // Only a helper that checks the signing pair against base_certificate_sha256 may sign.
-    require_java_helper_signing(embedded_toolchain_manifest().at("javaHelper"), jdk);
+    require_java_helper_signing(embedded_toolchain_manifest().at("javaHelper"));
     progress::report("build_components",
                      {{"count", std::to_string(profile.at("components").size())}});
     output.result = prepare_java_artifacts(root, tools.runtime, request, output.transport,

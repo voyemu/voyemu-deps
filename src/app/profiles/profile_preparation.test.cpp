@@ -352,11 +352,10 @@ int main(int argc, char **argv) {
             return 0;
         }
 
-        if (argc == 4 && std::string_view(argv[1]) == "--java-cache-only") {
+        if (argc == 3 && std::string_view(argv[1]) == "--java-cache-only") {
             const auto root = std::filesystem::canonical(argv[2]);
-            const auto helper =
-                    ensure_java_preparation_tools(root, std::filesystem::canonical(argv[3]), true,
-                                                  std::numeric_limits<std::uint64_t>::max());
+            const auto helper = ensure_java_preparation_tools(
+                    root, true, std::numeric_limits<std::uint64_t>::max());
 
             if (!helper.reused) {
                 throw std::runtime_error("Java helper cache check allocated a new generation");
@@ -367,10 +366,9 @@ int main(int argc, char **argv) {
             return 0;
         }
 
-        if (argc == 5 && std::string_view(argv[1]) == "--prepare-artifacts") {
+        if (argc == 4 && std::string_view(argv[1]) == "--prepare-artifacts") {
             const auto prepared = prepare_profile_artifacts(std::filesystem::canonical(argv[2]),
-                                                            argv[3], true,
-                                                            std::filesystem::canonical(argv[4]));
+                                                            argv[3], true);
             std::cout << Json{{"result", prepared.result},
                               {"receipt", prepared.receipt},
                               {"work", prepared.work.string()},

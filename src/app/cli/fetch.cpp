@@ -2050,8 +2050,7 @@ Json verify_original_inputs(const std::filesystem::path &root, std::string_view 
 
 Json fetch_native_inputs(const std::filesystem::path &root, std::string_view profile, bool offline,
                          const std::string &serial, std::uint64_t reserve,
-                         const std::filesystem::path &jdk, const std::filesystem::path &update,
-                         std::string_view target) {
+                         const std::filesystem::path &update, std::string_view target) {
     if (!valid_profile_name(profile) || !root.is_absolute() ||
         std::filesystem::canonical(root) != root) {
         throw VoyemuError("FETCH_ROOT", "canonical root and safe profile required");
@@ -2083,7 +2082,7 @@ Json fetch_native_inputs(const std::filesystem::path &root, std::string_view pro
         read_private_json(profile_directory / "profile.json", 512 * 1024)
                         .value("status", std::string("ready")) != "ready") {
         if (!serial.empty()) {
-            return capture_vehicle_inputs(root, profile, serial, jdk, offline);
+            return capture_vehicle_inputs(root, profile, serial, offline);
         }
 
         const auto retained = original_input_plan(load_profile(root, profile));
@@ -2356,7 +2355,7 @@ Json fetch_native_inputs(const std::filesystem::path &root, std::string_view pro
 
     if (std::filesystem::exists(native_qnx)) {
         if (update.empty()) {
-            materialize_qnx_originals(root, input_profile, jdk, offline);
+            materialize_qnx_originals(root, input_profile, offline);
         }
 
         const auto config = read_private_json(native_qnx, 128 * 1024);
