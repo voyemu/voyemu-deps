@@ -33,7 +33,7 @@ write_plain_profile() {
 reset() {
     GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main INPUT_KERNEL=qinggan-11
     mkdir -p src/app
-    printf '{"optionalTools":{"kernelBuild":{"releaseBase":"%s"}}}\n' "$base" > src/app/toolchain.json
+    printf '{"developerTools":{"kernelBuild":{"releaseBase":"%s"}}}\n' "$base" > src/app/toolchain.json
     write_profile "$p09" qinggan09 "$sha09" "${base}kernel-qinggan-09-aaaaaaaa/Image"
     write_profile "$p11a" qinggan11 "$sha11" "${base}kernel-qinggan-11-bbbbbbbb/Image"
     write_profile "$p11b" qinggan11 "$sha11" "${base}kernel-qinggan-11-bbbbbbbb/Image"
@@ -130,7 +130,7 @@ write_profile "$p09" qinggan09 "$sha09" 'https://example.invalid/Image'
 INPUT_KERNEL=qinggan-09
 reject 09-url-drift
 reset
-printf '{"optionalTools":{"kernelBuild":{"releaseBase":"https://example.invalid/"}}}\n' > src/app/toolchain.json
+printf '{"developerTools":{"kernelBuild":{"releaseBase":"https://example.invalid/"}}}\n' > src/app/toolchain.json
 reject foreign-release-base
 reset
 printf '{}\n' > src/app/toolchain.json

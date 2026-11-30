@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks the optionalTools.uncrustify.binaries pins and writes their SHA256SUMS to the file in $1.
+# Checks the developerTools.uncrustify.binaries pins and writes their SHA256SUMS to the file in $1.
 # The release tag is uncrustify-<version>-<sha8>, sha8 the start of the SHA-256 of SHA256SUMS; every
 # pinned URL must name its asset in that release of this repository, and a tag run must be that tag.
 # Run from the checkout root before building.

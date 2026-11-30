@@ -6,7 +6,7 @@ Voyemu accepts fixes, profile adaptations and documentation. OEM firmware files,
 
 ## Build
 
-Voyemu builds with the pinned Zig toolchain of its host, as described in [build](docs/dev/build.md). Zig, CMake and Ninja come from `optionalTools` in `src/app/toolchain.json`, each archive checked by its SHA-256. Each toolchain needs a fresh build directory.
+Voyemu builds with the pinned Zig toolchain of its host, as described in [build](docs/dev/build.md). Zig, CMake and Ninja come from `developerTools` in `src/app/toolchain.json`, each archive checked by its SHA-256. Each toolchain needs a fresh build directory.
 
 | Host | Toolchain file |
 | --- | --- |
@@ -30,7 +30,7 @@ Enable the repository hook once per clone. It checks staged whitespace, source f
 git config --local core.hooksPath src/dev/git-hooks
 ```
 
-Run `lint-fix` before every commit: it applies the automatic fixes of clang-format, google-java-format and clang-tidy, then runs `lint`, the same checks as CI. Fix every remaining finding; suppress a finding only with a comment that gives the reason. Run it in a worktree containing only your changes because it formats the whole tree. Each check needs its pinned tools from `optionalTools` in `src/app/toolchain.json`; see [checks](docs/dev/checks.md).
+Run `lint-fix` before every commit: it applies the automatic fixes of clang-format, google-java-format and clang-tidy, then runs `lint`, the same checks as CI. Fix every remaining finding; suppress a finding only with a comment that gives the reason. Run it in a worktree containing only your changes because it formats the whole tree. Each check needs its pinned tools from `developerTools` in `src/app/toolchain.json`; see [checks](docs/dev/checks.md).
 
 ```sh
 cmake --build .local/build/linux --target lint-fix

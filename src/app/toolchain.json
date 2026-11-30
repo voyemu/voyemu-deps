@@ -493,7 +493,7 @@
         "cmake": "3.22.1",
         "ninja": "1.10.2"
     },
-    "optionalTools": {
+    "developerTools": {
         "jars": {
             "apktool": {
                 "version": "2.12.1",

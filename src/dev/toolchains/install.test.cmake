@@ -40,7 +40,7 @@ endif()
 
 function(write_pins zig_sha)
     set(url "file://${WORK}/inputs")
-    file(WRITE "${root}/src/app/toolchain.json" "{\"optionalTools\":{\"${build}\":{
+    file(WRITE "${root}/src/app/toolchain.json" "{\"developerTools\":{\"${build}\":{
 \"zig\":{\"directory\":\".local/toolchains/zig\",\"url\":\"${url}/zig.tar.gz\",\"sha256\":\"${zig_sha}\"},
 \"ninja\":{\"directory\":\".local/toolchains/ninja\",\"url\":\"${url}/ninja.zip\",\"sha256\":\"${sha_ninja.zip}\"}},
 \"checkstyle\":{\"directory\":\".local/toolchains/checkstyle\",\"jar\":\"checkstyle.jar\",

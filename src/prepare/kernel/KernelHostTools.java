@@ -79,7 +79,7 @@ final class KernelHostTools {
     /** Installs missing pinned tools, then verifies every installed tool. */
     static Tools install(Path project, String host) throws Exception {
         var toolchain = toolchain(project);
-        var optional = Json.obj(toolchain, "optionalTools");
+        var optional = Json.obj(toolchain, "developerTools");
         var build = Json.obj(optional, host.startsWith("darwin") ? "macosBuild" : "linuxBuild");
         Path zig =
                 Storage.confined(project, Json.str(Json.obj(build, "zig"), "directory"))

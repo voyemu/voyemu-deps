@@ -229,7 +229,7 @@ public final class JavaRuntimeBuild {
     private static void pack(Path root, Path tree, Path zip) throws Exception {
         Path manifest = root.resolve("src/app/toolchain.json");
         Map<String, Object> tools =
-                Json.obj(Json.object(Json.parse(Files.readString(manifest))), "optionalTools");
+                Json.obj(Json.object(Json.parse(Files.readString(manifest))), "developerTools");
         String directory = Json.str(Json.obj(Json.obj(tools, "linuxBuild"), "cmake"), "directory");
         Path cmake = root.resolve(directory).resolve("bin/cmake");
 

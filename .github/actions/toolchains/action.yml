@@ -111,7 +111,7 @@ runs:
         - if: runner.os == 'Windows'
           shell: pwsh
           run: |
-              $pins = (Get-Content src/app/toolchain.json -Raw | ConvertFrom-Json).optionalTools.windowsBuild
+              $pins = (Get-Content src/app/toolchain.json -Raw | ConvertFrom-Json).developerTools.windowsBuild
               Add-Content $env:GITHUB_PATH "$PWD\$($pins.cmake.directory)\bin"
               Add-Content $env:GITHUB_PATH "$PWD\$($pins.ninja.directory)"
               # Java preparation tests read JAVA_HOME and PATH.

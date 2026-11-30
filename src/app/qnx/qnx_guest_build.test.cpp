@@ -67,7 +67,7 @@ std::filesystem::path pinned_zig(const std::filesystem::path &root) {
 
     return root /
            embedded_toolchain_manifest()
-                   .at("optionalTools")
+                   .at("developerTools")
                    .at(host)
                    .at("zig")
                    .at("directory")

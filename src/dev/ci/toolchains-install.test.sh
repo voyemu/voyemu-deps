@@ -34,7 +34,7 @@ host=$(printf '{"zig":%s,"cmake":%s,"ninja":%s,"jdk":%s}' \
     "$(host_tool ninja.zip ninja)" "$(host_tool jdk.tar.gz jdk)")
 sdk=$(printf '{"buildTools":%s,"platform":%s,"ndk":%s,"cmake":%s}' \
     "$(pin build-tools.zip)" "$(pin platform.zip)" "$(pin ndk.zip)" "$(pin sdk-cmake.zip)")
-printf '{"optionalTools":{"linuxBuild":%s,"macosBuild":%s},"sdk":{"buildTools":"36.1.0","compileSdk":34,"archives":{"linux":%s,"darwin":%s}},"native":{"ndk":"29.0","cmake":"3.22.1"},"signing":{"platform":{"key":%s,"cert":%s}}}\n' \
+printf '{"developerTools":{"linuxBuild":%s,"macosBuild":%s},"sdk":{"buildTools":"36.1.0","compileSdk":34,"archives":{"linux":%s,"darwin":%s}},"native":{"ndk":"29.0","cmake":"3.22.1"},"signing":{"platform":{"key":%s,"cert":%s}}}\n' \
     "$host" "$host" "$sdk" "$sdk" "$(pin key)" "$(pin cert)" > src/app/toolchain.json
 printf '{"dependencies":[{"url":"https://fixture.invalid/vendor.zip","archive_sha256":"%s"}]}\n' \
     "$sha" > src/app/dependencies.lock.json

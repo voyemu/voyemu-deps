@@ -6,7 +6,7 @@ Voyemu собирается закреплённым Zig 0.15.2 на каждо�
 
 ## Контекст
 
-Voyemu работает на macOS, Windows и Linux. Код хоста — [одна общая реализация на C++20](single-implementation.ru.md). Архивы Zig, CMake и Ninja для каждого хоста закреплены по URL и SHA-256 в `src/app/toolchain.json` в разделе `optionalTools`.
+Voyemu работает на macOS, Windows и Linux. Код хоста — [одна общая реализация на C++20](single-implementation.ru.md). Архивы Zig, CMake и Ninja для каждого хоста закреплены по URL и SHA-256 в `src/app/toolchain.json` в разделе `developerTools`.
 
 ## Альтернативы
 

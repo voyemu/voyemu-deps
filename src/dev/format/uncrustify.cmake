@@ -1,5 +1,5 @@
-# Installs the pinned Uncrustify for this host into optionalTools.uncrustify.directory. By default it
-# downloads the prebuilt binary optionalTools.uncrustify.binaries.<host>, which the uncrustify workflow
+# Installs the pinned Uncrustify for this host into developerTools.uncrustify.directory. By default it
+# downloads the prebuilt binary developerTools.uncrustify.binaries.<host>, which the uncrustify workflow
 # builds and publishes, and checks its SHA-256. VOYEMU_UNCRUSTIFY_FROM_SOURCE=ON builds the binary from
 # the pinned release tarball with the pinned Zig instead and checks it against the same pin.
 # VOYEMU_UNCRUSTIFY_TARGET with VOYEMU_UNCRUSTIFY_OUTPUT builds the binary of any host into a file
@@ -12,7 +12,7 @@ cmake_minimum_required(VERSION 3.29)
 get_filename_component(voyemu_root "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 file(READ "${voyemu_root}/src/app/toolchain.json" pins)
 foreach(key version url sha256 directory binary)
-    string(JSON uncrustify_${key} GET "${pins}" optionalTools uncrustify ${key})
+    string(JSON uncrustify_${key} GET "${pins}" developerTools uncrustify ${key})
 endforeach()
 set(toolchains "${voyemu_root}/src/dev/toolchains")
 if(CMAKE_HOST_WIN32)
@@ -105,8 +105,8 @@ if(VOYEMU_UNCRUSTIFY_TARGET)
     return()
 endif()
 
-string(JSON binary_url GET "${pins}" optionalTools uncrustify binaries ${host} url)
-string(JSON binary_sha256 GET "${pins}" optionalTools uncrustify binaries ${host} sha256)
+string(JSON binary_url GET "${pins}" developerTools uncrustify binaries ${host} url)
+string(JSON binary_sha256 GET "${pins}" developerTools uncrustify binaries ${host} sha256)
 set(binary "${voyemu_root}/${uncrustify_directory}/${uncrustify_binary}")
 if(CMAKE_HOST_WIN32)
     string(APPEND binary ".exe")

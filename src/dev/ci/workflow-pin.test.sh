@@ -18,9 +18,9 @@ receipt=.local/build/kernel/work/development-kernel.json
 jdk_dir=.local/toolchains/jdk-25.0.5+8
 sha=5795a5e3b8f9ef7bf69c06bb0413ef19aabeaf98cf6e8c58975b86057ec1af2e
 jdk="{\"directory\":\"$jdk_dir\"}"
-manifest="{\"optionalTools\":{\"linuxBuild\":{\"jdk\":$jdk}}}"
+manifest="{\"developerTools\":{\"linuxBuild\":{\"jdk\":$jdk}}}"
 write() {
-    printf '{"optionalTools":{"linuxBuild":{"jdk":%s}}}\n' "$1" > src/app/toolchain.json
+    printf '{"developerTools":{"linuxBuild":{"jdk":%s}}}\n' "$1" > src/app/toolchain.json
 }
 read_pin() {
     PATH="$work/bin" cmake "-DPIN=$1" -P "$reader"

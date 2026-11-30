@@ -10,7 +10,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/asset-pin-json.cmake")
 read_asset_pin_document("${asset_pin_document}" framed)
 
 function(read_tool_directory output tool)
-    read_asset_pin_string(directory optionalTools linuxBuild "${tool}" directory)
+    read_asset_pin_string(directory developerTools linuxBuild "${tool}" directory)
     if(NOT directory MATCHES "^\\.local/toolchains/[A-Za-z0-9][A-Za-z0-9._+-]*$")
         message(FATAL_ERROR "Expected a relative Linux ${tool} toolchain directory")
     endif()

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Wine is fixed to Ubuntu 24.04's maintained LTS package, rather than a floating WineHQ release.
-# optionalTools.linuxBuild.wine in src/app/toolchain.json pins each package by URL and SHA-256; the
+# developerTools.linuxBuild.wine in src/app/toolchain.json pins each package by URL and SHA-256; the
 # values are published at https://packages.ubuntu.com/noble/<arch>/<package>/download.
 # Runtime dependencies come from the Ubuntu runner's signed APT repositories.
 set -euo pipefail

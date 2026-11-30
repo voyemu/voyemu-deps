@@ -188,7 +188,7 @@ get_filename_component(voyemu_project_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." R
 set(VOYEMU_CLANG_FORMAT "" CACHE FILEPATH "clang-format 23.1.3 for the format targets; empty selects the pinned tool")
 set(VOYEMU_GOOGLE_JAVA_FORMAT "" CACHE FILEPATH "google-java-format 2.0.0 for the format targets; empty selects the pinned tool")
 set(VOYEMU_UNCRUSTIFY "" CACHE FILEPATH "Uncrustify 0.83.0 for the format targets; empty selects the pinned tool")
-set(VOYEMU_JDK "" CACHE PATH "JDK home for Java tests; empty selects the pinned optionalTools JDK of this host")
+set(VOYEMU_JDK "" CACHE PATH "JDK home for Java tests; empty selects the pinned developerTools JDK of this host")
 set(voyemu_jdk "${VOYEMU_JDK}")
 if(NOT voyemu_jdk)
     if(CMAKE_HOST_WIN32)
@@ -198,7 +198,7 @@ if(NOT voyemu_jdk)
     else()
         set(voyemu_jdk_host linuxBuild)
     endif()
-    string(JSON voyemu_jdk_directory GET "${voyemu_toolchain_json}" optionalTools ${voyemu_jdk_host} jdk directory)
+    string(JSON voyemu_jdk_directory GET "${voyemu_toolchain_json}" developerTools ${voyemu_jdk_host} jdk directory)
     set(voyemu_jdk "${voyemu_project_root}/${voyemu_jdk_directory}")
     if(CMAKE_HOST_APPLE)
         # The macOS archive wraps the JDK home in Contents/Home.
@@ -399,9 +399,9 @@ if(BUILD_TESTING)
         voyemu_add_test(${name} LABELS host TIMEOUT 180 COMMAND ${name}_test)
     endforeach()
     if(VOYEMU_LINUX)
-        # The startup fences run under the KornShell pinned under optionalTools.linuxBuild.ksh, which
+        # The startup fences run under the KornShell pinned under developerTools.linuxBuild.ksh, which
         # src/dev/toolchains/install.cmake installs with the test tools.
-        string(JSON voyemu_ksh_directory GET "${voyemu_toolchain_json}" optionalTools linuxBuild ksh directory)
+        string(JSON voyemu_ksh_directory GET "${voyemu_toolchain_json}" developerTools linuxBuild ksh directory)
         set(VOYEMU_TEST_KSH "${voyemu_project_root}/${voyemu_ksh_directory}/bin/ksh93" CACHE FILEPATH
             "KornShell for the Windows startup fence test")
         set_tests_properties(windows_startup PROPERTIES ENVIRONMENT "VOYEMU_TEST_KSH=${VOYEMU_TEST_KSH}")

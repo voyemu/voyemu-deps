@@ -913,7 +913,7 @@ final class NativeCanKernel {
     private String releaseUrl(Path project, String imageSha) throws Exception {
         var kernelBuild =
                 Json.obj(
-                        Json.obj(KernelHostTools.toolchain(project), "optionalTools"),
+                        Json.obj(KernelHostTools.toolchain(project), "developerTools"),
                         "kernelBuild");
 
         return Json.str(kernelBuild, "releaseBase")

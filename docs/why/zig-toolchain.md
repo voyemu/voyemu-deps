@@ -6,7 +6,7 @@ Voyemu builds with the pinned Zig 0.15.2 on every host: `aarch64-macos` with the
 
 ## Context
 
-Voyemu runs on macOS, Windows and Linux. The host code is [one shared C++20 implementation](single-implementation.md). Each host's Zig, CMake and Ninja archives are pinned by URL and SHA-256 in `src/app/toolchain.json` under `optionalTools`.
+Voyemu runs on macOS, Windows and Linux. The host code is [one shared C++20 implementation](single-implementation.md). Each host's Zig, CMake and Ninja archives are pinned by URL and SHA-256 in `src/app/toolchain.json` under `developerTools`.
 
 ## Alternatives
 

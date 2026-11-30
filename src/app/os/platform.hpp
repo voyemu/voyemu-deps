@@ -73,7 +73,7 @@ inline constexpr std::string_view sdk_discovery_root_variable = "XDG_RUNTIME_DIR
 #endif
 // Whether the host is Windows, for interfaces that take the host as a value.
 inline constexpr bool host_windows = platform_name == "Windows";
-// The key of the build tools of this host in the optionalTools of toolchain.json.
+// The key of the build tools of this host in the developerTools of toolchain.json.
 inline constexpr std::string_view build_tools_host = host_windows               ? "windowsBuild"
                                                      : platform_name == "macOS" ? "macosBuild"
                                                                                 : "linuxBuild";

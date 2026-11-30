@@ -6,7 +6,7 @@ All tests run through CTest from a build tree configured with `BUILD_TESTING=ON`
 ctest --test-dir .local/build/native --output-on-failure --parallel 1
 ```
 
-The Windows startup fence test needs KornShell on POSIX hosts. On Linux it runs the KornShell pinned under `optionalTools.linuxBuild.ksh` in `src/app/toolchain.json`, which `cmake -P src/dev/toolchains/install.cmake` installs; `-DVOYEMU_TEST_KSH=<path>` at configuration selects another one. macOS uses its `/bin/ksh`. A configured shell that does not exist fails the test.
+The Windows startup fence test needs KornShell on POSIX hosts. On Linux it runs the KornShell pinned under `developerTools.linuxBuild.ksh` in `src/app/toolchain.json`, which `cmake -P src/dev/toolchains/install.cmake` installs; `-DVOYEMU_TEST_KSH=<path>` at configuration selects another one. macOS uses its `/bin/ksh`. A configured shell that does not exist fails the test.
 
 On Linux, `portable_runtime_cross_filesystem` tests initial binding of a synthetic Android machine across two filesystems and rollback after a publication conflict. Set `VOYEMU_TEST_EXTERNAL_MACHINE_VOLUME` to a writable directory on a second persistent filesystem. The test skips when the variable is unset.
 

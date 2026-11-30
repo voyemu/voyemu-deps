@@ -9,7 +9,7 @@ namespace voyemu {
 std::filesystem::path java_developer_jdk(const std::filesystem::path &root) {
     const auto host = std::string(os::build_tools_host);
     auto home = root / embedded_toolchain_manifest()
-                               .at("optionalTools")
+                               .at("developerTools")
                                .at(host)
                                .at("jdk")
                                .at("directory")

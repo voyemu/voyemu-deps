@@ -21,7 +21,7 @@ base="https://github.com/voyemu/voyemu-deps/releases/download/$tag/"
 write() {
     mkdir -p src/app
     cat > src/app/toolchain.json << EOF
-{"optionalTools":{"uncrustify":{"version":$version,"binaries":{
+{"developerTools":{"uncrustify":{"version":$version,"binaries":{
 "darwin-arm64":{$darwin_url"sha256":"$darwin_sha"},
 "linux-x64":{"url":"${base}uncrustify-0.83.0-linux-x64",$linux_sha},
 "win32-x64":{"url":"$windows_url","sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}}}}

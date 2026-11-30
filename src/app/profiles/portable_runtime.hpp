@@ -118,10 +118,10 @@ inline Json portable_profile_json(const std::string &bytes) {
 }
 
 // Development kernels are CI-built release assets <releaseBase>kernel-<name>-<sha8>/Image; the
-// base is optionalTools.kernelBuild.releaseBase in toolchain.json.
+// base is developerTools.kernelBuild.releaseBase in toolchain.json.
 inline std::string development_kernel_release_base() {
     return embedded_toolchain_manifest()
-            .at("optionalTools")
+            .at("developerTools")
             .at("kernelBuild")
             .at("releaseBase")
             .get<std::string>();

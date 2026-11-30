@@ -64,7 +64,7 @@ url1=https://example.invalid/pool/alpha.deb
 url2=https://example.invalid/pool/beta.deb
 directory='.local/downloads with space'
 write_pins() {
-    printf '{"optionalTools":{"linuxBuild":{"wine":{"version":"%s","directory":"%s","packages":[%s]}}}}\n' \
+    printf '{"developerTools":{"linuxBuild":{"wine":{"version":"%s","directory":"%s","packages":[%s]}}}}\n' \
         "$WINE_FIXTURE_VERSION" "$directory" "$1" > src/app/toolchain.json
 }
 first="{\"name\":\"alpha\",\"url\":\"$url1\",\"sha256\":\"$sha1\"}"
