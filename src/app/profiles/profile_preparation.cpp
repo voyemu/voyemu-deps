@@ -590,7 +590,7 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
         // Native components are CI-built release assets; nothing is compiled here.
         const auto receipt = install_native_component(
                 root, std::string(name), it.key(),
-                embedded_toolchain_manifest().at("androidNativeComponents"), offline, {}, {},
+                embedded_toolchain_manifest().at("androidNativeComponents"), offline, {},
                 native_base_identity(profile.at("android")).abi);
         const auto module = read_private_json(receipt, 1 << 20);
         const auto file = receipt.parent_path() / module.at("output").get<std::string>();

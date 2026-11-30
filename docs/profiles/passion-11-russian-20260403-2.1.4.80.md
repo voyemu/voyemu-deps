@@ -13,12 +13,6 @@ The profile declares two [build targets](../how/profiles-machines.md#build-targe
 
 Both targets use API 30 and the `passion-2024` steering wheel.
 
-## HAB component
-
-The first build of either target needs Android NDK r29 (`29.0.14206865`) to build the HAB component (`libuhab.so`) from source. `deps` does not install the NDK. Download the complete archive for your host using the URL and SHA-256 in [`src/app/toolchain.json`](../../src/app/toolchain.json). Use `sdk.archives.darwin.ndk` for macOS or `sdk.archives.linux.ndk` for Linux.
-
-Verify the SHA-256, extract the archive outside the managed SDK directory and set `NDK_HOME` to the absolute canonical path of the directory containing `source.properties`. Voyemu verifies the extracted NDK against its pinned inventory, builds the component and caches it by SHA-256. Subsequent builds can use that cached component.
-
 ## x86 target
 
 The `x86` target runs the multimedia in an x86_64 guest: with hardware acceleration on a host with an x86_64 processor, in software translation on another host. Its x86_64 [development kernel](../how/components.md#development-kernels) is not published yet, so preparation of this target stops with `PROFILE_TARGET`. Preparation checks the two OEM home screens and their Android Binder services. This target includes the Voyemu MCU adapter for the battery state of charge and separate power control for each multimedia display.
@@ -37,7 +31,6 @@ Use the local path to `OIB_8155_H53Y3632802AW.zip`. On an x86_64 host `x86` is t
 profile=passion-11-russian-20260403-2.1.4.80
 firmware=/path/to/OIB_8155_H53Y3632802AW.zip
 machine=machines/${profile}
-export NDK_HOME=/path/to/android-ndk-r29
 
 ./voyemu deps "$profile"
 ./voyemu fetch "$profile" --source="$firmware"
@@ -59,10 +52,8 @@ Import the pinned firmware archive `OIB_8155_H53Y3632802AW.zip` from a local pat
 
 The `arm` target follows the [common preparation steps](../how/preparation.md). On Apple Silicon it is the default target, and the machine goes to `machines/passion-11-russian-20260403-2.1.4.80`. On a host with an x86_64 processor `--target=arm` selects it; its guest then runs in software translation in `machines/passion-11-russian-20260403-2.1.4.80-arm`. `--cluster=off` prepares only multimedia.
 
-`NDK_HOME` points to the pinned NDK described above.
-
 ```sh
-NDK_HOME=/path/to/android-ndk-r29 ./voyemu build passion-11-russian-20260403-2.1.4.80 --cluster=off
+./voyemu build passion-11-russian-20260403-2.1.4.80 --cluster=off
 ```
 
 ## Notes

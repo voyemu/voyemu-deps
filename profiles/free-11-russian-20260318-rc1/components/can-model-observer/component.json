@@ -1,6 +1,5 @@
 {
   "type": "native",
-  "pin": "free-11-chinese-20260731-7.3.1/can-model-observer",
   "minSdk": 30,
   "outputType": "executable",
   "output": "voyemu-can-model-observer",

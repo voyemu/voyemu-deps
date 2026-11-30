@@ -1,7 +1,6 @@
 #include "native_component.hpp"
 #include "base_image.hpp"
 #include "check.hpp"
-#include "deps.hpp"
 #include "download.hpp"
 #include "error.hpp"
 #include "logging.hpp"
@@ -597,11 +596,6 @@ Json build_native_component(const std::filesystem::path &source,
     return result;
 }
 
-std::string native_component_pin(const std::string &profile, const std::string &component,
-                                 const Json &definition) {
-    return definition.value("pin", profile + "/" + component);
-}
-
 std::string native_component_abi(const Json &definition, std::string_view guest) {
     const auto abi = std::string(native_abi(definition.value("abi", std::string(guest))).abi);
     // Native Bridge translates only shared libraries of ARM64 OEM processes in an x86_64 guest.
@@ -617,34 +611,21 @@ std::string native_component_abi(const Json &definition, std::string_view guest)
 }
 
 Json native_component_origin(const Json &pins, const std::string &key, const Json &definition) {
-    const bool local = definition.contains("sourceBuildSha256");
-
-    if (local && (definition.contains("pin") || pins.contains(key))) {
-        throw VoyemuError("COMPONENT_PIN", "ambiguous native component source");
-    }
-
-    if (!local && !pins.contains(key)) {
-        throw VoyemuError("COMPONENT_PIN", "missing native component pin: " + key);
-    }
-
     constexpr Check need{"COMPONENT_PIN"};
-    Json origin;
 
-    if (local) {
-        origin = {{"source", "recipe"}, {"sha256", definition.at("sourceBuildSha256")}};
-    } else {
-        const auto &pin = pins.at(key);
-        need(pin.is_object() && pin.contains("url") && pin.at("url").is_string() &&
-                     pin.contains("sha256"),
-             "invalid native component pin: " + key);
-        origin = {{"asset", pin.at("url")}, {"sha256", pin.at("sha256")}};
-    }
+    // androidNativeComponents is the one place of a native component pin; a profile neither
+    // borrows the pin of another profile nor builds a component itself.
+    need(!definition.contains("pin") && !definition.contains("sourceBuildSha256"),
+         "native component pin outside androidNativeComponents: " + key);
+    need(pins.contains(key), "missing native component pin: " + key);
+    const auto &pin = pins.at(key);
+    need(pin.is_object() && pin.contains("url") && pin.at("url").is_string() &&
+                 pin.contains("sha256") && pin.at("sha256").is_string(),
+         "invalid native component pin: " + key);
+    need(sha256_text(pin.at("sha256").get<std::string>()),
+         "invalid native component SHA-256: " + key);
 
-    if (!origin.at("sha256").is_string() || !sha256_text(origin.at("sha256").get<std::string>())) {
-        throw VoyemuError("COMPONENT_PIN", "invalid native component SHA-256: " + key);
-    }
-
-    return origin;
+    return {{"asset", pin.at("url")}, {"sha256", pin.at("sha256")}};
 }
 
 namespace {
@@ -763,10 +744,14 @@ Json build_native_component_recipe(const std::filesystem::path &root,
 
             const auto component = read_private_json(definition_file);
 
-            // A component that names a pin of another profile publishes no asset of its own.
-            if (component.value("type", std::string{}) != "native" || component.contains("pin") ||
-                component.contains("sourceBuildSha256")) {
+            if (component.value("type", std::string{}) != "native") {
                 continue;
+            }
+
+            if (component.contains("pin") || component.contains("sourceBuildSha256")) {
+                throw VoyemuError("COMPONENT_PIN", "native component pin outside "
+                                                   "androidNativeComponents: " +
+                                                           profile + "/" + it.key());
             }
 
             const auto built = build_profile_native_component(
@@ -782,12 +767,11 @@ Json build_native_component_recipe(const std::filesystem::path &root,
     return files;
 }
 
-std::filesystem::path
-install_native_component(const std::filesystem::path &root, const std::string &profile,
-                         const std::string &component, const Json &pins, bool offline,
-                         const DownloadTransport &transport,
-                         const std::function<void(const std::filesystem::path &)> &build,
-                         std::string_view guest_abi) {
+std::filesystem::path install_native_component(const std::filesystem::path &root,
+                                               const std::string &profile,
+                                               const std::string &component, const Json &pins,
+                                               bool offline, const DownloadTransport &transport,
+                                               std::string_view guest_abi) {
     const std::regex keys(R"(^[a-z0-9][a-z0-9.-]*/[a-z0-9][a-z0-9-]*$)");
 
     if (!std::regex_match(profile + "/" + component, keys)) {
@@ -795,26 +779,21 @@ install_native_component(const std::filesystem::path &root, const std::string &p
     }
 
     const auto [source, definition] = profile_native_component(root, profile, component);
-    const auto key = native_component_pin(profile, component, definition);
-
-    if (!std::regex_match(key, keys)) {
-        throw VoyemuError("COMPONENT_PIN", "invalid native component pin");
-    }
-
+    const auto key = profile + "/" + component;
     const auto output = definition.at("output").get<std::string>();
     const auto api = definition.at("minSdk").get<int>();
     const auto output_type = definition.value("outputType", std::string("shared-library"));
     valid_output_name(output, output_type == "executable");
     const auto origin = native_component_origin(pins, key, definition);
     const auto sha = origin.at("sha256").get<std::string>(),
-               url = origin.value("asset", std::string{});
+               url = origin.at("asset").get<std::string>();
     const auto abi = native_component_abi(
             definition, guest_abi.empty() ? profile_guest_abi(root, profile) : guest_abi);
 
     auto asset = key;
     asset[key.find('/')] = '-';
 
-    if (origin.contains("asset") && !url.ends_with("/" + asset + "-" + output)) {
+    if (!url.ends_with("/" + asset + "-" + output)) {
         throw VoyemuError("COMPONENT_PIN", "asset name differs from the component");
     }
 
@@ -829,71 +808,14 @@ install_native_component(const std::filesystem::path &root, const std::string &p
         ensure_private_directory(folder);
         const auto temporary = folder / (".part-" + random_token());
 
-        bool from_recipe = origin.contains("source");
-        std::string download_failure;
-
-        if (!from_recipe) {
-            try {
-                const auto blob =
-                        download_pinned({url, sha, 64ULL << 20},
-                                        root / ".local/toolchains/downloads/android-native",
-                                        offline, 0, transport)
-                                .file;
-                std::filesystem::copy_file(blob, temporary);
-                logging::write(logging::Level::debug, "prepare", "native component downloaded",
-                               {{"component", key}, {"sha256", sha}});
-            } catch (const std::runtime_error &error) {
-                // Only an asset that is not published falls back; a network failure stays an error.
-                if (offline || !download_unpublished(std::current_exception())) {
-                    throw;
-                }
-
-                download_failure = error.what();
-                from_recipe = true;
-            }
-        }
-
-        if (from_recipe) {
-            const auto job = root / ".local/build/jobs" / ("native-component-" + random_token());
-            struct Job {
-                std::filesystem::path path;
-
-                ~Job() {
-                    std::error_code ignored;
-                    std::filesystem::remove_all(path, ignored);
-                }
-            } owned{job};
-            ensure_private_directory(job);
-            std::filesystem::path built;
-
-            if (build) {
-                build(job);
-                built = job / output;
-            } else {
-                // Bionic headers and libraries come only with the NDK, so no recipe runs without
-                // it.
-                const auto ndk = native_ndk_directory(root);
-                const auto clang = ndk / native_ndk_tool("clang");
-
-                if (!std::filesystem::exists(clang)) {
-                    throw VoyemuError("ANDROID_NATIVE_ASSET_MISSING",
-                                      (download_failure.empty()
-                                               ? "building " + key
-                                               : "the " + key + " asset cannot be downloaded (" +
-                                                         download_failure + "); building it") +
-                                              " requires the pinned NDK of the developer tools");
-                }
-
-                logging::write(logging::Level::info, "prepare",
-                               "native component built from the recipe",
-                               {{"component", key}, {"abi", abi}, {"download", download_failure}});
-                const auto compiler = std::filesystem::canonical(clang);
-                built = build_profile_native_component(root, profile, component, compiler,
-                                                       sha256_file(compiler), job, offline);
-            }
-
-            std::filesystem::copy_file(built, temporary);
-        }
+        // A missing asset is a download error; nothing is compiled on this host.
+        const auto blob = download_pinned({url, sha, 64ULL << 20},
+                                          root / ".local/toolchains/downloads/android-native",
+                                          offline, 0, transport)
+                                  .file;
+        std::filesystem::copy_file(blob, temporary);
+        logging::write(logging::Level::debug, "prepare", "native component downloaded",
+                       {{"component", key}, {"sha256", sha}});
 
         if (!pinned(temporary)) {
             std::filesystem::remove(temporary);

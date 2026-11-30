@@ -566,17 +566,12 @@ static Json request_document(const std::filesystem::path &root,
              "owned native component receipt required");
         pinned(item.receipt, item.receipt_sha256);
         const auto proof = read_private_json(item.receipt, 1 << 20);
-        const auto key = native_component_pin(request.profile, id, definition);
-        const auto origin = native_component_origin(manifest.at("androidNativeComponents"), key,
-                                                    definition);
+        const auto origin = native_component_origin(manifest.at("androidNativeComponents"),
+                                                    request.profile + "/" + id, definition);
         const auto abi = native_component_abi(definition,
                                               native_base_identity(profile.at("android")).abi);
-        const bool matching_origin =
-                origin.contains("asset")
-                        ? !proof.contains("source") &&
-                                  proof.value("asset", Json{}) == origin.at("asset")
-                        : !proof.contains("asset") &&
-                                  proof.value("source", std::string{}) == "recipe";
+        const bool matching_origin = !proof.contains("source") &&
+                                     proof.value("asset", Json{}) == origin.at("asset");
         need(proof.at("schema") == 1 && proof.at("type") == "native" &&
                      proof.at("output_type") == output_type && proof.at("api") == recipe_api &&
                      proof.at("abi") == abi && proof.at("output") == definition.at("output") &&

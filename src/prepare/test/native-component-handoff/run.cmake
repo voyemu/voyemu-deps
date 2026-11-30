@@ -21,8 +21,8 @@ if(EXISTS "${WORK}" OR IS_SYMLINK "${WORK}")
     message(FATAL_ERROR "Fresh owned WORK required")
 endif()
 file(MAKE_DIRECTORY "${WORK}/classes")
-# The production installer downloads every pinned native component of the profile, or builds it from
-# the recipe with the pinned NDK while its release asset is not published, and writes the handoff.
+# The production installer downloads every pinned native component of the profile and writes the
+# handoff.
 execute_process(COMMAND "${NATIVE_PRODUCER}" --handoff "${ROOT}" free-09-chinese-20260106-6.0.3 "${WORK}/handoff.json"
     WORKING_DIRECTORY "${ROOT}" TIMEOUT 600 RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
 file(WRITE "${WORK}/producer.log" "${out}${err}")

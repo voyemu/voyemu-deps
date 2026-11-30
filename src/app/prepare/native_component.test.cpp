@@ -129,9 +129,9 @@ int main(int argc, char **argv) {
             }
 
             const auto definition = read_private_json(source / "component.json");
-            const auto key = native_component_pin(profile, component, definition);
             const auto origin = native_component_origin(
-                    embedded_toolchain_manifest().at("androidNativeComponents"), key, definition);
+                    embedded_toolchain_manifest().at("androidNativeComponents"),
+                    profile + "/" + component, definition);
             check(receipt.at("sha256") == origin.at("sha256"),
                   "native component recipe differs from its pin");
             std::cout << "native component recipe matches its pin: " << profile << '/' << component
@@ -603,26 +603,49 @@ int main(int argc, char **argv) {
 
         check(malformed_pin, "a pin without its asset URL is a pin error");
 
-        // Without the developer NDK an unpublished asset reports why its download failed.
-        if (const char *ndk = std::getenv("NDK_HOME"); !ndk || !*ndk) {
+        // An unpublished asset is a download error; nothing is built in its place.
+        {
             const Json unpublished_pins{
                     {"private/own",
                      {{"sha256", std::string(64, 'b')},
                       {"url", "https://example.invalid/private-own-libown.so"}}}};
-            std::string missing;
+            unsigned requests = 0;
+            std::string code;
             try {
                 (void)install_native_component(
                         root, "private", "own", unpublished_pins, false,
-                        [](const DownloadPin &, const DownloadSink &) {
+                        [&](const DownloadPin &, const DownloadSink &) {
+                            ++requests;
                             throw os::HttpsFailure(os::HttpsFailure::Kind::status, 404, "fixture");
                         });
             } catch (const VoyemuError &error) {
-                missing = error.code() == "ANDROID_NATIVE_ASSET_MISSING" ? error.what() : "";
+                code = error.code();
             }
 
-            check(missing.find("cannot be downloaded (DOWNLOAD_HTTP") != std::string::npos,
-                  "the asset error keeps the download failure");
+            check(code == "DOWNLOAD_HTTP" && requests > 0 &&
+                          !std::filesystem::exists(root / ".local/toolchains/android-native" /
+                                                   std::string(64, 'b') / "libown.so"),
+                  "an unpublished asset stops with its download error and builds nothing");
         }
+
+        // A native component is pinned only in androidNativeComponents.
+        const auto pin_rejected = [&](const char *field, const Json &value) {
+            auto definition = local;
+            definition[field] = value;
+            write_private_json(private_component / "component.json", definition);
+            bool rejected = false;
+            try {
+                (void)install_native_component(root, "private", "own", private_pins, true);
+            } catch (const VoyemuError &error) {
+                rejected = error.code() == "COMPONENT_PIN";
+            }
+
+            write_private_json(private_component / "component.json", local);
+
+            return rejected;
+        };
+        check(pin_rejected("sourceBuildSha256", private_sha) && pin_rejected("pin", "private/own"),
+              "a pin alias or a source build digest in component.json is rejected");
 
         // Materialize a different output with the same SONAME, for a process running x86_64.
         const auto x86_component = root / "profiles/x86/components/own";
@@ -636,53 +659,32 @@ int main(int argc, char **argv) {
         }
         std::filesystem::copy_file(component / "src/own.c", x86_component / "src/own.c");
         const auto x86_sha = sha256_file(x86_component / "src/fixture.elf");
-        const auto x86_definition = Json{{"type", "native"},
-                                         {"minSdk", 28},
-                                         {"output", "libown.so"},
-                                         {"abi", "x86_64"},
-                                         {"sourceBuildSha256", x86_sha}};
+        const auto x86_definition = Json{
+                {"type", "native"}, {"minSdk", 28}, {"output", "libown.so"}, {"abi", "x86_64"}};
         write_private_json(x86_component / "component.json", x86_definition);
         write_private_json(root / "profiles/x86/profile.json",
                            {{"local", true},
                             {"android", {{"package", "system-images;android-30;default;x86_64"}}},
                             {"components", {{"own", "components/own"}}}});
-
-        // An empty cache cannot supply a source-only recipe without the pinned NDK.
-        if (const char *ndk = std::getenv("NDK_HOME"); !ndk || !*ndk) {
-            bool missing = false;
-            try {
-                (void)install_native_component(root, "x86", "own", Json::object(), true);
-            } catch (const VoyemuError &error) {
-                missing = error.code() == "ANDROID_NATIVE_ASSET_MISSING" &&
-                          std::string_view(error.what()).find("requires the pinned NDK") !=
-                                  std::string_view::npos;
-            }
-
-            check(missing && !std::filesystem::exists(root / ".local/toolchains/android-native" /
-                                                      x86_sha / "libown.so"),
-                  "an offline source-only recipe with no NDK leaves the component uncached");
-        }
-
         const auto x86 = build_native_component(x86_component, compiler, pin, root / "x86-compiler",
                                                 0, {}, "x86_64");
         check(x86.at("abi") == "x86_64" &&
                       x86.at("command").at(0) == "--target=x86_64-linux-android28",
               "compiler target and ELF ABI of declared process");
-        unsigned built = 0;
-        const auto source_build = [&](const std::filesystem::path &job) {
-            ++built;
-            std::filesystem::copy_file(root / "x86-compiler/libown.so", job / "libown.so");
-        };
+        const Json x86_pins{
+                {"x86/own",
+                 {{"sha256", x86_sha}, {"url", "https://example.invalid/x86-own-libown.so"}}}};
+        const auto x86_cache = root / ".local/toolchains/android-native" / x86_sha;
+        ensure_private_directory(x86_cache);
+        std::filesystem::copy_file(root / "x86-compiler/libown.so", x86_cache / "libown.so");
         const auto install_x86 = [&] {
-            return read_private_json(install_native_component(root, "x86", "own", Json::object(),
-                                                              true, {}, source_build));
+            return read_private_json(install_native_component(root, "x86", "own", x86_pins, true));
         };
-        const auto source_receipt = install_x86();
-        check(source_receipt.at("source") == "recipe" && !source_receipt.contains("asset") &&
-                      source_receipt.at("abi") == "x86_64" &&
-                      source_receipt.at("sha256") == x86_sha && install_x86() == source_receipt &&
-                      built == 1,
-              "offline source recipe uses measured pin and reuses validated cache");
+        const auto x86_receipt = install_x86();
+        check(x86_receipt.at("asset") == x86_pins.at("x86/own").at("url") &&
+                      !x86_receipt.contains("source") && x86_receipt.at("abi") == "x86_64" &&
+                      x86_receipt.at("sha256") == x86_sha && install_x86() == x86_receipt,
+              "an x86_64 component installs its pinned asset from the validated cache");
         auto wrong_consumer = x86_definition;
         wrong_consumer["abi"] = "arm64-v8a";
         write_private_json(x86_component / "component.json", wrong_consumer);
@@ -693,7 +695,7 @@ int main(int argc, char **argv) {
             mismatch = std::string_view(error.what()).starts_with("COMPONENT_ELF:");
         }
 
-        check(mismatch && built == 1, "cached x86 DSO rejected for ARM consumer");
+        check(mismatch, "cached x86 DSO rejected for ARM consumer");
         // Only a shared library of an ARM64 process crosses the guest ABI, through Native Bridge.
         const auto abi_rejected = [](const Json &definition, std::string_view guest) {
             try {
@@ -711,7 +713,7 @@ int main(int argc, char **argv) {
                       abi_rejected({{"abi", "x86_64"}}, "arm64-v8a") &&
                       abi_rejected({{"abi", "armeabi-v7a"}}, "armeabi-v7a"),
               "native component ABI follows the guest and Native Bridge");
-        // A component that names the pin of another profile installs that published asset.
+        // The recipe stops at a component that names a pin of its own.
         const auto reuse_component = root / "profiles/reuse/components/own";
         ensure_private_directory(reuse_component / "src");
         auto reuse = local;
@@ -720,19 +722,20 @@ int main(int argc, char **argv) {
         std::filesystem::copy_file(component / "src/own.c", reuse_component / "src/own.c");
         write_private_json(root / "profiles/reuse/profile.json",
                            {{"components", {{"own", "components/own"}}}});
-        const auto reused = read_private_json(
-                install_native_component(root, "reuse", "own", private_pins, true));
-        check(reused.at("sha256") == private_sha &&
-                      reused.at("asset") == private_pins.at("private/own").at("url"),
-              "a component installs the asset of the pin it names");
+        bool alias_rejected = false;
+        try {
+            (void)build_native_component_recipe(root, compiler, pin, root / "alias-export", true);
+        } catch (const VoyemuError &error) {
+            alias_rejected = error.code() == "COMPONENT_PIN";
+        }
+
+        check(alias_rejected, "the recipe rejects a pin alias");
+        std::filesystem::remove_all(root / "profiles/reuse");
         const auto exported = build_native_component_recipe(root, compiler, pin,
                                                             root / "public-export", true);
         check(exported.size() == 1 && exported.contains("p/own") &&
                       !std::filesystem::exists(root / "public-export/private-own-libown.so"),
               "public native assets exclude local profiles without excluding published components");
-        check(!exported.contains("reuse/own") &&
-                      !std::filesystem::exists(root / "public-export/reuse-own-libown.so"),
-              "a component that names another pin publishes no asset of its own");
         std::cout
                 << "native component recipe, output confinement, materialization and guest library guards passed\n";
 

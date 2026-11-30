@@ -13,12 +13,6 @@
 
 Обе цели используют API 30 и руль `passion-2024`.
 
-## Компонент HAB
-
-Для первой сборки любой из двух целей нужен Android NDK r29 (`29.0.14206865`), чтобы собрать компонент HAB (`libuhab.so`) из исходников. Команда `deps` не устанавливает NDK. Скачайте полный архив для вашего хоста по URL и SHA-256 из [`src/app/toolchain.json`](../../src/app/toolchain.json). Для macOS используйте `sdk.archives.darwin.ndk`, для Linux — `sdk.archives.linux.ndk`.
-
-Сверьте SHA-256, распакуйте архив вне каталога SDK, который устанавливает Voyemu, и задайте в `NDK_HOME` абсолютный канонический путь к каталогу с `source.properties`. Voyemu сверяет распакованный NDK с закреплённым списком файлов, собирает компонент и сохраняет его в кеше по SHA-256. Следующие сборки могут взять компонент из кеша.
-
 ## Цель x86
 
 Цель `x86` запускает мультимедиа в госте x86_64: с аппаратным ускорением на хосте с процессором x86_64, на другом хосте — в программной трансляции. Её [ядро разработки](../how/components.ru.md#ядра-разработки) x86_64 ещё не опубликовано, поэтому подготовка этой цели останавливается с `PROFILE_TARGET`. Подготовка проверяет оба штатных рабочих стола и их службы Android Binder. В этой цели доступны адаптер MCU Voyemu для уровня заряда батареи и раздельное управление питанием дисплеев мультимедиа.
@@ -37,7 +31,6 @@ Android выводит звук через аудиовыход хоста, см
 profile=passion-11-russian-20260403-2.1.4.80
 firmware=/path/to/OIB_8155_H53Y3632802AW.zip
 machine=machines/${profile}
-export NDK_HOME=/path/to/android-ndk-r29
 
 ./voyemu deps "$profile"
 ./voyemu fetch "$profile" --source="$firmware"
@@ -59,10 +52,8 @@ export NDK_HOME=/path/to/android-ndk-r29
 
 Цель `arm` готовится по [общей инструкции](../how/preparation.ru.md). На Apple Silicon она выбирается по умолчанию, а машина создаётся в `machines/passion-11-russian-20260403-2.1.4.80`. На хосте с процессором x86_64 её выбирает `--target=arm`; гость тогда работает в программной трансляции в `machines/passion-11-russian-20260403-2.1.4.80-arm`. `--cluster=off` готовит только мультимедиа.
 
-В `NDK_HOME` укажите путь к закреплённому NDK по инструкции выше.
-
 ```sh
-NDK_HOME=/path/to/android-ndk-r29 ./voyemu build passion-11-russian-20260403-2.1.4.80 --cluster=off
+./voyemu build passion-11-russian-20260403-2.1.4.80 --cluster=off
 ```
 
 ## Замечания
