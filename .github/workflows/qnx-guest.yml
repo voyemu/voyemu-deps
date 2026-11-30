@@ -77,3 +77,14 @@ jobs:
                   gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --title "$TAG" \
                       --notes "QNX guest modules built at $GITHUB_SHA by build_qnx_guest_recipe from src/guest/qnx and the pinned Khronos headers with the pinned Zig; no OEM input. Assets are <adapter>-<file>." \
                       asset/*
+
+    pins:
+        name: Pin ${{ needs.build.outputs.tag }}
+        needs: [build, release]
+        if: github.repository == 'voyemu/voyemu-deps' && github.ref_type == 'tag'
+        uses: ./.github/workflows/pin-pr.yml
+        with:
+            tag: ${{ needs.build.outputs.tag }}
+            pins: .qnxGuestModules
+        secrets:
+            VOYEMU_PIN_PR_TOKEN: ${{ secrets.VOYEMU_PIN_PR_TOKEN }}

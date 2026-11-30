@@ -74,3 +74,14 @@ jobs:
                   gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --title "$TAG" \
                       --notes "Java runtimes of preparation linked at $GITHUB_SHA by src/prepare/JavaRuntimeBuild.java from the pinned Temurin 25 jmods with the jlink of the pinned JDK; modules and jmods are pinned in src/app/toolchain.json javaRuntime. Assets are java-runtime-<host>.zip; the GPLv2 with Classpath Exception texts of the JDK are under java-runtime/legal." \
                       asset/*
+
+    pins:
+        name: Pin ${{ needs.build.outputs.tag }}
+        needs: [build, release]
+        if: github.repository == 'voyemu/voyemu-deps' && github.ref_type == 'tag'
+        uses: ./.github/workflows/pin-pr.yml
+        with:
+            tag: ${{ needs.build.outputs.tag }}
+            pins: .javaRuntime.assets
+        secrets:
+            VOYEMU_PIN_PR_TOKEN: ${{ secrets.VOYEMU_PIN_PR_TOKEN }}

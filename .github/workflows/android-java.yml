@@ -101,3 +101,14 @@ jobs:
                   gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --title "$TAG" \
                       --notes "Guest Java of the profiles compiled at $GITHUB_SHA by GuestJavaRecipe with javac of the pinned JDK and D8 of the pinned build tools against the pinned android.jar; no OEM input. android-java.zip holds <unit-key>/classes*.dex and index.json." \
                       asset/*
+
+    pins:
+        name: Pin ${{ needs.build.outputs.tag }}
+        needs: [build, release]
+        if: github.repository == 'voyemu/voyemu-deps' && github.ref_type == 'tag'
+        uses: ./.github/workflows/pin-pr.yml
+        with:
+            tag: ${{ needs.build.outputs.tag }}
+            pins: .androidJava
+        secrets:
+            VOYEMU_PIN_PR_TOKEN: ${{ secrets.VOYEMU_PIN_PR_TOKEN }}

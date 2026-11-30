@@ -1,6 +1,6 @@
 # CI
 
-Twelve GitHub Actions workflows live in `.github/workflows/`: `ci` checks the sources on every change, `release` builds and publishes a release of Voyemu, `kernels` builds and publishes the development kernels, `qnx-host` the QNX engines, `e2fs-helpers` the e2fsprogs image helpers of preparation, `qnx-guest` the QNX guest binaries, `android-native` the native Android components, `android-java` the guest Java code of the profiles, `java-helper` the Java helper of preparation, `java-runtime` the Java runtimes of preparation, `uncrustify` builds and publishes the Uncrustify executables, and `caches` keeps their tool caches alive. They install every tool from its pin and verify its SHA-256, and every action is pinned to a commit. No workflow builds a machine or uses OEM inputs.
+Thirteen GitHub Actions workflows live in `.github/workflows/`: `ci` checks the sources on every change, `release` builds and publishes a release of Voyemu, `kernels` builds and publishes the development kernels, `qnx-host` the QNX engines, `e2fs-helpers` the e2fsprogs image helpers of preparation, `qnx-guest` the QNX guest binaries, `android-native` the native Android components, `android-java` the guest Java code of the profiles, `java-helper` the Java helper of preparation, `java-runtime` the Java runtimes of preparation, `uncrustify` builds and publishes the Uncrustify executables, `pin-pr` opens the pull request with the pins of a published release, and `caches` keeps their tool caches alive. They install every tool from its pin and verify its SHA-256, and every action is pinned to a commit. No workflow builds a machine or uses OEM inputs.
 
 ## The ci workflow
 
@@ -39,6 +39,8 @@ git push git@github.com:voyemu/voyemu-deps.git "$source_commit:refs/tags/$tag"
 ```
 
 The tag supplies the exact source, pins and workflow to the build. The release job runs in `voyemu/voyemu-deps` with its repository token. Manual runs from `voyemu/voyemu` build and check assets without publishing them.
+
+After a release of `e2fs-helpers`, `qnx-guest`, `android-native`, `android-java`, `java-helper`, `java-runtime` or `uncrustify`, the job `pins` calls the reusable workflow `pin-pr`. `src/dev/ci/pin-pr.sh` copies the pins of the release from `src/app/toolchain.json` of the tag into the `main` branch of `voyemu/voyemu`, checks that every URL among them names an asset of that release, pushes the branch `pins/<tag>` and opens the pull request `Pin <tag>`; when `main` already has these pins, it opens nothing. The secret `VOYEMU_PIN_PR_TOKEN` of `voyemu/voyemu-deps` must allow pushing branches to `voyemu/voyemu` and opening pull requests there, such as a fine-grained token with Contents and Pull requests write access to that repository; without it the job warns and the pins are set by hand. The kernels and the QNX engines have their pins in other files and get no pull request.
 
 ## Installing release assets
 

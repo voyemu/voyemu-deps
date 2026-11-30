@@ -76,3 +76,14 @@ jobs:
                   gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --title "$TAG" \
                       --notes "Java helper of preparation built at $GITHUB_SHA by src/prepare/JavaHelperBuild.java with javac of the pinned JDK from src/prepare/java and the Maven libraries pinned in src/prepare/libraries.json; no OEM input. java-helper.zip holds voyemu-java-helper.jar, build-receipt.json and lib/ without d8.jar and apksigner.jar, which preparation takes from the pinned build tools." \
                       asset/*
+
+    pins:
+        name: Pin ${{ needs.build.outputs.tag }}
+        needs: [build, release]
+        if: github.repository == 'voyemu/voyemu-deps' && github.ref_type == 'tag'
+        uses: ./.github/workflows/pin-pr.yml
+        with:
+            tag: ${{ needs.build.outputs.tag }}
+            pins: .javaHelper
+        secrets:
+            VOYEMU_PIN_PR_TOKEN: ${{ secrets.VOYEMU_PIN_PR_TOKEN }}

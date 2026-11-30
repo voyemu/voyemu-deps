@@ -80,3 +80,14 @@ jobs:
                   gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --title "$TAG" \
                       --notes "Reproducible Uncrustify binaries built at $GITHUB_SHA by src/dev/format/uncrustify.cmake from the pinned upstream release tarball with the pinned Zig." \
                       asset/*
+
+    pins:
+        name: Pin ${{ needs.build.outputs.tag }}
+        needs: [build, release]
+        if: github.repository == 'voyemu/voyemu-deps' && github.ref_type == 'tag'
+        uses: ./.github/workflows/pin-pr.yml
+        with:
+            tag: ${{ needs.build.outputs.tag }}
+            pins: .developerTools.uncrustify.binaries
+        secrets:
+            VOYEMU_PIN_PR_TOKEN: ${{ secrets.VOYEMU_PIN_PR_TOKEN }}
