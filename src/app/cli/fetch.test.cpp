@@ -2203,7 +2203,7 @@ int main(int argc, char **argv) {
                                              "kernel-qinggan-11-" +
                                                      sha256_bytes(kernel).substr(0, 8) + "/Image"},
                                      {"sha256", sha256_bytes(kernel)}};
-            const auto installed = root / ".local/toolchains/downloads/development-kernel" /
+            const auto installed = root / ".local/toolchains/downloads/assets" /
                                    (sha256_bytes(kernel) + ".blob");
             const DownloadTransport missing = [](const DownloadPin &, const DownloadSink &) {
                 throw os::HttpsFailure(os::HttpsFailure::Kind::status, 404, "fixture");
@@ -2217,7 +2217,7 @@ int main(int argc, char **argv) {
 
                 return std::string();
             };
-            check(failure(false, missing).starts_with("DEVELOPMENT_KERNEL_ASSET_MISSING:") &&
+            check(failure(false, missing).starts_with("ASSET_MISSING:") &&
                           !std::filesystem::exists(installed),
                   "missing kernel asset is an error");
             // Without a network the console names the unreachable host, not a missing asset.

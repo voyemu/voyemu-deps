@@ -3224,8 +3224,7 @@ int main(int argc, char **argv) {
 
             check(portable_development_kernel_file(
                           "/root", definition.at("android").at("development_kernel")) ==
-                          std::filesystem::path("/root/.local/toolchains/downloads/"
-                                                "development-kernel") /
+                          std::filesystem::path("/root/.local/toolchains/downloads/assets") /
                                   (sha + ".blob"),
                   "development kernel download path differs");
             bool duplicate = false;

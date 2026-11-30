@@ -2309,8 +2309,7 @@ static void api30_publication_checks(const std::filesystem::path &stage, bool ol
 
     const auto kernel_bytes = std::string("development kernel fixture"),
                kernel_sha = sha256_bytes(kernel_bytes);
-    const auto kernel_file = root / ".local/toolchains/downloads/development-kernel" /
-                             (kernel_sha + ".blob");
+    const auto kernel_file = root / ".local/toolchains/downloads/assets" / (kernel_sha + ".blob");
     ensure_private_directory(kernel_file.parent_path());
     std::ofstream(kernel_file) << kernel_bytes;
     auto development = invalid_kernel;

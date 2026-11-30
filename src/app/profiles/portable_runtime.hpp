@@ -3,6 +3,7 @@
 #include "check.hpp"
 #include "deps.hpp"
 #include "model.hpp"
+#include "pinned_asset.hpp"
 #include "profile_catalog.hpp"
 #include <functional>
 #include <map>
@@ -130,8 +131,7 @@ inline std::string development_kernel_release_base() {
 // fetch stores the Image here; prepared machines keep the declaration and their own kernel.
 inline std::filesystem::path portable_development_kernel_file(const std::filesystem::path &root,
                                                               const Json &descriptor) {
-    return root / ".local/toolchains/downloads/development-kernel" /
-           (descriptor.at("sha256").get<std::string>() + ".blob");
+    return pinned_asset_cache(root) / (descriptor.at("sha256").get<std::string>() + ".blob");
 }
 
 inline Json portable_development_kernel(const Json &definition) {

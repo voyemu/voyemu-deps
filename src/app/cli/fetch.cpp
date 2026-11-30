@@ -10,6 +10,7 @@
 #include "fetch_snapshot.hpp"
 #include "os/fs.hpp"
 #include "owner_update_archive.hpp"
+#include "pinned_asset.hpp"
 #include "pinned_update_source.hpp"
 #include "portable_runtime.hpp"
 #include "process.hpp"
@@ -1730,20 +1731,7 @@ std::filesystem::path install_development_kernel(const std::filesystem::path &ro
     pin.label = "development_kernel";
     pin.version = release.substr(0, release.find('-'));
 
-    try {
-        return download_pinned(pin,
-                               portable_development_kernel_file(root, descriptor).parent_path(),
-                               offline, reserve, transport)
-                .file;
-    } catch (const std::runtime_error &error) {
-        // An asset that is not published names the release it needs; a network failure stays.
-        if (!download_unpublished(std::current_exception())) {
-            throw;
-        }
-
-        throw VoyemuError("DEVELOPMENT_KERNEL_ASSET_MISSING",
-                          "published release asset " + pin.url + " required: " + error.what());
-    }
+    return install_pinned_asset(root, pin, offline, reserve, transport);
 }
 
 Json import_owner_profile_inputs(const std::filesystem::path &root, std::string_view profile,
