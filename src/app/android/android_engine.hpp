@@ -201,6 +201,14 @@ android_sdk_machine_arguments(bool windows, bool diagnostic_native = false,
                    : std::vector<std::string>{};
 }
 
+// The SDK always gives the guest radio and Wi-Fi a QEMU user-mode network. Without the owner's
+// outbound NAT it keeps the interfaces and DHCP but routes nothing to the host or beyond
+// (slirp restrict=on), so OEM cloud clients see the same offline network on every host.
+inline std::vector<std::string> android_sdk_network_arguments(bool outbound) {
+    return outbound ? std::vector<std::string>{}
+                    : std::vector<std::string>{"-network-user-mode-options", "restrict=on"};
+}
+
 // Fixed third NIC carrying QEMU user-mode NAT (slirp) identically on macOS and Windows.
 inline std::vector<std::string> android_network_arguments(bool qemu_boundary_present) {
     std::vector<std::string> result;

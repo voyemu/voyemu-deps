@@ -211,6 +211,12 @@ int main() {
             }
         }
 
+        if (android_sdk_network_arguments(false) !=
+                    std::vector<std::string>{"-network-user-mode-options", "restrict=on"} ||
+            !android_sdk_network_arguments(true).empty()) {
+            throw std::runtime_error("SDK user-mode network is not offline without outbound NAT");
+        }
+
         if (android_network_arguments(false) !=
             std::vector<std::string>{"-qemu", "-netdev", "user,id=voyemu-wan", "-device",
                                      "virtio-net-pci,netdev=voyemu-wan,mac=52:54:00:76:6f:22"}) {

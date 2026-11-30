@@ -40,7 +40,7 @@ Different machines run at the same time, each in its own session. Every start cl
 
 | Option | Effect |
 | --- | --- |
-| `--network=yes\|no` | Outbound NAT for the guest; off by default |
+| `--network=yes\|no` | Outbound NAT for the guest; off by default, and then the Android network reaches neither the host nor the internet |
 | `--background` | Keeps the window and audio in the background |
 | `--resume` | Restores the saved vehicle scenario instead of default vehicle values |
 | `--seconds 1..3600` | Bounds QNX execution time |

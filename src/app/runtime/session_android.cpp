@@ -467,6 +467,8 @@ void Session::attach_android(const Json &input, bool explicit_cold_boot) {
 
     spec.arguments.insert(spec.arguments.begin(), boot_trace_arguments.begin(),
                           boot_trace_arguments.end());
+    const auto sdk_network = android_sdk_network_arguments(specification.contains("network"));
+    spec.arguments.insert(spec.arguments.begin(), sdk_network.begin(), sdk_network.end());
 
     if (diagnostic_native && specification.contains("diagnostic_audio")) {
         throw VoyemuError("ANDROID_AUDIO_DIAGNOSTIC", "direct SDK route required");

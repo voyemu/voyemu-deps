@@ -171,6 +171,9 @@ Json android_quickboot_key(const Json &specification) {
         validate_android_network_contract(specification.at("network"));
         key["outbound_network_topology"] = android_network_contract();
         key["outbound_nic"] = "virtio-net-pci-nat-v1";
+    } else {
+        // A checkpoint saved with the open SDK network may hold connections to outside hosts.
+        key["sdk_user_network"] = "restricted-v1";
     }
 
     if (android_presave_required(specification)) {

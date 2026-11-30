@@ -225,7 +225,9 @@ int main() try {
     const auto outbound_key = android_quickboot_key(outbound_spec);
     assert(outbound_key != android_quickboot_key(spec) &&
            outbound_key.at("outbound_network_topology") == android_network_contract() &&
-           outbound_key.at("outbound_nic") == "virtio-net-pci-nat-v1");
+           outbound_key.at("outbound_nic") == "virtio-net-pci-nat-v1" &&
+           !outbound_key.contains("sdk_user_network") &&
+           android_quickboot_key(spec).at("sdk_user_network") == "restricted-v1");
     auto invalid_outbound = outbound_spec;
     invalid_outbound["network"]["address"] = "10.0.2.15";
     bool rejected_outbound = false;
