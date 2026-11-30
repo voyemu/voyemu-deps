@@ -157,8 +157,9 @@ static long qse_write(int fd, const void *bytes, unsigned long size) {
 
     MockFile *file = &files[1];
     size = size < 7 ? size : 7;
-    file->bytes = realloc(file->bytes, file->size + size + 1);
-    CHECK(file->bytes);
+    char *grown = realloc(file->bytes, file->size + size + 1);
+    CHECK(grown);
+    file->bytes = grown;
     memcpy(file->bytes + file->size, bytes, size);
     file->size += size;
 
@@ -367,7 +368,11 @@ static size_t edited(Text *t, const char *from, const char *to) {
     CHECK(at);
     const size_t a = strlen(from), b = strlen(to);
     memmove(at + b, at + a, t->used - (size_t)(at - t->text) - a + 1);
-    memcpy(at, to, b);
+
+    for (size_t i = 0; i < b; ++i) {
+        at[i] = to[i];
+    }
+
     t->used = t->used - a + b;
 
     return t->used;
