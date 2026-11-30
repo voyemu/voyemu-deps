@@ -435,7 +435,9 @@ Json build_qnx_guest_recipe(const std::filesystem::path &root, const std::filesy
     auto link_module = [&](const std::string &soname, std::vector<std::string> options,
                            std::vector<std::string> objects, const std::string &result,
                            bool screen) {
-        std::vector<std::string> args = {"-shared", "-nostdlib", "-z", "now"};
+        // The guest runtime linker reads only the dynamic symbols; the symbol table would take
+        // space in the OEM image slots.
+        std::vector<std::string> args = {"-shared", "-nostdlib", "--strip-all", "-z", "now"};
         args.insert(args.end(), options.begin(), options.end());
         args.insert(args.end(), {"-soname", soname});
         args.insert(args.end(), objects.begin(), objects.end());
