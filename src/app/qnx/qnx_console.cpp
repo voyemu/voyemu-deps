@@ -58,12 +58,13 @@ std::string adapt_qnx_pl011_console(QnxGuestAdapter adapter, std::string_view or
 
     // Every preimage is checked before copying or mutating the derived image. Reapplication fails
     // here.
-    for (const auto &[at, n] : std::array<std::array<std::size_t, 2>, 6>{{{0x45cc, 112},
+    for (const auto &[at, n] : std::array<std::array<std::size_t, 2>, 7>{{{0x45cc, 112},
                                                                           {0x60ac8, 16},
                                                                           {0x45040, 8},
                                                                           {0x4584, 4},
                                                                           {0x3578, 4},
-                                                                          {0x4210, 0xf4}}}) {
+                                                                          {0x4210, 0xf4},
+                                                                          {0x3e74, 4}}}) {
         need(prepared.substr(at, n) == original.substr(at, n), "QNX_CONSOLE_PREPARED_PREIMAGE");
     }
 
@@ -74,6 +75,9 @@ std::string adapt_qnx_pl011_console(QnxGuestAdapter adapter, std::string_view or
     }
 
     need(sum == 0, "QNX_CONSOLE_PREPARED_CHECKSUM");
+    // ldr w1, [x1]: the startup records boot timestamps from the MPM sleep counter at 0x0c221000,
+    // which the virt machine does not map.
+    need(field(prepared, 0x3e74) == 0xb9400021, "QNX_CONSOLE_TIMESTAMP_PREIMAGE");
     std::string output(prepared);
     output.replace(0x45cc, own.size(), own);
     put(output, 0x60ac8, 0x85701800, 8);
@@ -81,6 +85,10 @@ std::string adapt_qnx_pl011_console(QnxGuestAdapter adapter, std::string_view or
     put(output, 0x45040, 0x0060000009000401ULL, 8);
     put(output, 0x4584, 0xd2820000);
     put(output, 0x3578, 0x94000429);
+    // HVF reads the unmapped counter as zero, but TCG raises a synchronous external abort that the
+    // startup vector never returns from, so the timestamp reads as zero on every engine:
+    // mov w1, wzr.
+    put(output, 0x3e74, 0x2a1f03e1);
     put(output, 0x69104, 0);
     sum = 0;
 

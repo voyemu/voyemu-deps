@@ -355,12 +355,14 @@ int main(int argc, char **argv) {
             }
 
             assert(changed.size() == prepared.size());
+            assert(changed.substr(0x3e74, 4) == std::string("\xe1\x03\x1f\x2a", 4));
 
             for (std::size_t i = 0; i < prepared.size(); ++i) {
                 if (changed[i] != prepared[i]) {
                     assert((i >= 0x45cc && i < 0x463c) || (i >= 0x60ac8 && i < 0x60ad8) ||
                            (i >= 0x45040 && i < 0x45048) || (i >= 0x4584 && i < 0x4588) ||
-                           (i >= 0x3578 && i < 0x357c) || (i >= 0x69104 && i < 0x69108));
+                           (i >= 0x3578 && i < 0x357c) || (i >= 0x3e74 && i < 0x3e78) ||
+                           (i >= 0x69104 && i < 0x69108));
                 }
             }
 
