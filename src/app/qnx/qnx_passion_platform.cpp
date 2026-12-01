@@ -3,6 +3,7 @@
 #include "error.hpp"
 #include "process.hpp"
 #include "qnx_passion.hpp"
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <stdexcept>
@@ -111,6 +112,72 @@ constexpr std::array regions{Region{"b", "bootguard", 0xaffc0000, 0x40000},
                              Region{"v", "varimg", 0xac800000, 0x2200000},
                              Region{"g", "gptbackup", 0xf4fbe000, 8192},
                              Region{"s", "system", 0x27c000000ULL, 2684404736ULL}};
+// The emulated board runs no modem, no DSP and no secure world, so the OEM carveouts backing
+// them stay byte-for-byte zero for a whole run (measured page by page in the RAM snapshots of
+// the lane). The guest sysram pool still pays for every one of them, and the Qt cluster stack
+// drains that pool before the compositor can create the buffers of its second window. Shrinking
+// the `reg` of a dead carveout in place - the 16 bytes are rewritten, never moved, so no offset
+// of the FDT changes - hands the bytes back to the pool that SMEM item 402 already declares as
+// sysram. MPSS keeps only the loader-delivered packed host image at 0x90000000, the one live
+// byte range measured inside it.
+struct Carveout {
+    const char *node;
+    std::uint64_t base, size;           // the OEM `reg`, asserted before it is rewritten
+    std::uint64_t keep_base, keep_size; // the reservation the emulated board still needs
+};
+constexpr std::array carveouts{
+        Carveout{"pIMEM_VAULT@0x86300000", 0x86300000, 0x3800000, 0x86300000, 0x1000},
+        Carveout{"CAMERA@0x8B700000", 0x8b700000, 0x500000, 0x8b700000, 0x1000},
+        Carveout{"WLAN_FW@0x8BC00000", 0x8bc00000, 0x180000, 0x8bc00000, 0x1000},
+        Carveout{"NPU_FW@0x8BD80000", 0x8bd80000, 0x80000, 0x8bd80000, 0x1000},
+        Carveout{"ADSP@0x8BE00000", 0x8be00000, 0x1a00000, 0x8be00000, 0x1000},
+        Carveout{"MPSS@0x8D800000", 0x8d800000, 0x9600000, 0x90000000, 0x1be000},
+        Carveout{"VIDEO@0x96E00000", 0x96e00000, 0x500000, 0x96e00000, 0x1000},
+        Carveout{"SLPI@0x97300000", 0x97300000, 0x1400000, 0x97300000, 0x1000},
+        Carveout{"SPSS@0x98800000", 0x98800000, 0x100000, 0x98800000, 0x1000},
+        Carveout{"CDSP@0x98900000", 0x98900000, 0x1400000, 0x98900000, 0x1000},
+        Carveout{"UEFI@0x9F800000", 0x9f800000, 0x800000, 0x9f800000, 0x1000}};
+
+// Offset of the `reg` value of the reserved-memory child named `node`; every child of this lane
+// carries exactly one cell pair.
+std::size_t reserved_reg(std::string_view fdt, std::string_view node) {
+    std::vector<std::string_view> stack;
+
+    for (std::size_t at = 0x38; at < 0x4694;) {
+        const auto token = be(fdt, at);
+        at += 4;
+
+        if (token == 1) {
+            const auto zero = fdt.find('\0', at);
+            need(zero != std::string_view::npos && zero < 0x4694, "PASSION_B_FDT_NAME");
+            stack.push_back(fdt.substr(at, zero - at));
+            at = (zero + 4) & ~std::size_t(3);
+        } else if (token == 2) {
+            need(!stack.empty(), "PASSION_B_FDT_STACK");
+            stack.pop_back();
+        } else if (token == 3) {
+            const auto n = be(fdt, at), name = be(fdt, at + 4);
+            at += 8;
+
+            if (stack.size() == 3 && stack[0].empty() && stack[1] == "reserved-memory" &&
+                stack[2] == node && n == 16 &&
+                fdt.substr(0x4694 + name, 4) == std::string_view("reg\0", 4)) {
+                return at;
+            }
+
+            at = (at + n + 3) & ~std::size_t(3);
+        } else if (token == 4) {
+        } else if (token == 9) {
+            break;
+        } else {
+            need(false, "PASSION_B_FDT_TOKEN");
+        }
+    }
+
+    need(false, "PASSION_B_FDT_CARVEOUT");
+
+    return 0;
+}
 
 std::string hex(std::uint64_t n) {
     std::string s;
@@ -242,7 +309,28 @@ std::string qnx_passion_11713_fdt(std::string_view fdt) {
     out.resize(fdt.size(), 0);
     put(out, 12, 0x4694 + extra.size(), 4, true);
     put(out, 36, 0x465c + extra.size(), 4, true);
-    need(out.substr(40, insert - 40) == fdt.substr(40, insert - 40) &&
+    std::vector<std::size_t> carved;
+
+    for (const auto &c : carveouts) {
+        const auto at = reserved_reg(fdt, c.node);
+        need(be(fdt, at) == c.base >> 32 && be(fdt, at + 4) == (c.base & 0xffffffff) &&
+                     be(fdt, at + 8) == c.size >> 32 && be(fdt, at + 12) == (c.size & 0xffffffff),
+             "PASSION_B_FDT_CARVEOUT_ORIGINAL");
+        put(out, at, c.keep_base, 8, true);
+        put(out, at + 8, c.keep_size, 8, true);
+        carved.push_back(at);
+    }
+
+    std::sort(carved.begin(), carved.end());
+    std::size_t from = 40;
+
+    for (const auto at : carved) {
+        need(at >= from && out.substr(from, at - from) == fdt.substr(from, at - from),
+             "PASSION_B_FDT_ORIGINAL_PRESERVATION");
+        from = at + 16;
+    }
+
+    need(out.substr(from, insert - from) == fdt.substr(from, insert - from) &&
                  out.substr(insert + extra.size(), 0x4d0a - insert) ==
                          fdt.substr(insert, 0x4d0a - insert),
          "PASSION_B_FDT_ORIGINAL_PRESERVATION");
