@@ -2,8 +2,9 @@
 # Publishes the files that fetch.sh wrote as the assets of the release TAG of REPO.
 # Usage: publish.sh REPO TAG OUT
 # Creates the release on the existing tag when it is missing and uploads each file of OUT that the
-# release lacks or holds only partly uploaded, so a rerun after a failure or a rate limit completes the release. An asset that is
-# already there must have the size, and when GitHub reports it the SHA-256, of the file in OUT.
+# release lacks or holds only partly uploaded, so a rerun after a failure or a rate limit completes
+# the release. An asset that is already there must have the size, and when GitHub reports it the
+# SHA-256, of the file in OUT.
 # GH_TOKEN must allow writing releases of REPO.
 set -euo pipefail
 repo=${1:?repository required}

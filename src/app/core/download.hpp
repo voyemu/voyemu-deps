@@ -58,8 +58,8 @@ struct DownloadedBlob {
 using DownloadSink = std::function<void(std::string_view)>;
 using DownloadTransport = std::function<void(const DownloadPin &, const DownloadSink &)>;
 // Native HTTPS by default; the transport argument permits offline contract tests without sockets.
-// A transport failure os::HttpsBusy (HTTP 429 or 503) is retried up to seven attempts in all.
-// progress reports the download, its byte progress and a verified cached file.
+// A transport failure os::HttpsBusy (HTTP 429 or a server error from 500) is retried up to seven
+// attempts in all. progress reports the download, its byte progress and a verified cached file.
 DownloadedBlob download_pinned(const DownloadPin &, const std::filesystem::path &cache,
                                bool offline = false, std::uint64_t reserve_bytes = 20ULL << 30,
                                const DownloadTransport &transport = {});

@@ -4,9 +4,11 @@
 # pinned SHA-256. A transient failure is retried, seven attempts in all as in the downloads of deps:
 # no connection, a timeout, a broken transfer, HTTP 429 or a server error. The digest is checked after
 # the transfer rather than with EXPECTED_HASH, so a failed attempt never stops the script before its
-# retry or its cleanup. Each extra argument is sent as an HTTP header.
+# retry or its cleanup. Each extra argument is sent as an HTTP header. An empty sha256 leaves the check
+# to the caller, for a gitiles kernel source archive whose bytes change on each request and whose
+# extracted tree the kernel build checks; such a file is downloaded again on every call.
 function(pinned_download url sha256 file)
-    if(EXISTS "${file}")
+    if(NOT sha256 STREQUAL "" AND EXISTS "${file}")
         file(SHA256 "${file}" actual)
         if(actual STREQUAL sha256)
             return()
@@ -47,7 +49,7 @@ function(pinned_download url sha256 file)
         math(EXPR delay "${delay} * 2")
     endforeach()
     file(SHA256 "${partial}" actual)
-    if(NOT actual STREQUAL sha256)
+    if(NOT sha256 STREQUAL "" AND NOT actual STREQUAL sha256)
         file(REMOVE "${partial}")
         message(FATAL_ERROR "Download of ${url} differs from its pin: ${actual}")
     endif()

@@ -179,7 +179,9 @@ void https_get_trusting(const std::string &authorities, const std::string &url,
     long status = 0;
     curl_easy_getinfo(client.get(), CURLINFO_RESPONSE_CODE, &status);
 
-    if (status == 429 || status == 503) {
+    // A refusal for now or a server error, such as the HTTP 618 that GitHub release downloads
+    // answer under load, is transient.
+    if (status == 429 || status >= 500) {
         // Seconds of Retry-After, as delay or HTTP date; 0 when the header is absent.
         curl_off_t retry_after = 0;
 

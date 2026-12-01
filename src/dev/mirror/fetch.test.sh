@@ -1,29 +1,26 @@
 #!/bin/bash
 set -euo pipefail
-# Runs the real mirror fetch script against a manifest of fixture URLs served by a recording curl.
+# Runs the real mirror fetch script against a manifest of fixture URLs served by a recording double of
+# the shared pinned download, which has its own test.
 project=$(cd "$(dirname "$0")/../../.." && pwd -P)
-script="$project/src/dev/mirror/fetch.sh"
 mkdir -p "$project/.local/build/jobs"
 work=$(mktemp -d "$project/.local/build/jobs/mirror-fetch.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/bin" "$work/served"
-cat > "$work/bin/curl" << 'EOF'
-#!/bin/bash
-# Serves $SERVED/<SHA-1 of the URL> and records each URL.
-output= url=
-while (( $# )); do
-    case "$1" in
-        --output) output=$2; shift ;;
-        -H) shift ;;
-        https://*) url=$1 ;;
-    esac
-    shift
-done
-printf '%s\n' "$url" >> "$CURL_LOG"
-cp "$SERVED/$(printf %s "$url" | sha1sum | cut -d' ' -f1)" "$output"
+mkdir -p "$work/served" "$work/src/dev/mirror" "$work/src/dev/toolchains"
+cp "$project/src/dev/mirror/fetch.sh" "$work/src/dev/mirror/"
+script="$work/src/dev/mirror/fetch.sh"
+cat > "$work/src/dev/toolchains/pinned-download.cmake" << 'EOF'
+# Serves $SERVED/<SHA-1 of the URL>, records each URL and checks a given SHA-256.
+file(APPEND "$ENV{CURL_LOG}" "${URL}\n")
+string(SHA1 key "${URL}")
+file(COPY_FILE "$ENV{SERVED}/${key}" "${FILE}")
+file(SHA256 "${FILE}" actual)
+if(NOT SHA256 STREQUAL "" AND NOT actual STREQUAL SHA256)
+    file(REMOVE "${FILE}")
+    message(FATAL_ERROR "Download of ${URL} differs from its pin: ${actual}")
+endif()
 EOF
-chmod +x "$work/bin/curl"
-export PATH="$work/bin:$PATH" SERVED="$work/served" CURL_LOG="$work/curl.log" MIRROR_GITILES_PAUSE=0
+export SERVED="$work/served" CURL_LOG="$work/curl.log" MIRROR_GITILES_PAUSE=0
 serve() { printf '%s' "$2" > "$work/served/$(printf %s "$1" | sha1sum | cut -d' ' -f1)"; }
 sha() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
 tool=https://example.invalid/releases/tool-1.0.tar.gz
@@ -72,5 +69,5 @@ if bash "$script" "$work/mirror.json" "$work/mismatch" > "$work/mismatch.log" 2>
     echo "FAIL accepted a file that differs from its SHA-256" >&2
     exit 1
 fi
-grep -q "SHA-256 mismatch for $tool" "$work/mismatch.log"
+grep -q "differs from" "$work/mismatch.log"
 echo "PASS SHA-256 mismatch"

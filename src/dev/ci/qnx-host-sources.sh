@@ -39,10 +39,9 @@ while IFS=$'\t' read -r name sha url; do
     [[ "$base" =~ ^[A-Za-z0-9._+-]+$ ]] || { echo "Unsupported source filename: $base" >&2; exit 1; }
     input=
     if [[ ! -f "$cache/$sha.blob" && ${QNX_SOURCE_DOWNLOAD:-0} == 1 ]]; then
-        mkdir -p "$cache"
-        curl --fail --location --proto '=https' --tlsv1.2 --output "$work/download" "$url"
-        [[ $(sha256 "$work/download") == "$sha" ]] || { echo "Source SHA-256 mismatch: $name" >&2; exit 1; }
-        mv "$work/download" "$cache/$sha.blob"
+        # The shared pinned download retries transient failures and checks the SHA-256.
+        cmake "-DURL=$url" "-DSHA256=$sha" "-DFILE=$cache/$sha.blob" \
+            -P "$project/src/dev/toolchains/pinned-download.cmake"
     fi
     for candidate in "$cache/$sha.blob" "$cache/$sha" "$cache/$sha-$base" "$cache/$sha.${base#*.}" "$cache/$base"; do
         if [[ -f "$candidate" && ! -L "$candidate" ]]; then input=$candidate; break; fi

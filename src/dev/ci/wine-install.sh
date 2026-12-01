@@ -16,8 +16,8 @@ names=()
     mkdir -p "$downloads"
     while IFS=$'\t' read -r name url sha; do
         file="$downloads/${url##*/}"
-        curl -fsSL --retry 3 "$url" -o "$file"
-        echo "$sha  $file" | sha256sum -c -
+        # The shared pinned download retries transient failures and checks the SHA-256.
+        cmake "-DURL=$url" "-DSHA256=$sha" "-DFILE=$file" -P src/dev/toolchains/pinned-download.cmake
         packages+=("$file")
         names+=("$name")
     done

@@ -201,6 +201,9 @@ private:
             status = "503 Service Unavailable";
             headers = path == "/busy-once" ? "Retry-After: 1\r\n" : "";
             content = "later";
+        } else if (path == "/github-618") {
+            status = "618 Unknown";
+            content = "later";
         } else if (path == "/authorized" &&
                    request.find("\r\nAuthorization: Bearer QQ==\r\n") == std::string::npos) {
             status = "403 Forbidden";
@@ -331,10 +334,12 @@ int main(int argc, char **argv) {
         check(get(server, "/ok", {}, unrelated).starts_with("!DOWNLOAD_HTTP:"),
               "authorities without the server certificate accepted");
 
-        // HTTP 429 and 503 report the Retry-After delay, or -1 without one.
+        // HTTP 429 and server errors, including the 618 of GitHub release downloads, report the
+        // Retry-After delay, or -1 without one.
         for (const auto &[path, code, delay] :
              {std::tuple<const char *, long, long long>{"/busy", 429, 1},
-              std::tuple<const char *, long, long long>{"/unavailable", 503, -1}}) {
+              std::tuple<const char *, long, long long>{"/unavailable", 503, -1},
+              std::tuple<const char *, long, long long>{"/github-618", 618, -1}}) {
             bool busy = false;
             try {
                 os::https_get_trusting(trust, server.url(path), {}, [](std::string_view) {});

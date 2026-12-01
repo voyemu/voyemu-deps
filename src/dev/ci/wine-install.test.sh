@@ -6,10 +6,19 @@ mkdir -p "$project/.local/build/jobs"
 work=$(mktemp -d "$project/.local/build/jobs/wine-install.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-mkdir -p bin src/app src/dev/ci
+mkdir -p bin src/app src/dev/ci src/dev/toolchains
 for file in wine-install.sh wine-pins.cmake asset-pin-json.cmake; do
     ln -s "$project/src/dev/ci/$file" "src/dev/ci/$file"
 done
+# The shared pinned download has its own test; here it records each download and its pin.
+cat > src/dev/toolchains/pinned-download.cmake <<'CMAKE'
+string(REPLACE "$ENV{PWD}/" "" file "${FILE}")
+file(APPEND "$ENV{WINE_FIXTURE_TRACE}" "download <${URL}> <${SHA256}> <${file}>\n")
+if("$ENV{WINE_FIXTURE_MODE}" STREQUAL "download-fails")
+    message(FATAL_ERROR "Download of ${URL} failed")
+endif()
+file(WRITE "${FILE}" "deb fixture\n")
+CMAKE
 export PATH="$work/bin:$PATH"
 export WINE_FIXTURE_TRACE="$work/trace" WINE_FIXTURE_MODE=complete WINE_FIXTURE_VERSION='9.0~test1'
 cat > mock <<'MOCK'
@@ -28,18 +37,6 @@ case "$tool" in
         else printf 'Linux\n'
         fi
         ;;
-    curl)
-        [[ "$WINE_FIXTURE_MODE" != download-fails ]] || exit 7
-        printf 'deb fixture\n' > "$6"
-        ;;
-    sha256sum)
-        IFS= read -r line
-        checksum=${line%%  *}
-        file=${line#*  }
-        test -f "$file"
-        printf 'check <%s> <%s>\n' "$checksum" "${file#"$PWD"/}" >> "$WINE_FIXTURE_TRACE"
-        [[ "$WINE_FIXTURE_MODE" != checksum-fails ]] || exit 1
-        ;;
     sudo)
         [[ "$WINE_FIXTURE_MODE" != apt-fails ]] || exit 19
         ;;
@@ -55,7 +52,7 @@ case "$tool" in
 esac
 MOCK
 chmod +x mock
-for tool in uname curl sha256sum sudo dpkg-query wine; do
+for tool in uname sudo dpkg-query wine; do
     ln -s ../mock "bin/$tool"
 done
 sha1=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
@@ -91,12 +88,8 @@ run complete
 cat > expected <<EOF
 uname <-s>
 uname <-m>
-curl <-fsSL> <--retry> <3> <$url1> <-o> <$directory/alpha.deb>
-sha256sum <-c> <->
-check <$sha1> <$directory/alpha.deb>
-curl <-fsSL> <--retry> <3> <$url2> <-o> <$directory/beta.deb>
-sha256sum <-c> <->
-check <$sha2> <$directory/beta.deb>
+download <$url1> <$sha1> <$directory/alpha.deb>
+download <$url2> <$sha2> <$directory/beta.deb>
 sudo <apt-get> <update>
 sudo <apt-get> <install> <-y> <--no-install-recommends> <$directory/alpha.deb> <$directory/beta.deb>
 dpkg-query <--show> <--showformat=\${Version}> <alpha>
@@ -108,8 +101,7 @@ printf 'wine-fixture-version\n' | cmp - stdout
 test ! -s stderr
 printf 'PASS pinned downloads, checksums, APT and package versions\n'
 reject bad-host 1 'uname <-s>'
-reject download-fails 7 "curl <-fsSL> <--retry> <3> <$url1> <-o> <$directory/alpha.deb>"
-reject checksum-fails 1 "check <$sha1> <$directory/alpha.deb>"
+reject download-fails 1 "download <$url1> <$sha1> <$directory/alpha.deb>"
 reject apt-fails 19 'sudo <apt-get> <update>'
 reject wrong-version 1 'dpkg-query <--show> <--showformat=${Version}> <alpha>'
 reject wine-fails 71 'wine <--version>'

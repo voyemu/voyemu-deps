@@ -20,19 +20,10 @@ set_name=${1:?toolchain set required}
 fixture_inputs=${2:-false}
 downloads=.local/toolchains/downloads
 
-check() {
-    if command -v sha256sum > /dev/null; then
-        echo "$1  $2" | sha256sum -c -
-    else
-        echo "$1  $2" | shasum -a 256 -c -
-    fi
-}
-
+# The shared pinned download retries transient failures, HTTP 429 and server errors and checks the
+# SHA-256; an empty SHA-256 leaves the check to the caller.
 fetch() {
-    local url=$1 sha=$2 destination=$3
-    shift 3
-    curl -fsSL --retry 3 "$@" -o "$destination" "$url"
-    check "$sha" "$destination"
+    cmake "-DURL=$1" "-DSHA256=$2" "-DFILE=$3" -P src/dev/toolchains/pinned-download.cmake
 }
 
 # The runner's CMake reads the pins even before the cache or pinned CMake is available.
@@ -100,9 +91,8 @@ while IFS=$'\t' read -r kind url sha destination binary; do
             fetch "$url" "$sha" "$destination"
             ;;
         java-library)
-            # Allow Maven time to lift rate limits. curl observes Retry-After within the retry budget.
             mkdir -p "$(dirname "$destination")"
-            fetch "$url" "$sha" "$destination" --retry 6 --retry-max-time 90 --max-time 60
+            fetch "$url" "$sha" "$destination"
             ;;
         lint-build-tools | lint-platform)
             fetch "$url" "$sha" "$archive"
@@ -145,7 +135,7 @@ while IFS=$'\t' read -r kind url sha destination binary; do
             ;;
         kernel-source)
             # kernel-tool.sh validates the downloaded source archive against its recipe.
-            curl -fsSL --retry 3 -o "$destination" "$url"
+            fetch "$url" "" "$destination"
             ;;
         kernel-base)
             fetch "$url" "$sha" "$archive"

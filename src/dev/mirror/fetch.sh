@@ -10,21 +10,26 @@ set -euo pipefail
 manifest=${1:?manifest required}
 out=${2:?output directory required}
 empty=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+downloader="$(cd "$(dirname "$0")/../toolchains" && pwd -P)/pinned-download.cmake"
 mkdir -p "$out"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+# Every file goes through the shared pinned download, which retries transient failures, HTTP 429 and
+# server errors such as the 618 of busy GitHub downloads. It checks the SHA-256 itself except for a
+# gitiles text file, whose base64 is decoded here first.
 fetch() {
-    local url=$1 sha=$2 target=$3 headers=()
+    local url=$1 sha=$2 target=$3 header=()
     [[ "$url" == https://* ]] || { echo "Not an HTTPS URL: $url" >&2; return 1; }
-    [[ "$url" == https://ghcr.io/v2/homebrew/core/* ]] && headers=(-H "Authorization: Bearer QQ==")
-    curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 --connect-timeout 30 \
-        --retry 12 --retry-all-errors --retry-max-time 3600 "${headers[@]}" --output "$work/download" "$url"
+    [[ "$url" != https://ghcr.io/v2/homebrew/core/* ]] || header=("-DHEADER=Authorization: Bearer QQ==")
+    rm -f "$work/download"
     if [[ "$url" == https://android.googlesource.com/* && "$url" == *'?format=TEXT' ]]; then
         # Gitiles throttles bursts of blob requests from one runner.
         sleep "${MIRROR_GITILES_PAUSE:-1}"
-        base64 -d < "$work/download" > "$work/decoded"
-        mv "$work/decoded" "$work/download"
+        cmake "-DURL=$url" -DSHA256= "-DFILE=$work/encoded" -P "$downloader"
+        base64 -d < "$work/encoded" > "$work/download"
+    else
+        cmake "-DURL=$url" "-DSHA256=$sha" "-DFILE=$work/download" "${header[@]}" -P "$downloader"
     fi
     local actual
     actual=$(sha256sum "$work/download" | cut -d' ' -f1)

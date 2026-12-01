@@ -8,8 +8,11 @@ trap 'rm -rf "$work"' EXIT
 cd "$work"
 mkdir -p bin src/dev/ci src/dev/toolchains src/app/{api,platform} src/guest/qnx src/prepare
 cp "$project"/src/dev/ci/{toolchains.sh,toolchain-pins.cmake,asset-pin-json.cmake} src/dev/ci/
-# The developer tool installer has its own test; here it records the tools that the set requests.
+# The developer tool installer and the shared pinned download have their own tests; here they record
+# the tools that the set requests and the downloads it makes.
 printf 'file(APPEND "$ENV{CALLS}" "install ${TOOLS}\\n")\n' > src/dev/toolchains/install.cmake
+printf 'file(APPEND "$ENV{CALLS}" "download ${URL} ${SHA256} ${FILE}\\n")\nfile(WRITE "${FILE}" "synthetic archive bytes\\n")\n' \
+    > src/dev/toolchains/pinned-download.cmake
 for tool in cmake dirname mkdir mv rmdir shasum base64; do
     ln -s "$(command -v "$tool")" "bin/$tool"
 done
@@ -45,21 +48,6 @@ printf '{"headers":{"fixture":%s}}\n' "$(pin header.h)" > src/guest/qnx/componen
 printf '[{"url":"https://fixture.invalid/library.jar","sha256":"%s","filename":"library.jar"}]\n' \
     "$sha" > src/prepare/libraries.json
 
-cat > bin/curl <<'STUB'
-#!/bin/bash
-set -euo pipefail
-printf 'curl %s\n' "$*" >> "$CALLS"
-target=
-while (($#)); do
-    if [[ "$1" == -o ]]; then target=$2; shift; fi
-    shift
-done
-if [[ -n "$target" ]]; then
-    printf 'synthetic archive bytes\n' > "$target"
-else
-    base64 < payload
-fi
-STUB
 cat > bin/tar <<'STUB'
 #!/bin/bash
 printf 'tar %s\n' "$*" >> "$CALLS"
@@ -73,7 +61,7 @@ case "$destination" in
     */ci-fixture-ndk) mkdir -p "$destination/android-ndk-r29/toolchains" ;;
 esac
 STUB
-chmod +x bin/{curl,tar,unzip}
+chmod +x bin/{tar,unzip}
 
 run() {
     PATH="$work/bin" /bin/bash src/dev/ci/toolchains.sh "$@"
@@ -89,7 +77,7 @@ for set in macos linux; do
     test -f ".local/toolchains/downloads/sources/$sha.tar.bz2"
     test -f .local/toolchains/java/libraries/library.jar
     test -f ".local/toolchains/downloads/native/$sha.blob"
-    grep -Fq -- '--retry 6 --retry-max-time 90 --max-time 60 -o .local/toolchains/java/libraries/library.jar' "$CALLS"
+    grep -Fxq "download https://fixture.invalid/library.jar $sha .local/toolchains/java/libraries/library.jar" "$CALLS"
     expected=build
     [[ "$set" == linux ]] && expected=build,test,package
     test "$(head -n 1 "$CALLS")" == "install $expected"
