@@ -1,14 +1,31 @@
 #!/proc/boot/bin/ksh
 exec 1>&2
 qm_source_capture=1
+# R74c: free-memory sampler. 'showmem' is in no boot image; 'pidin' at /proc/boot/bin/pidin lists
+# 'info' among its arguments, and that shorthand is the one carrying the FreeMem/Actual-resident
+# lines, where 'memory' listed processes but never the pool that ran dry. Started before every
+# service and every fork: when the guest stops forking, its counter is the last thing that moves.
+# The paged '-h' dump is gone: it interleaved with this loop and shredded both.
+# R77: 'pidin info' alone showed the pool draining (828MB at t=25, 205MB at t=26, while only the
+# compositor and two Qt apps appeared) but never the holder. '%M' is the memory owned by each pid
+# and '%c %d %m' its code/data/stack, so the sample that brackets a drain names its consumer.
+# That map of every process is most of the UART (58 MB in an hour), so it is taken every tenth
+# sample; the pool line stays every 3 s, and the sampler ends after 400 samples.
+[ -x /proc/boot/bin/pidin ]&&(qm_it=0;while [ "$qm_it" -lt 400 ];do echo "QPC SYS t=$qm_it";/proc/boot/bin/pidin info;[ $((qm_it%10)) = 0 ]&&/proc/boot/bin/pidin -F "%a %N %M %c %d %m";qm_it=$((qm_it+1));/proc/boot/bin/sleep 3;done)&
 export PATH=/proc/boot/bin:/proc/boot:/bin:/usr/bin:/sbin
+qm_z=/proc/boot/bi
+${qm_z}n/pipe &
+sleep 1
 # qm_l composes '/proc/boot/lib64' so the 11713 rewrite cannot reorder the export;
 # qm_s composes '/proc/boot/bin' likewise for every LD_PRELOAD of boot-image shims.
 qm_l=/proc/boot/lib6
 qm_bl=${qm_l}4:
 qm_s=/proc/boot/bi
 qm_snap=${qm_s}n/Snapdragon.rgb
-# RUN181-green preloaded disp_dbg before Snapdragon for the ic spawn; compose it too.
+# R71: the disp_dbg slot holds the OEM debug executable (PT_INTERP, no SONAME), and the QNX
+# preloader refuses a non-library: 'ldd:FATAL: Could not preload library' killed the whole slm
+# ic_qt generation. The green chain of RUN181 carried the historical alloctrace.so in that slot;
+# no launcher preparation installs one now, so only the front shim is preloaded.
 qm_dd=${qm_s}n/disp_dbg
 export LD_LIBRARY_PATH=${qm_bl}${qm_l}4/dll:/lib64:/usr/lib64
 : /proc/boot/lib64/ /proc/boot/bin/
@@ -26,7 +43,7 @@ qm_cmd() (
 )
 qm_wait() {
     count=0
-    while [ ! -e "$1" ] && [ "$count" -lt 100 ]; do /bin/sleep 0.1; count=$((count+1)); done
+    while [ ! -e "$1" ] && [ "$count" -lt 600 ]; do /bin/sleep 0.1; count=$((count+1)); done
     [ -e "$1" ]
 }
 # The mounted OEM filesystem is not the host IFS: a command name is measured, not assumed.
@@ -138,7 +155,9 @@ echo "QPC Dslm=$([ -e /slm ] && echo yes || echo no)"
 # sys_monitor's first scan gives iox-roudi only 5 s grace (reboot:true in sys_monitor.json).
 qm_wait /usr/bin/ivi_compositor || { echo 'QPC FAIL OEM-mount'; exit 1; }
 echo 'QPC MOUNT ro cap=2462832'
-export LD_LIBRARY_PATH=${qm_bl}${qm_l}4/dll/lib64:/usr/lib64:/opt/qt/lib
+# screen loads its allocator and blitter as bare 'screen-%s.so', so the dll directory must
+# stay on the path; the OEM composition dropped the separator before /lib64.
+export LD_LIBRARY_PATH=${qm_bl}${qm_l}4/dll:/lib64:/usr/lib64:/opt/qt/lib
 export PATH=/proc/boot/bin:/proc/boot:/bin:/usr/bin:/sbin
 # Only the freshly created private RAM disk may be formatted; the hdN unit is a global counter.
 for qm_unit in /dev/qpc/hd*; do
@@ -214,7 +233,7 @@ echo "QPC Dstartup_script size=$([ -e /scripts/startup.sh ] && /usr/bin/wc -c < 
 qm_b=/proc/boot/us
 qm_bootusr=${qm_b}r/
 : /proc/boot/usr/
-export LD_LIBRARY_PATH=${qm_bl}${qm_l}4/dll/lib64:/usr/lib64:/opt/qt/lib:${qm_bootusr}lib64
+export LD_LIBRARY_PATH=${qm_bl}${qm_l}4/dll:/lib64:/usr/lib64:/opt/qt/lib:${qm_bootusr}lib64
 export QT_PLUGIN_PATH=/opt/qt/plugins
 export QML2_IMPORT_PATH=/opt/qt/qml
 export FONTCONFIG_FILE=/opt/qt/lib/fontconfig/local.conf
@@ -353,16 +372,15 @@ if [ -n "$qm_slm" ]; then
  # /slm/service_apps.xml has no ic_qt, so this is the compositor's only launch.
  [ -n "$qm_sleep0" ] && "$qm_sleep0" 30
  qm_wheel_tool=$(qm_pick /usr/bin/msg_center_test /bin/msg_center_test) || qm_wheel_tool=
- QGFX_PASSION_WHEEL_TOOL="$qm_wheel_tool" QGFX_WHEEL_RELAY=1 QGFX_PASSION_WHEEL_RELAY=1 QGFX_PRESENT_TRACE=1 LD_PRELOAD=$qm_dd:$qm_snap "$qm_slm" -V "$qm_icxml" > /var/log/slm.log 2>&1 & echo "QPC IC spawned=$! xml=$qm_icxml"
-"$qm_sleep0" 4; echo "QPC ICLOG $(cat /var/log/slm.log 2>&1)"; : cat end
-# 'showmem -s' reports sysram; '-t sysram' adds only noise.
-qm_show=$(qm_pick /proc/boot/bin/showmem /bin/showmem /usr/bin/showmem) || qm_show=
-echo "QPC MEM show=$qm_show"
-qm_it=0
-while [ "$qm_it" -lt 10 ]; do
- echo "QPC M t=$qm_it log=$(/bin/df -P /var/log 2>/dev/null | /usr/bin/awk 'NR==2{print $3"/"$2}') cores=$(/proc/boot/bin/ls /tmp/*.core.gz 2>/dev/null | /usr/bin/awk 'END{print NR+0}')"
- qm_it=$((qm_it+1)); [ -n "$qm_sleep0" ] && "$qm_sleep0" 3
-done
+ QGFX_PASSION_WHEEL_TOOL="$qm_wheel_tool" QGFX_WHEEL_RELAY=1 QGFX_PASSION_WHEEL_RELAY=1 QGFX_PRESENT_TRACE=1 LD_PRELOAD=$qm_snap "$qm_slm" -V "$qm_icxml" > /var/log/slm.log 2>&1 & echo "QPC IC spawned=$! xml=$qm_icxml"
+# R74: no command substitution here. When the compositor's first render takes the last of the
+# guest memory, the fork behind '$(...)' fails, ksh reports 'cannot fork' and the whole script
+# stops with every later diagnostic. A plain command fails on its own and the script goes on.
+"$qm_sleep0" 4; echo "QPC ICLOG"; [ -n "$qm_cat" ] && "$qm_cat" /var/log/slm.log 2>&1; : cat end
+# R74c: this listing is the named half of /dev/shmem only. qsm_allocate opens SHM_ANON, whose
+# objects have no name and therefore never appear here, so the shim's own share of the pool is
+# invisible to it; what it does show is the HAB channel set the shim shares the pool with.
+echo 'QPC SHM'; /proc/boot/bin/ls -l /dev/shmem 2>&1
  # ic_qt's stderr goes to /dev/slog2/stderr, which stays empty, so aborts are read from the guest RAM dump.
  # The harness starts its worker on the serial-log row 'QG3 READY', but 'slog2info -w > file' keeps the
  # ring on the guest disk, and its rows reach the log together, tens of seconds late, so stream 'QG3 ' to console.
@@ -456,7 +474,7 @@ while :; do
   # slm lost its ic_qt child while slogger2 was dead (measured run-038: "Error while
   # starting component 'ic_qt': No such process"); with the logger back, restart the
   # ic_qt group so ivi_compositor gets its launch.
-  [ -n "$qm_sl2b" ] && [ -n "$qm_slm" ] && { QGFX_PASSION_WHEEL_TOOL="$qm_wheel_tool" QGFX_WHEEL_RELAY=1 QGFX_PASSION_WHEEL_RELAY=1 QGFX_PRESENT_TRACE=1 LD_PRELOAD=$qm_dd:$qm_snap "$qm_slm" -V "$qm_icxml" > /var/log/ic-restart.log 2>&1 & echo "QPC SLMIQ restart pid=$!"; }
+  [ -n "$qm_sl2b" ] && [ -n "$qm_slm" ] && { QGFX_PASSION_WHEEL_TOOL="$qm_wheel_tool" QGFX_WHEEL_RELAY=1 QGFX_PASSION_WHEEL_RELAY=1 QGFX_PRESENT_TRACE=1 LD_PRELOAD=$qm_snap "$qm_slm" -V "$qm_icxml" > /var/log/ic-restart.log 2>&1 & echo "QPC SLMIQ restart pid=$!"; }
   "$qm_pidin" 2>/dev/null | /usr/bin/awk '/slogger2|ivi_compositor|kgsl|screen|disp_mgr/{print}' | head -n 20; echo 'QPC SLOGCHK end'; }
  [ "$qm_alive" = 2 ] && { echo 'QPC DUMPBG start'
   for qm_lf in /var/log/smmu.log /var/log/kgsl.log /var/log/gsl.log /var/log/wfdbe.log /var/log/dispmgr.log /var/log/screen.log /var/log/openwfd.log /var/log/bridgechip.log; do
@@ -484,5 +502,5 @@ while :; do
  # Run-041: bare slm restarts lost the Snapdragon.rgb EGL preload of the original IC
  # spawn (every instance died at 'failed to initialize EGL display, err=12291'), so the
  # rtick restart carries the same environment as the first spawn.
- [ -z "$qm_cmp" ] && [ -n "$qm_slm" ] && { QGFX_PASSION_WHEEL_TOOL="$qm_wheel_tool" QGFX_WHEEL_RELAY=1 QGFX_PASSION_WHEEL_RELAY=1 QGFX_PRESENT_TRACE=1 LD_PRELOAD=$qm_dd:$qm_snap "$qm_slm" -V "$qm_icxml" > /var/log/ic-restart.log 2>&1 & echo "QPC SLMIQ rtick=$qm_alive pid=$!"; }
+ [ -z "$qm_cmp" ] && [ -n "$qm_slm" ] && { QGFX_PASSION_WHEEL_TOOL="$qm_wheel_tool" QGFX_WHEEL_RELAY=1 QGFX_PASSION_WHEEL_RELAY=1 QGFX_PRESENT_TRACE=1 LD_PRELOAD=$qm_snap "$qm_slm" -V "$qm_icxml" > /var/log/ic-restart.log 2>&1 & echo "QPC SLMIQ rtick=$qm_alive pid=$!"; }
 done
