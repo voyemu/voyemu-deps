@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <stdexcept>
 #include <tuple>
 #include <vector>
@@ -215,6 +216,7 @@ int main(int argc, char **argv) {
         unsigned aliases = 0;
         std::vector<std::pair<std::string, bool>> own_callbacks;
         unsigned own_regions = 0;
+        std::map<std::string, std::pair<std::uint64_t, std::uint64_t>> reserved;
 
         for (std::size_t at = be(8); at < be(12);) {
             const auto token = be(at);
@@ -277,6 +279,10 @@ int main(int argc, char **argv) {
                     own_callbacks.emplace_back(label, !label.empty());
                 }
 
+                if (path.size() == 3 && path[1] == "reserved-memory" && (base || bytes)) {
+                    reserved[node] = {base, bytes};
+                }
+
                 path.pop_back();
                 node.clear();
             } else if (token == 9) {
@@ -288,6 +294,40 @@ int main(int argc, char **argv) {
 
         assert(aliases == 4 && be(12) == 0x4694 + 968 && be(36) == 0x465c + 968 &&
                cf.size() == 20722);
+        // The carveouts of the modem, DSPs, secure world and UEFI stay zero for a whole run; each
+        // keeps one page, MPSS only its packed host image, and the rest returns to sysram.
+        const std::array<std::tuple<std::string_view, std::uint64_t, std::uint64_t, std::uint64_t,
+                                    std::uint64_t>,
+                         11>
+                carveouts{{{"pIMEM_VAULT@0x86300000", 0x86300000, 0x3800000, 0x86300000, 0x1000},
+                           {"CAMERA@0x8B700000", 0x8b700000, 0x500000, 0x8b700000, 0x1000},
+                           {"WLAN_FW@0x8BC00000", 0x8bc00000, 0x180000, 0x8bc00000, 0x1000},
+                           {"NPU_FW@0x8BD80000", 0x8bd80000, 0x80000, 0x8bd80000, 0x1000},
+                           {"ADSP@0x8BE00000", 0x8be00000, 0x1a00000, 0x8be00000, 0x1000},
+                           {"MPSS@0x8D800000", 0x8d800000, 0x9600000, 0x90000000, 0x1be000},
+                           {"VIDEO@0x96E00000", 0x96e00000, 0x500000, 0x96e00000, 0x1000},
+                           {"SLPI@0x97300000", 0x97300000, 0x1400000, 0x97300000, 0x1000},
+                           {"SPSS@0x98800000", 0x98800000, 0x100000, 0x98800000, 0x1000},
+                           {"CDSP@0x98900000", 0x98900000, 0x1400000, 0x98900000, 0x1000},
+                           {"UEFI@0x9F800000", 0x9f800000, 0x800000, 0x9f800000, 0x1000}}};
+        auto be_pair = [](std::uint64_t first, std::uint64_t second) {
+            std::string bytes(16, '\0');
+
+            for (unsigned i = 0; i < 8; ++i) {
+                bytes[7 - i] = static_cast<char>(first >> (8 * i));
+                bytes[15 - i] = static_cast<char>(second >> (8 * i));
+            }
+
+            return bytes;
+        };
+
+        for (const auto &[name, base0, size0, keep_base, keep_size] : carveouts) {
+            assert(reserved.contains(std::string(name)) &&
+                   reserved.at(std::string(name)) == std::make_pair(keep_base, keep_size));
+            const auto original_reg = be_pair(base0, size0);
+            assert(fdt.find(original_reg) != std::string::npos &&
+                   cf.find(original_reg) == std::string::npos);
+        }
 
         assert(cf.substr(be(12), 0x676) == fdt.substr(0x4694, 0x676));
         // Exact OEM iterator contract: callback nonzero ends traversal immediately.
