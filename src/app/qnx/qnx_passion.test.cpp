@@ -103,7 +103,10 @@ void network_script() {
          script.find("arp -s 172.16.112.10 02:DF:53:00:00:00 || echo 'QPC NETWORK arp -s "
                      "172.16.112.10 02:DF:53:00:00:00 failed'\n") != script.npos &&
          script.find("emac0") == script.npos && script.find("log_launch") == script.npos &&
-         script.find("VOYEMU_QNET_RELAY=1 LD_PRELOAD=$qm_snap ") != script.npos &&
+         // The Passion boot image carries ls only below /proc/boot/bin; a bare /bin/ls cannot
+         // execute, so the relay would never start and the guest never announce QNET READY.
+         script.find("VOYEMU_QNET_RELAY=1 LD_PRELOAD=$qm_snap /proc/boot/bin/ls ") != script.npos &&
+         script.find(" /bin/ls") == script.npos &&
          script.ends_with("echo \"QPC QNET relay_pid=$! vlans=6 arp=2\"\n"));
     auto change = [&](std::string_view before, std::string_view after) {
         auto bad = oem;

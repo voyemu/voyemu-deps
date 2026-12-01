@@ -341,9 +341,11 @@ std::string qnx_passion_network_script(std::string_view oem_startup, std::string
              "QNX_PASSION_NETWORK_SOURCE");
     }
 
+    // The Passion boot image carries 'ls' only under /proc/boot/bin; a bare /bin/ls fails with
+    // 'cannot execute', so the relay never starts and the guest never announces QNET READY.
     return "ifconfig tap0 create up || return 1\nifconfig tap0 " + std::string(address) +
            " netmask 255.255.255.0 up || return 1\n" + commands +
-           "VOYEMU_QNET_RELAY=1 LD_PRELOAD=$qm_snap /bin/ls -d / >&2 &\n"
+           "VOYEMU_QNET_RELAY=1 LD_PRELOAD=$qm_snap /proc/boot/bin/ls -d / >&2 &\n"
            "echo \"QPC QNET relay_pid=$! vlans=6 arp=" +
            std::to_string(arp) + "\"\n";
 }
