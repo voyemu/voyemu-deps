@@ -32,6 +32,7 @@ jobs:
                     - { set: windows, runner: windows-2022, fixtures: 'true' }
                     - { set: kernel-qinggan-09, runner: ubuntu-24.04 }
                     - { set: kernel-qinggan-11, runner: ubuntu-24.04 }
+                    - { set: kernel-qinggan-11-x86_64, runner: ubuntu-24.04 }
                     - { set: kernel-passion, runner: ubuntu-24.04 }
                     - { set: kernel-passion-x86_64, runner: ubuntu-24.04 }
         steps:
