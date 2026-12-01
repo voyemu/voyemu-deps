@@ -610,6 +610,22 @@ std::string native_component_abi(const Json &definition, std::string_view guest)
     return abi;
 }
 
+std::string native_component_pin(const std::string &profile, const std::string &component,
+                                 std::string_view abi) {
+    const std::regex keys(R"(^[a-z0-9][a-z0-9.-]*/[a-z0-9][a-z0-9-]*$)");
+    auto key = profile + "/" + component;
+
+    if (!std::regex_match(key, keys)) {
+        throw VoyemuError("COMPONENT_PATH", "invalid native component key");
+    }
+
+    if (native_abi(abi).abi == "x86_64") {
+        key += "/x86_64";
+    }
+
+    return key;
+}
+
 Json native_component_origin(const Json &pins, const std::string &key, const Json &definition) {
     constexpr Check need{"COMPONENT_PIN"};
 
@@ -629,14 +645,19 @@ Json native_component_origin(const Json &pins, const std::string &key, const Jso
 }
 
 namespace {
-std::string_view profile_guest_abi(const std::filesystem::path &root, const std::string &profile) {
-    const auto definition = authoring_profile(root, profile);
-
+std::string_view profile_guest_abi(const Json &definition) {
     if (!definition.contains("android")) {
         return "arm64-v8a";
     }
 
     return android_package_identity(definition.at("android").value("package", std::string{})).abi;
+}
+
+// The release asset of a pin key: its '/' become '-', followed by -<output>.
+std::string component_asset(std::string key, const std::string &output) {
+    std::replace(key.begin(), key.end(), '/', '-');
+
+    return key + "-" + output;
 }
 
 // The declared native component source of a profile and its definition.
@@ -666,7 +687,7 @@ std::filesystem::path
 build_profile_native_component(const std::filesystem::path &root, const std::string &profile,
                                const std::string &component, const std::filesystem::path &compiler,
                                const std::string &compiler_pin, const std::filesystem::path &work,
-                               bool offline) {
+                               bool offline, std::string_view guest_abi) {
     auto [source, definition] = profile_native_component(root, profile, component);
     source = native_component_sources(root, source, work / (component + "-shared"));
 
@@ -695,8 +716,7 @@ build_profile_native_component(const std::filesystem::path &root, const std::str
         source = work / (component + "-sources");
     }
 
-    build_native_component(source, compiler, compiler_pin, work / component, 0, {},
-                           profile_guest_abi(root, profile));
+    build_native_component(source, compiler, compiler_pin, work / component, 0, {}, guest_abi);
 
     return work / component / definition.at("output").get<std::string>();
 }
@@ -754,11 +774,30 @@ Json build_native_component_recipe(const std::filesystem::path &root,
                                                            profile + "/" + it.key());
             }
 
-            const auto built = build_profile_native_component(
-                    root, profile, it.key(), compiler, compiler_pin, work / profile, offline);
-            const auto asset = profile + "-" + it.key() + "-" + built.filename().string();
-            std::filesystem::copy_file(built, output / asset);
-            files[profile + "/" + it.key()] = {{"asset", asset}, {"sha256", sha256_file(built)}};
+            // One output per component ABI: a guest ABI of the profile or of a build target, or
+            // the declared ABI of an OEM process that loads the library through Native Bridge.
+            std::map<std::string, std::string> builds;
+            const auto add = [&](std::string_view guest) {
+                builds.try_emplace(native_component_abi(component, guest), guest);
+            };
+
+            if (definition.contains("targets")) {
+                for (const auto &target : definition.at("targets")) {
+                    add(target.at("guestAbi").get<std::string>());
+                }
+            } else {
+                add(profile_guest_abi(definition));
+            }
+
+            for (const auto &[abi, guest] : builds) {
+                const auto built = build_profile_native_component(
+                        root, profile, it.key(), compiler, compiler_pin, work / profile / abi,
+                        offline, guest);
+                const auto key = native_component_pin(profile, it.key(), abi);
+                const auto asset = component_asset(key, built.filename().string());
+                std::filesystem::copy_file(built, output / asset);
+                files[key] = {{"asset", asset}, {"sha256", sha256_file(built)}};
+            }
         }
     }
 
@@ -772,14 +811,11 @@ std::filesystem::path install_native_component(const std::filesystem::path &root
                                                const std::string &component, const Json &pins,
                                                bool offline, const DownloadTransport &transport,
                                                std::string_view guest_abi) {
-    const std::regex keys(R"(^[a-z0-9][a-z0-9.-]*/[a-z0-9][a-z0-9-]*$)");
-
-    if (!std::regex_match(profile + "/" + component, keys)) {
-        throw VoyemuError("COMPONENT_PATH", "invalid native component key");
-    }
-
     const auto [source, definition] = profile_native_component(root, profile, component);
-    const auto key = profile + "/" + component;
+    const auto abi = native_component_abi(
+            definition,
+            guest_abi.empty() ? profile_guest_abi(authoring_profile(root, profile)) : guest_abi);
+    const auto key = native_component_pin(profile, component, abi);
     const auto output = definition.at("output").get<std::string>();
     const auto api = definition.at("minSdk").get<int>();
     const auto output_type = definition.value("outputType", std::string("shared-library"));
@@ -787,13 +823,8 @@ std::filesystem::path install_native_component(const std::filesystem::path &root
     const auto origin = native_component_origin(pins, key, definition);
     const auto sha = origin.at("sha256").get<std::string>(),
                url = origin.at("asset").get<std::string>();
-    const auto abi = native_component_abi(
-            definition, guest_abi.empty() ? profile_guest_abi(root, profile) : guest_abi);
 
-    auto asset = key;
-    asset[key.find('/')] = '-';
-
-    if (!url.ends_with("/" + asset + "-" + output)) {
+    if (!url.ends_with("/" + component_asset(key, output))) {
         throw VoyemuError("COMPONENT_PIN", "asset name differs from the component");
     }
 

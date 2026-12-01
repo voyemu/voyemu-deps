@@ -20,13 +20,17 @@ std::filesystem::path native_component_sources(const std::filesystem::path &root
 // A native library can declare the ABI of the OEM process that loads it; the one rule of the
 // component ABI, which the Java helper receives with each component.
 std::string native_component_abi(const Json &definition, std::string_view guest);
-// The published release asset and its SHA-256 pinned by key, <profile>/<component>, in pins
-// (androidNativeComponents of toolchain.json); a definition that carries a pin of its own is
-// rejected.
+// The androidNativeComponents key of a native component output of abi: <profile>/<component> for
+// arm64-v8a and <profile>/<component>/x86_64 for x86_64.
+std::string native_component_pin(const std::string &profile, const std::string &component,
+                                 std::string_view abi);
+// The published release asset and its SHA-256 pinned by key in pins (androidNativeComponents of
+// toolchain.json); a definition that carries a pin of its own is rejected.
 Json native_component_origin(const Json &pins, const std::string &key, const Json &definition);
 // The recipe of the release assets: materializes and builds every native component of every profile
-// with the pinned NDK clang into output as <profile>-<component>-<output>; returns the SHA-256 of
-// each by <profile>/<component>.
+// with the pinned NDK clang, once per component ABI of the guest ABIs of the profile and its build
+// targets, into output as the key with '-' for '/' followed by -<output>; returns the SHA-256 of
+// each by its key.
 Json build_native_component_recipe(const std::filesystem::path &root,
                                    const std::filesystem::path &compiler,
                                    const std::string &compiler_sha256,

@@ -65,7 +65,12 @@ int main(int argc, char **argv) {
                 std::ofstream(fixture / "own.c") << "changed while compiling\n";
             }
 
-            std::filesystem::copy_file(fixture / "fixture.elf", output);
+            const auto x86 = fixture / "fixture-x86.elf";
+            const auto binary = has("--target=x86_64-linux-android28") &&
+                                                std::filesystem::exists(x86)
+                                        ? x86
+                                        : fixture / "fixture.elf";
+            std::filesystem::copy_file(binary, output);
 
             return 0;
         }
@@ -131,7 +136,8 @@ int main(int argc, char **argv) {
             const auto definition = read_private_json(source / "component.json");
             const auto origin = native_component_origin(
                     embedded_toolchain_manifest().at("androidNativeComponents"),
-                    profile + "/" + component, definition);
+                    native_component_pin(profile, component, receipt.at("abi").get<std::string>()),
+                    definition);
             check(receipt.at("sha256") == origin.at("sha256"),
                   "native component recipe differs from its pin");
             std::cout << "native component recipe matches its pin: " << profile << '/' << component
@@ -671,9 +677,9 @@ int main(int argc, char **argv) {
         check(x86.at("abi") == "x86_64" &&
                       x86.at("command").at(0) == "--target=x86_64-linux-android28",
               "compiler target and ELF ABI of declared process");
-        const Json x86_pins{
-                {"x86/own",
-                 {{"sha256", x86_sha}, {"url", "https://example.invalid/x86-own-libown.so"}}}};
+        const Json x86_pins{{"x86/own/x86_64",
+                             {{"sha256", x86_sha},
+                              {"url", "https://example.invalid/x86-own-x86_64-libown.so"}}}};
         const auto x86_cache = root / ".local/toolchains/android-native" / x86_sha;
         ensure_private_directory(x86_cache);
         std::filesystem::copy_file(root / "x86-compiler/libown.so", x86_cache / "libown.so");
@@ -681,7 +687,7 @@ int main(int argc, char **argv) {
             return read_private_json(install_native_component(root, "x86", "own", x86_pins, true));
         };
         const auto x86_receipt = install_x86();
-        check(x86_receipt.at("asset") == x86_pins.at("x86/own").at("url") &&
+        check(x86_receipt.at("asset") == x86_pins.at("x86/own/x86_64").at("url") &&
                       !x86_receipt.contains("source") && x86_receipt.at("abi") == "x86_64" &&
                       x86_receipt.at("sha256") == x86_sha && install_x86() == x86_receipt,
               "an x86_64 component installs its pinned asset from the validated cache");
@@ -696,6 +702,22 @@ int main(int argc, char **argv) {
         }
 
         check(mismatch, "cached x86 DSO rejected for ARM consumer");
+        write_private_json(x86_component / "component.json", x86_definition);
+        // An x86_64 output has its own pin; an ARM64 pin never supplies it.
+        bool arm_pin_for_x86 = false;
+        try {
+            (void)install_native_component(
+                    root, "x86", "own",
+                    {{"x86/own",
+                      {{"sha256", x86_sha}, {"url", "https://example.invalid/x86-own-libown.so"}}}},
+                    true);
+        } catch (const VoyemuError &error) {
+            arm_pin_for_x86 = error.code() == "COMPONENT_PIN";
+        }
+
+        check(arm_pin_for_x86 && native_component_pin("p", "own", "arm64-v8a") == "p/own" &&
+                      native_component_pin("p", "own", "x86_64") == "p/own/x86_64",
+              "native component pins are keyed by output ABI");
         // Only a shared library of an ARM64 process crosses the guest ABI, through Native Bridge.
         const auto abi_rejected = [](const Json &definition, std::string_view guest) {
             try {
@@ -736,6 +758,21 @@ int main(int argc, char **argv) {
         check(exported.size() == 1 && exported.contains("p/own") &&
                       !std::filesystem::exists(root / "public-export/private-own-libown.so"),
               "public native assets exclude local profiles without excluding published components");
+        // A profile with build targets of two guest ABIs publishes one asset per output ABI.
+        std::filesystem::copy_file(x86_component / "src/fixture.elf",
+                                   component / "src/fixture-x86.elf");
+        write_private_json(
+                root / "profiles/p/profile.json",
+                {{"components", {{"own", "components/own"}}},
+                 {"targets",
+                  {{"arm", {{"guestAbi", "arm64-v8a"}}}, {"x86", {{"guestAbi", "x86_64"}}}}}});
+        const auto targeted = build_native_component_recipe(root, compiler, pin,
+                                                            root / "targeted-export", true);
+        check(targeted.size() == 2 && targeted.at("p/own").at("asset") == "p-own-libown.so" &&
+                      targeted.at("p/own/x86_64") ==
+                              Json{{"asset", "p-own-x86_64-libown.so"}, {"sha256", x86_sha}} &&
+                      std::filesystem::exists(root / "targeted-export/p-own-x86_64-libown.so"),
+              "public native assets include each output ABI of the build targets");
         std::cout
                 << "native component recipe, output confinement, materialization and guest library guards passed\n";
 

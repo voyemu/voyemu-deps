@@ -15,7 +15,7 @@ a=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 b=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 c=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 printf '%s  %s\n' "$a" p9-qg-runtime-libqg_runtime.so "$b" p9-early-inputs-voyemu-early-inputs \
-    "$c" p11-can-simulator-voyemu-can-model > expected-sums
+    "$c" p11-can-simulator-voyemu-can-model "$a" p11-can-simulator-x86_64-voyemu-can-model > expected-sums
 set_sha=$(sha256sum < expected-sums)
 tag="android-native-${set_sha:0:8}"
 base="https://github.com/voyemu/voyemu-deps/releases/download/$tag/"
@@ -26,7 +26,8 @@ write() {
 {"ignored":{"androidNativeComponents":{},"note":"quote: \" and text [;], //"},"$section":{
 "$front_component":{$front_url"sha256":"$front_sha"},
 "p9/early-inputs":{"url":"${base}p9-early-inputs-voyemu-early-inputs",$stub_sha},
-"p11/can-simulator":{"url":"$passion_url","sha256":"$c"}$front_override}}
+"p11/can-simulator":{"url":"$passion_url","sha256":"$c"},
+"$x86_key":{"url":"$x86_url","sha256":"$a"}$front_override}}
 EOF2
 }
 reset() {
@@ -38,6 +39,8 @@ reset() {
     front_sha=$a
     stub_sha="\"sha256\":\"$b\""
     passion_url="${base}p11-can-simulator-voyemu-can-model"
+    x86_key=p11/can-simulator/x86_64
+    x86_url="${base}p11-can-simulator-x86_64-voyemu-can-model"
     rm -f sums
     printf 'previous=kept\n' > "$GITHUB_OUTPUT"
 }
@@ -105,3 +108,9 @@ reject malformed-sha256
 reset
 front_sha="$a\""
 reject malformed-manifest
+reset
+x86_url="$passion_url"
+reject x86-url-names-arm-asset
+reset
+x86_key=p11/can-simulator/arm64-v8a
+reject unknown-abi-suffix
