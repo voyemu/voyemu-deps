@@ -555,9 +555,11 @@ int main(int argc, char **argv) {
              passion_placement.gpt_backup == 0xf4fbe000 &&
              passion_placement.ipl_map_end == 0x31c100000ULL);
         const auto root_runtime = prepare_qnx_passion_11713_runtime(source);
-        need(root_runtime.starts_with("#!/bin/ksh\n") &&
-             root_runtime.find("/proc/boot/bin/") == root_runtime.npos &&
-             root_runtime.find("/proc/boot/lib64") == root_runtime.npos);
+        // The IFS members are mounted at /proc/boot: the boot-image prefix is kept, taken from
+        // one variable below the interpreter line; the paths of the OEM root stay unprefixed.
+        need(root_runtime.starts_with("#!/proc/boot/bin/ksh\nP=/proc/boot\n") &&
+             root_runtime.find("qm_wait $P/bin/devb-ram") != root_runtime.npos &&
+             root_runtime.find("/usr/bin/ic_service") != root_runtime.npos);
         // hd0 uses the 32-bit-expressible carrier token 0x7c008000 (the ram64 binding maps it to
         // physical 0x27c008000); devb-ram address= truncates anything wider.
         need(root_runtime.find(
