@@ -13,6 +13,8 @@ set(root "${WORK}/root")
 file(MAKE_DIRECTORY "${root}/src/app" "${root}/src/dev/toolchains" "${WORK}/inputs")
 configure_file("${source_root}/src/dev/toolchains/install.cmake" "${root}/src/dev/toolchains/install.cmake"
                COPYONLY)
+configure_file("${source_root}/src/dev/toolchains/download.cmake" "${root}/src/dev/toolchains/download.cmake"
+               COPYONLY)
 
 # A wrapped archive: one top-level directory with bin/zig inside.
 file(MAKE_DIRECTORY "${WORK}/inputs/wrapped/zig-wrapper/bin")
