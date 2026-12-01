@@ -62,7 +62,8 @@ git -C "$work/product" add -A
 git -C "$work/product" -c user.name=t -c user.email=t@example.invalid commit -q -m upstream
 : > "$work/gh.log"
 cd "$work/mirror-tag"
-bash "$script" "$work/product" "$mirror_tag" mirror > /dev/null
+# The workflow passes the product checkout as a path relative to the tag checkout.
+bash "$script" ../product "$mirror_tag" mirror > /dev/null
 git -C "$work/origin.git" show "pins/$mirror_tag:profiles/sample/component.json" |
     grep -qF "\"url\": \"https://github.com/voyemu/voyemu-deps/releases/download/$mirror_tag/$sha-tool-1.0.tar.gz\""
 cmp src/app/mirror.json <(git -C "$work/origin.git" show "pins/$mirror_tag:src/app/mirror.json")
