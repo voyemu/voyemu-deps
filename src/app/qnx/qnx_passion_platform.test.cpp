@@ -503,10 +503,14 @@ int main(int argc, char **argv) {
             for (std::size_t i = 0; i < old_manager.size(); ++i) {
                 if (!((i >= 0x10134 && i < 0x10138) || (i >= 0x30b58 && i < 0x30b5c) ||
                       (i >= 0x27018 && i < 0x2701c) || (i >= 0x27140 && i < 0x27144) ||
-                      (i >= 0xf5f8 && i < 0xf5fc) || (i >= 0xf634 && i < 0xf638))) {
+                      (i >= 0xf5f8 && i < 0xf5fc) || (i >= 0xf634 && i < 0xf638) ||
+                      (i >= 0xcf98 && i < 0xcf9c) || (i >= 0x88b0 && i < 0x88b4))) {
                     assert(old_manager[i] == new_manager[i]);
                 }
             }
+
+            assert(le(old_manager, 0xcf98) == 0x34ffff20 && le(new_manager, 0xcf98) == 0x17fffff9);
+            assert(le(old_manager, 0x88b0) == 0x2a74e && le(new_manager, 0x88b0) == 0x2ad02);
 
             validate_qnx_passion_11713_sync_dma(manager);
             std::string payload(2642 * 4096, 0);
