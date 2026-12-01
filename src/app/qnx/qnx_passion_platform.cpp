@@ -446,6 +446,21 @@ std::string adapt_qnx_passion_11713_startupmgr(std::string_view original, std::s
     need(le(output, 0x10134) == 0x34000240, "PASSION_B_DMA_BRANCH_PREIMAGE");
     put(output, 0x10134, 0x34000320, 4);
 
+    // The launcher thread ends on the first empty queue item, which arrives
+    // before the display image is mounted in the virtual machine. The launch
+    // scripts of the later images are therefore never served. Keep polling the
+    // queue: every item is still dispatched, only the exit is dropped.
+    need(le(output, 0xcf98) == 0x34ffff20, "PASSION_B_LAUNCHER_LOOP_PREIMAGE");
+    put(output, 0xcf98, 0x17fffff9, 4);
+
+    // The splash entry is the guest runtime script, a shell script that needs
+    // command substitution. The OEM splash type cannot create a pipe for it,
+    // so the entry takes the type the disk launch script already uses for it.
+    need(le(output, 0x88a0) == 0x41098 && le(output, 0x88a8) == 0x403 &&
+                 le(output, 0x88b0) == 0x2a74e && le(output, 0x88b4) == 0,
+         "PASSION_B_SPLASH_TYPE_PREIMAGE");
+    put(output, 0x88b0, 0x2ad02, 4);
+
     return output;
 }
 
