@@ -1,14 +1,8 @@
 {
   "schema": 1,
   "prebuilt": {
-    "macos_arm64": {
-      "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-host-macos-arm64-daa27461/qnx-host-macos-arm64.zip",
-      "sha256": "daa27461b77f4351c71fd0c7a4051513b6386469a3523d39f8ddde4ad2574f8e"
-    },
-    "linux_x64": {
-      "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-host-linux-x64-760845a6/qnx-host-linux-x64.zip",
-      "sha256": "760845a62e694bcf91f08242f3bd54e1ad99c844309c2181219f09796a29a10b"
-    },
+    "macos_arm64": null,
+    "linux_x64": null,
     "windows_file_backend": {
       "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-host-windows-x64-22a1b169/qnx-host-windows-x64.zip",
       "sha256": "22a1b169c9ff092928d91fae7497f70e6e12eb7d619e7e4fd5012c028870389d"
@@ -33,11 +27,11 @@
       "url": "https://download.qemu.org/qemu-11.1.2.tar.xz",
       "sha256": "731b5681e4bb18be313231579b8efd0296c5b015fa36dc533874b639ba838016"
     },
-    "patch": {
-      "file": "src/app/qnx-host.patch"
-    },
+    "patches": ["src/app/qnx-host-ram-window.patch", "src/app/qnx-host.patch"],
     "patched_sources": {
-      "target/arm/hvf/hvf.c": "84e32f818dfbc3d7ad6cb3cc2e8655b9e5774fa4ef1112334ffaa6ed83526bde",
+      "hw/misc/meson.build": "81bc4f9aba2b06c301ccc9fbfb54e5b820d4cd896c79b8cde715cb01038d045d",
+      "hw/misc/voyemu_ram_window.c": "82844d58e830a0a40f680376341f67158dd9efda74fd20f73586023565f866c5",
+      "target/arm/hvf/hvf.c": "e476cb237d5f31d60abf9ec6a722da15dc61a624747770f3c28f3226b0f82749",
       "hw/intc/arm_gicv3_hvf.c": "a5c977b22bbcd030513c37c55e99c0fd27aafb891366214ffc828be82b402752",
       "hw/intc/arm_gicv3_hvf_mmio.h": "062b0ad49a4a296678fa55056fc69ed5600e8a0c4a161776edbb0e5b234270e2",
       "meson.build": "34a4661e9112c54206cb15ee201d098e5bbacd0884b737af7d7c1501d97d3b2c",
@@ -163,6 +157,11 @@
     "source": {
       "url": "https://download.qemu.org/qemu-11.1.2.tar.xz",
       "sha256": "731b5681e4bb18be313231579b8efd0296c5b015fa36dc533874b639ba838016"
+    },
+    "patches": ["src/app/qnx-host-ram-window.patch"],
+    "patched_sources": {
+      "hw/misc/meson.build": "81bc4f9aba2b06c301ccc9fbfb54e5b820d4cd896c79b8cde715cb01038d045d",
+      "hw/misc/voyemu_ram_window.c": "82844d58e830a0a40f680376341f67158dd9efda74fd20f73586023565f866c5"
     },
     "dependencies": {
       "zlib": {

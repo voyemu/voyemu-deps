@@ -150,12 +150,10 @@
      return 0;
  }
  
-@@ -1118,6 +1223,130 @@
-     }
- 
+@@ -1120,6 +1225,292 @@
      return val;
-+}
-+
+ }
+
 +/* Integer STP W offset form; other forms remain explicitly unsupported. */
 +static bool hvf_decode_stp_w_offset(uint32_t insn, unsigned *rn,
 +                                  unsigned *rt, unsigned *rt2, int32_t *offset)
@@ -278,10 +276,174 @@
 +    error_report("HVF STR writeback MMIO completed: cpu=%d pc=0x%" PRIx64
 +                 " ipa=0x%" PRIx64, cpu->cpu_index, pc, ipa);
 +    return true;
- }
- 
++}
++
++/*
++ * Integer load or store of any addressing form. The instruction syndrome of pair, writeback and
++ * register-offset accesses is not valid on this Hypervisor, so the instruction is decoded here.
++ * SIMD, exclusive and unprivileged accesses stay unsupported.
++ */
++typedef struct HVFIntegerAccess {
++    unsigned rn, rt, rt2;       /* rt2 is meaningful only for a pair */
++    unsigned size;              /* bytes per register */
++    bool pair, load, sign_extend, sixty_four;
++    bool register_offset, shift;
++    unsigned rm, option;
++    int64_t offset;             /* address = Rn + offset, zero after a post-index access */
++    int64_t writeback;          /* Rn += writeback once the access is done */
++} HVFIntegerAccess;
++
++static bool hvf_decode_integer_access(uint32_t insn, HVFIntegerAccess *access)
++{
++    /* [size][opc]: bytes of a load, 0 when the combination is not a load */
++    static const uint8_t bytes[4][4] = {
++        {0, 1, 1, 1}, {0, 2, 2, 2}, {0, 4, 4, 0}, {0, 8, 0, 0},
++    };
++    /* [size][opc]: the loaded value is sign extended */
++    static const bool extended[4][4] = {
++        {false, false, true, false}, {false, false, true, false},
++        {false, false, true, false}, {false, false, false, false},
++    };
++    unsigned opc = extract32(insn, 22, 2);
++    unsigned size = extract32(insn, 30, 2);
++    unsigned width, kind;
++    int64_t immediate;
++
++    access->rn = extract32(insn, 5, 5);
++    access->rt = extract32(insn, 0, 5);
++    access->rt2 = 31;
++    access->pair = false;
++    access->register_offset = access->shift = false;
++    access->rm = access->option = 0;
++    access->offset = access->writeback = 0;
++
++    if ((insn & 0x3F200C00U) == 0x38200800U) {
++        /* register offset: only the 32- and 64-bit extends are accepted */
++        access->register_offset = true;
++        access->rm = extract32(insn, 16, 5);
++        access->option = extract32(insn, 13, 3);
++        access->shift = extract32(insn, 12, 1);
++        if ((access->option & 6) != 2 && (access->option & 6) != 6) {
++            return false;
++        }
++    } else if ((insn & 0x3F000000U) == 0x39000000U) {
++        /* unsigned offset, scaled by the access size */
++    } else if ((insn & 0x3F200C00U) == 0x38000000U) {
++        /* unscaled offset */
++        access->offset = sextract64(extract32(insn, 12, 9), 0, 9);
++    } else if ((insn & 0x3F200C00U) == 0x38000400U) {
++        /* post-index */
++        access->writeback = sextract64(extract32(insn, 12, 9), 0, 9);
++    } else if ((insn & 0x3F200C00U) == 0x38000C00U) {
++        /* pre-index */
++        access->offset = access->writeback =
++            sextract64(extract32(insn, 12, 9), 0, 9);
++    } else if ((insn & 0x3E000000U) == 0x28000000U) {
++        /* pair: bit 30 selects the width, bit 22 the direction, bits 24:23 the form */
++        width = extract32(insn, 30, 2);
++        kind = extract32(insn, 23, 2);
++        access->load = extract32(insn, 22, 1);
++        if (width == 3 || (width == 1 && !access->load)) {
++            return false;
++        }
++        access->rt2 = extract32(insn, 10, 5);
++        access->pair = true;
++        access->size = width == 2 ? 8 : 4;
++        access->sign_extend = width == 1;
++        access->sixty_four = width != 0;
++        immediate = sextract64(extract32(insn, 15, 7), 0, 7) * access->size;
++        access->offset = kind == 1 ? 0 : immediate;
++        access->writeback = kind == 1 || kind == 3 ? immediate : 0;
++        return true;
++    } else {
++        return false;
++    }
++    access->load = opc != 0;
++    if (opc == 0) {
++        access->size = 1U << size;
++    } else if (bytes[size][opc] == 0) {
++        return false;
++    } else {
++        access->size = bytes[size][opc];
++    }
++    access->sign_extend = extended[size][opc];
++    access->sixty_four = size == 3 || opc == 2;
++    if ((insn & 0x3F000000U) == 0x39000000U) {
++        access->offset = extract32(insn, 10, 12) * access->size;
++    }
++    return true;
++}
++
++/* Both registers of a pair are always accessed; Rn moves once everything is done. */
++static bool hvf_handle_integer_access(CPUState *cpu, AddressSpace *as,
++                                      uint64_t va, uint64_t ipa, bool iswrite)
++{
++    ARMCPU *arm_cpu = ARM_CPU(cpu);
++    HVFIntegerAccess access;
++    uint64_t pc, base, address, value = 0;
++    uint8_t code[4], bytes[8];
++    unsigned count, i;
++
++    cpu_synchronize_state(cpu);
++    if (!is_a64(&arm_cpu->env) || arm_cpu_data_is_big_endian(&arm_cpu->env) ||
++        hv_vcpu_get_reg(cpu->accel->fd, HV_REG_PC, &pc) != HV_SUCCESS ||
++        cpu_memory_rw_debug(cpu, pc, code, sizeof(code), false) != 0 ||
++        !hvf_decode_integer_access(ldl_le_p(code), &access) ||
++        access.rn == 31 || access.load == iswrite) {
++        return false;
++    }
++    base = address = hvf_get_reg(cpu, access.rn);
++    if (access.register_offset) {
++        value = hvf_get_reg(cpu, access.rm);
++        if (!(access.option & 1)) {
++            value = access.option & 4 ? (uint64_t)(int32_t)value : value & UINT32_MAX;
++        }
++        /* The index only addresses the access; a register-offset form never writes Rn back. */
++        address += value << (access.shift ? ctz32(access.size) : 0);
++    }
++    count = access.pair ? 2 : 1;
++    /* SP addressing and page crossings need their own handling. */
++    if (address + access.offset != va ||
++        (va & 4095) > 4096 - count * access.size) {
++        return false;
++    }
++    for (i = 0; i < count; i++) {
++        unsigned rt = i ? access.rt2 : access.rt;
++
++        if (access.load) {
++            address_space_read(as, ipa + i * access.size, MEMTXATTRS_UNSPECIFIED,
++                               bytes, access.size);
++            value = ldn_le_p(bytes, access.size);
++            if (access.sign_extend) {
++                value = sextract64(value, 0, access.size * 8);
++            }
++            hvf_set_reg(cpu, rt, access.sixty_four ? value : value & UINT32_MAX);
++        } else {
++            value = hvf_get_reg(cpu, rt);
++            stn_le_p(bytes, value, access.size);
++            if (address_space_write(as, ipa + i * access.size,
++                                    MEMTXATTRS_UNSPECIFIED, bytes,
++                                    access.size) != MEMTX_OK) {
++                error_report("HVF integer store bus rejected: pc=0x%" PRIx64
++                             " ipa=0x%" PRIx64, pc, ipa);
++                return false;
++            }
++        }
++    }
++    if (access.writeback) {
++        hvf_set_reg(cpu, access.rn, base + access.writeback);
++    }
++    error_report("HVF integer access MMIO completed: cpu=%d pc=0x%" PRIx64
++                 " ipa=0x%" PRIx64 " %s %u bytes%s", cpu->cpu_index, pc, ipa,
++                 access.load ? "load" : "store", access.size,
++                 count == 2 ? " x2" : "");
++    return true;
++}
++
  static void clamp_id_aa64mmfr0_parange_to_ipa_size(ARMISARegisters *isar)
-@@ -1383,6 +1612,16 @@
+ {
+     uint32_t ipa_size = chosen_ipa_bit_size ?
+@@ -1383,6 +1774,16 @@
      return freq_hz;
  }
  
@@ -298,7 +460,7 @@
  int hvf_arch_init_vcpu(CPUState *cpu)
  {
      ARMCPU *arm_cpu = ARM_CPU(cpu);
-@@ -1478,9 +1717,11 @@
+@@ -1478,9 +1879,11 @@
      ret = hv_vcpu_set_sys_reg(cpu->accel->fd, HV_SYS_REG_MPIDR_EL1,
                                arm_cpu->mp_affinity);
      assert_hvf_ok(ret);
@@ -311,7 +473,7 @@
      ret = hv_vcpu_set_sys_reg(cpu->accel->fd, HV_SYS_REG_ID_AA64PFR0_EL1, pfr);
      assert_hvf_ok(ret);
  
-@@ -1626,6 +1867,9 @@
+@@ -1626,6 +2029,9 @@
          context_id = param[3];
          ret = arm_set_cpu_on(mpidr, entry, context_id,
                               hvf_psci_get_target_el(), target_aarch64);
@@ -321,26 +483,40 @@
          break;
      case QEMU_PSCI_0_1_FN_CPU_OFF:
      case QEMU_PSCI_0_2_FN_CPU_OFF:
-@@ -2444,6 +2688,19 @@
+@@ -2444,7 +2850,32 @@
           * TODO: ISV will be 0 for SIMD or SVE accesses.
           * Inject the exception into the guest.
           */
-+        if (!isv && iswrite && !s1ptw &&
-+            (hvf_handle_stp_w_mmio(cpu, as, excp->virtual_address, ipa) ||
-+             hvf_handle_str_writeback_mmio(cpu, as, excp->virtual_address, ipa))) {
-+            advance_pc = true;
-+            break;
+-        assert(isv);
++        if (!isv && !s1ptw) {
++            bool handled = iswrite &&
++                (hvf_handle_stp_w_mmio(cpu, as, excp->virtual_address, ipa) ||
++                 hvf_handle_str_writeback_mmio(cpu, as, excp->virtual_address, ipa));
++
++            if (handled ||
++                hvf_handle_integer_access(cpu, as, excp->virtual_address, ipa,
++                                           iswrite)) {
++                advance_pc = true;
++                break;
++            }
 +        }
 +        if (!isv) {
 +            uint64_t pc = 0;
++            uint8_t code[4] = {0};
 +            hv_return_t pc_result = hv_vcpu_get_reg(cpu->accel->fd, HV_REG_PC, &pc);
-+            error_report("HVF undecodable abort: cpu=%d pc=0x%" PRIx64 " syndrome=0x%" PRIx64 " va=0x%" PRIx64 " ipa=0x%" PRIx64 " write=%d s1ptw=%d pc_result=0x%x",
++
++            cpu_memory_rw_debug(cpu, pc, code, sizeof(code), false);
++            error_report("HVF undecodable abort: cpu=%d pc=0x%" PRIx64 " syndrome=0x%" PRIx64 " va=0x%" PRIx64 " ipa=0x%" PRIx64 " write=%d s1ptw=%d pc_result=0x%x insn=%02x%02x%02x%02x",
 +                         cpu->cpu_index, pc, syndrome, excp->virtual_address, ipa,
-+                         iswrite, s1ptw, (unsigned)pc_result);
++                         iswrite, s1ptw, (unsigned)pc_result,
++                         code[3], code[2], code[1], code[0]);
++            /* Hand the abort to the guest: ending the emulation is not an option. */
++            hvf_raise_exception(cpu, EXCP_DATA_ABORT, (syndrome & ~0x3fU) | 0x10U, 1);
++            break;
 +        }
-         assert(isv);
  
          /*
+          * Emulate MMIO.
 --- a/hw/intc/arm_gicv3_hvf.c
 +++ b/hw/intc/arm_gicv3_hvf.c
 @@ -46,6 +46,8 @@
