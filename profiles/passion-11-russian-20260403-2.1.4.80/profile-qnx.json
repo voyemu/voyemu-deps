@@ -61,7 +61,22 @@
         "kind": "raw-tar-member",
         "member": "otaPack/system_la.img"
       }
+    },
+    "tz.mbn": {
+      "file": "tz.mbn",
+      "bytes": 3186238,
+      "sha256": "6dcc467f7a9a35a173e4cc7c39c98d9b29c52646a8e41c0e9f3f4579c787839e",
+      "acquisition": {
+        "kind": "raw-tar-member",
+        "member": "otaPack/tz.mbn"
+      }
     }
+  },
+  "trustzone_osm": {
+    "original": "tz.mbn",
+    "level_table": 472786640,
+    "corner_table": 472792560,
+    "chip": 1
   },
   "identity": {
     "abi": "aarch64le",

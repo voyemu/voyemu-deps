@@ -444,6 +444,9 @@ if(BUILD_TESTING)
     list(GET voyemu_profiles_passion_8155 0 voyemu_passion_profile)
     voyemu_add_test(qnx_passion_platform_oem LABELS oem TIMEOUT 60 COMMAND qnx_passion_platform_test
         "${voyemu_project_root}/.local/profiles/${voyemu_passion_profile}/qnx/mifs_hyp_la.img")
+    voyemu_add_test(qnx_sa8155_osm_oem LABELS oem TIMEOUT 60 COMMAND qnx_sa8155_osm_test
+        "${voyemu_project_root}/profiles/${voyemu_passion_profile}/profile-qnx.json"
+        "${voyemu_project_root}/.local/profiles/${voyemu_passion_profile}/qnx/tz.mbn")
     foreach(name passion_pointer_wake passion_display_cache passion_session_power passion_watch_stream passion_power_owner passion_native_power passion_owned_watch passion_power_contract passion_watch_observability passion_watch_clock passion_watch_clock_owner passion_mcu_property passion_mcu_prepared passion_mcu_windows_guard)
         voyemu_test_source("${name}" test_source)
         add_executable(${name}_test "${test_source}")

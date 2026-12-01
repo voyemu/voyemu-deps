@@ -1,7 +1,11 @@
 #include "qnx_sa8155_osm.hpp"
+#include "process.hpp"
 #include <cassert>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
+#include <iterator>
 #include <string>
 using namespace voyemu;
 
@@ -108,7 +112,37 @@ void rejects(const std::function<void()> &f) {
 }
 } // namespace
 
-int main() {
+// The OEM part: the plan that profile-qnx.json declares, applied to the imported TrustZone image
+// it pins, gives the four tables the Passion runs booted with.
+int oem(const std::filesystem::path &definition_file, const std::filesystem::path &trustzone) {
+    if (!std::filesystem::is_regular_file(trustzone)) {
+        std::cout << "Passion TrustZone original absent, skipped: " << trustzone.string() << '\n';
+
+        return 77;
+    }
+
+    std::ifstream definition_input(definition_file);
+    const auto definition = Json::parse(definition_input);
+    std::ifstream input(trustzone, std::ios::binary);
+    const std::string image((std::istreambuf_iterator<char>(input)), {});
+    const auto &pin = definition.at("originals").at("tz.mbn");
+    assert(image.size() == pin.at("bytes").get<std::size_t>() &&
+           sha256_bytes(image) == pin.at("sha256").get<std::string>());
+    const auto tables =
+            qnx_sa8155_apss_hm_image(image, qnx_sa8155_osm_plan(definition.at("trustzone_osm")));
+    // The APSS_HM window of the R55-R98 runs that passed Clock_DriverInit.
+    assert(sha256_bytes(tables) ==
+           "63dac28913400cf171771bca3a6d4adc03f8e91d6ffdda5893a81cf2c4d2390c");
+    std::cout << "Passion OSM tables derived from the imported TrustZone image\n";
+
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc == 3) {
+        return oem(argv[1], argv[2]);
+    }
+
     const auto plan = qnx_sa8155_osm_plan(Json{{"original", "tz.mbn"},
                                                {"level_table", level_table},
                                                {"corner_table", corner_table},

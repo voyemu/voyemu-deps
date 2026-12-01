@@ -3296,7 +3296,8 @@
       "mifs_recovery_hyp_la.img",
       "ifs2_la.img",
       "ifs2_recovery_la.img",
-      "system_la.img"
+      "system_la.img",
+      "tz.mbn"
     ],
     "system": {
       "bytes": 2684354560,
