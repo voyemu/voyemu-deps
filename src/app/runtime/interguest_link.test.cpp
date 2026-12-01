@@ -24,7 +24,7 @@ using voyemu::host_qnx_engine;
 using voyemu::InterguestLink;
 using voyemu::qnx_guest_deadline;
 
-void wait(const std::function<bool()> &f) {
+void wait(const std::function<bool()> &f, int line = __builtin_LINE()) {
     for (int i = 0; i < 2000; ++i) {
         if (f()) {
             return;
@@ -33,6 +33,7 @@ void wait(const std::function<bool()> &f) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
+    std::fprintf(stderr, "wait timed out at line %d\n", line);
     assert(false);
 }
 
@@ -478,6 +479,29 @@ int main(int argc, char **argv) try {
     wait([&] {
         return !link.status().fault.empty();
     });
+    link.stop();
+    // The session UART is append-only and a verbose guest writes far past 16 MiB in one run:
+    // growth keeps the owned source, and a link bound to a log of that size accepts it.
+    reset_page();
+    serial_write(marker);
+    link.start(dir, token);
+    link.bind_ram(uart_ram, 0x50010000, uart);
+    wait([&] {
+        return link.status().ready;
+    });
+    serial_write(std::string(17 << 20, 'x') + "\n", true);
+    assert(std::filesystem::file_size(uart) > (16ULL << 20));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    link.check();
+    assert(link.status().ready && link.status().fault.empty());
+    link.stop();
+    reset_page();
+    link.start(dir, token);
+    link.bind_ram(uart_ram, 0x50010000, uart);
+    wait([&] {
+        return link.status().ready;
+    });
+    link.check();
     link.stop();
     // Passion backing includes OEM storage; only the boot-mapped prefix may own a mailbox.
     const auto passion_geometry = InterguestLink::RamGeometry::passion;

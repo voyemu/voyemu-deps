@@ -94,7 +94,11 @@ struct InterguestLink::Impl {
     bool same_serial() {
         const auto size = serial_bound() ? serial_file->current_size() : std::nullopt;
 
-        return size && *size >= serial_cursor && *size <= (16ULL << 20);
+        // The session UART is append-only and grows for as long as the run lasts, so only a size
+        // below the read cursor marks a replaced source. HeldFile::current_size already reports
+        // none once the handle stops naming the opened file, and a fixed upper bound misreports
+        // the ordinary growth of a verbose guest as that replacement.
+        return size && *size >= serial_cursor;
     }
 
     bool same_file() {
@@ -634,7 +638,10 @@ void InterguestLink::bind_ram(const std::filesystem::path &ram, std::uint64_t ri
                                   ? serial_file->current_size()
                                   : std::nullopt;
 
-        if (!size || *size > (16ULL << 20)) {
+        // The path above is already the exact session UART and HeldFile holds it open, so the
+        // size is not a bound: a session that has been running for a while arrives with a log
+        // far past any fixed limit and is still the owned source.
+        if (!size) {
             throw VoyemuError("INTERGUEST_UART", "invalid owned UART");
         }
     }
