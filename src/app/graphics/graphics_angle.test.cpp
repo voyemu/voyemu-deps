@@ -5,7 +5,9 @@
 #include "os/process.hpp"
 #include "process.hpp"
 #include "qnx_adapter.hpp"
+#include "qnx_mcu_projection.hpp"
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <chrono>
 #include <cstring>
@@ -701,6 +703,59 @@ static void qinggan11_unprojected_fields(const std::filesystem::path &parent,
     run("qinggan11-731-language", qnx_adapter(QnxGuestAdapter::sa8155_qinggan11_731), 1);
 }
 
+// The Passion relay receives each revision as a receipt: the SOME/IP gateway carries the values,
+// so the reply holds only the format and the field count, and the next request acknowledges it.
+static void passion_receipt_relay(const std::filesystem::path &parent,
+                                  const std::filesystem::path &angle,
+                                  const std::filesystem::path &ram) {
+    const auto directory = parent / "passion-receipt";
+
+    ensure_private_directory(directory);
+    const auto state =
+            apply_patch(initial_state(VehicleCatalog::passion),
+                        concept_patch(VehicleCatalog::passion, VehicleConcept::speed, 37));
+    write_private_json(directory / "mcu-state.json", state);
+    Options options{ram, directory, angle, {}, ram_base + 73728, true, false};
+    options.mcu_adapter = qnx_adapter(QnxGuestAdapter::sa8155_passion_21480).name;
+    Backend backend(options);
+    const auto reply = backend.dispatch(364, {0}, {});
+    std::array<unsigned, 2> words{};
+    assert(reply.result == state.at("sequence").get<std::uint64_t>() &&
+           reply.payload.size() == sizeof(words));
+    std::memcpy(words.data(), reply.payload.data(), sizeof(words));
+    assert(words[0] == qnx_relay_receipt && words[1] == catalog(VehicleCatalog::passion).size());
+    assert(!std::filesystem::exists(directory / "vehicle-ack.json"));
+    const auto ack = backend.dispatch(364, {reply.result}, {});
+    assert(ack.result == 0 && ack.payload.empty());
+    const auto receipt = read_private_json(directory / "vehicle-ack.json");
+    assert(receipt.at("sequence") == state.at("sequence") && !receipt.contains("mcu_projection") &&
+           receipt.at("vehicle_scope") == qnx_vehicle_receipt_scope(VehicleCatalog::passion));
+    const auto scope = qnx_mcu_delivery_scope(receipt);
+    assert(scope && scope->at("fields") == catalog(VehicleCatalog::passion).size() &&
+           scope->at("values_via") == "someip_gateway");
+
+    // A worker without the adapter serves the qinggan09 catalogue and refuses the Passion state,
+    // and a Passion worker refuses a state of another catalogue.
+    for (const auto &[adapter, file] :
+         {std::pair{std::string{}, state},
+          std::pair{std::string(options.mcu_adapter),
+                    apply_patch(initial_state(VehicleCatalog::qinggan09), {{"speed", 37}})}}) {
+        write_private_json(directory / "mcu-state.json", file);
+        auto foreign_options = options;
+        foreign_options.mcu_adapter = adapter;
+        bool rejected = false;
+
+        try {
+            Backend foreign(foreign_options);
+            (void)foreign.dispatch(364, {0}, {});
+        } catch (const std::exception &) {
+            rejected = true;
+        }
+
+        assert(rejected);
+    }
+}
+
 static void input_wake_protocol(const std::filesystem::path &parent,
                                 const std::filesystem::path &angle,
                                 const std::filesystem::path &ram) {
@@ -925,6 +980,7 @@ int main(int argc, char **argv) try {
         owner_liveness_protocol(directory, argv[1], ram);
         configured_ram_geometry(directory, argv[1]);
         qinggan11_unprojected_fields(directory, argv[1], ram);
+        passion_receipt_relay(directory, argv[1], ram);
         input_wake_protocol(directory, argv[1], ram);
         control_idle_polling(directory, argv[1], ram);
         control_idle_mode_guards(directory, argv[1], ram);

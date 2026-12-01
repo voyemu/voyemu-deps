@@ -1147,7 +1147,9 @@ void Session::poll_qnx() {
                           "--session",   directory_.string(),
                           "--angle",     graphics.at("angle").get<std::string>()};
 
-        if (!binding.passion && !cluster_boot_spec_.value("mcu_projection", Json()).is_null()) {
+        // The adapter selects the catalogue of the guest relay: the MCU projection of a qinggan11
+        // guest, the receipt-only Passion catalogue.
+        if (binding.passion || !cluster_boot_spec_.value("mcu_projection", Json()).is_null()) {
             spec.arguments.push_back("--mcu-adapter");
             spec.arguments.push_back(cluster_boot_spec_.at("hardware_adapter").get<std::string>());
         }

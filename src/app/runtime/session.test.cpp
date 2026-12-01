@@ -643,10 +643,12 @@ struct SessionPersistenceFixture {
                         "--session",   root.string(),
                         "--angle",     "unused"};
 
-                // A qinggan11 worker names the adapter of the MCU layout it serves.
-                if (!passion) {
-                    expected.insert(expected.end(), {"--mcu-adapter", "sa8155-qinggan11-731"});
-                }
+                // A qinggan11 worker names the adapter of the MCU layout it serves and a Passion
+                // worker the adapter whose receipt-only catalogue its guest relay receives.
+                expected.insert(
+                        expected.end(),
+                        {"--mcu-adapter",
+                         session.cluster_boot_spec_.at("hardware_adapter").get<std::string>()});
 
                 expected.insert(expected.end(),
                                 {"--session-id", session.session_id_, "--generation", "1",
