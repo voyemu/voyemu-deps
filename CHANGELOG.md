@@ -27,6 +27,7 @@ Beta5 installs every part of Voyemu that is built in CI the same way on macOS, L
 ### Preparation
 
 - When the configured HOME is not declared, machine preparation reports the shape and size of the HOME activity query answer.
+- Free 6.0.3: preparation no longer stops with `FRAMEWORK_BRIDGE_SEMANTICS` while building the framework with the view bridge. The bridge strings push some framework strings past index 65535, and the wider string load that this needs is now accepted as unchanged.
 
 ### For developers
 

@@ -38,33 +38,46 @@ final class FrameworkBridgeVerifier {
         var types = new ArrayList<ClassDef>();
 
         for (ClassDef type : classes(helper).values()) {
-            var direct = new ArrayList<Method>();
-            var virtual = new ArrayList<Method>();
-
-            for (Method method : type.getDirectMethods()) {
-                direct.add(jumboMethod(method));
-            }
-
-            for (Method method : type.getVirtualMethods()) {
-                virtual.add(jumboMethod(method));
-            }
-
-            types.add(
-                    new ImmutableClassDef(
-                            type.getType(),
-                            type.getAccessFlags(),
-                            type.getSuperclass(),
-                            type.getInterfaces(),
-                            type.getSourceFile(),
-                            type.getAnnotations(),
-                            type.getStaticFields(),
-                            type.getInstanceFields(),
-                            direct,
-                            virtual));
+            types.add(jumboClass(type));
         }
 
         return FrameworkDexMaterializer.serialize(
                 new org.jf.dexlib2.immutable.ImmutableDexFile(Opcodes.forApi(28), types));
+    }
+
+    private static ClassDef jumboClass(ClassDef type) {
+        var direct = new ArrayList<Method>();
+        var virtual = new ArrayList<Method>();
+
+        for (Method method : type.getDirectMethods()) {
+            direct.add(jumboMethod(method));
+        }
+
+        for (Method method : type.getVirtualMethods()) {
+            virtual.add(jumboMethod(method));
+        }
+
+        return new ImmutableClassDef(
+                type.getType(),
+                type.getAccessFlags(),
+                type.getSuperclass(),
+                type.getInterfaces(),
+                type.getSourceFile(),
+                type.getAnnotations(),
+                type.getStaticFields(),
+                type.getInstanceFields(),
+                direct,
+                virtual);
+    }
+
+    // The helper strings shift the framework string pool, so the writer widens a const-string
+    // whose index passes 65535 to const-string/jumbo and moves the following code addresses.
+    // Widening keeps the meaning, so compare both definitions with every string load widened.
+    private static boolean sameDefinition(ClassDef before, ClassDef after) throws Exception {
+        return FrameworkDexMaterializer.semantic(before)
+                        .equals(FrameworkDexMaterializer.semantic(after))
+                || FrameworkDexMaterializer.semantic(jumboClass(before))
+                        .equals(FrameworkDexMaterializer.semantic(jumboClass(after)));
     }
 
     private static Method jumboMethod(Method method) {
@@ -175,8 +188,7 @@ final class FrameworkBridgeVerifier {
             }
 
             Failure.require(
-                    FrameworkDexMaterializer.semantic(entry.getValue())
-                            .equals(FrameworkDexMaterializer.semantic(after)),
+                    sameDefinition(entry.getValue(), after),
                     "FRAMEWORK_BRIDGE_SEMANTICS",
                     "Framework definition changed: " + entry.getKey(),
                     5);
