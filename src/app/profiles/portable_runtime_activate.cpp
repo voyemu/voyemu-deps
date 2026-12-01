@@ -469,6 +469,10 @@ Json activate_portable_runtime(const std::filesystem::path &root, std::string_vi
                                                         ",addr=" + address + ",force-raw=on"});
         }
 
+        const auto windows = qnx_ram_window_arguments(layout, [&](const std::string &name) {
+            return (runtime / "qnx" / name).string();
+        });
+        args.insert(args.end(), windows.begin(), windows.end());
         args.insert(args.end(), {"-device",
                                  "loader,file=" + (runtime / "qnx/qnx-ipl-virt.bin").string() +
                                          ",addr=0x40200000,force-raw=on,cpu-num=0",

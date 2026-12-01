@@ -14,7 +14,7 @@ struct QnxPassionPlacement {
 };
 QnxPassionPlacement qnx_passion_placement();
 inline constexpr std::uint64_t qnx_passion_source_reserve = 8ULL << 30,
-                               qnx_passion_source_generated_cap = 224ULL << 20;
+                               qnx_passion_source_generated_cap = 240ULL << 20;
 
 inline bool qnx_passion_guest_space_available(std::uint64_t available) {
     return available >= qnx_passion_source_reserve + qnx_passion_source_generated_cap;
