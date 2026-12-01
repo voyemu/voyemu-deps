@@ -11,6 +11,7 @@
 # log.
 cmake_minimum_required(VERSION 3.29)
 get_filename_component(root "${CMAKE_CURRENT_LIST_DIR}/../../.." REALPATH)
+include("${CMAKE_CURRENT_LIST_DIR}/../toolchains/download.cmake")
 file(READ "${root}/src/app/qnx-host.json" catalog)
 if(HOST STREQUAL linux-x64)
     set(section linux_x64)
