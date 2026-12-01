@@ -375,7 +375,8 @@ final class KernelHostTools {
     private static Path blob(Map<String, Object> pin, Path stage) throws Exception {
         for (int attempt = 1; ; attempt++) {
             try {
-                return Downloads.cached(pin, stage, MAX_MEMBER_BYTES, true);
+                return Downloads.cached(
+                        pin, stage, MAX_MEMBER_BYTES, Downloads.gitilesText(Json.str(pin, "url")));
             } catch (Failure e) {
                 if (!e.code.equals("DOWNLOAD_HTTP_FAILED") || attempt == 8) {
                     throw e;

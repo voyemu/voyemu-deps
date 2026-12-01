@@ -22,7 +22,7 @@ set(PLAIN_TESTS
     SdkJavaCliClosureTest Api30OriginalNaviNativeSelectionTest Api30ReceiptTest CameraRecipeTest DexEditsTest
     HiboardRecipeTest OriginalNaviRecipesTest MultiDisplayStartupTest
     PassionMusicInsetsRecipeTest ProfilePropertiesTest RecipesTest StorageJsonTest VdexQuickeningTest
-    ViewDumpPatchTest)
+    ViewDumpPatchTest DownloadsTest)
 # Classes that take a fresh writable directory as their only argument.
 set(WORK_TESTS ComponentSourcesTest KernelSourceTest ProfileRegistryIsolationTest RecipeCompletenessTest)
 string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef TOKEN)

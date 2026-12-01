@@ -479,8 +479,7 @@ final class Artifacts {
                             pin,
                             storage.cache().resolve("sources"),
                             16 * 1024 * 1024,
-                            url.contains("android.googlesource.com")
-                                    && url.contains("format=TEXT"));
+                            Downloads.gitilesText(url));
             Path target = Storage.confined(source, entry.getKey());
             Failure.require(
                     !Files.exists(target),

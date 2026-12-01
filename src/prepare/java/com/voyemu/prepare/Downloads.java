@@ -16,7 +16,42 @@ import java.util.Map;
 import java.util.UUID;
 
 final class Downloads {
+    private static final String EMPTY_SHA256 =
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    /**
+     * Whether a pinned URL serves base64 of its pinned bytes: gitiles serves a ?format=TEXT file
+     * so; a voyemu-deps mirror of the same bytes serves them as they are.
+     */
+    static boolean gitilesText(String url) {
+        return url.startsWith("https://android.googlesource.com/") && url.endsWith("?format=TEXT");
+    }
+
     static Path cached(Map<String, Object> pin, Path cache, long limit, boolean base64)
+            throws Exception {
+        // GitHub refuses empty release assets, so the mirror holds none; an empty pin needs no
+        // download.
+        if (EMPTY_SHA256.equals(pin.get("sha256"))) {
+            Path target = Storage.confined(cache, EMPTY_SHA256);
+            Storage.directory(cache);
+
+            if (Files.notExists(target)) {
+                Files.createFile(target);
+            }
+
+            Failure.require(
+                    Files.size(target) == 0,
+                    "DOWNLOAD_HASH_MISMATCH",
+                    "Cached input differs from its pin",
+                    3);
+
+            return target;
+        }
+
+        return fetched(pin, cache, limit, base64);
+    }
+
+    private static Path fetched(Map<String, Object> pin, Path cache, long limit, boolean base64)
             throws Exception {
         String expected = Json.str(pin, "sha256").toLowerCase(java.util.Locale.ROOT);
 

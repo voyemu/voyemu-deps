@@ -253,7 +253,7 @@ final class Toolchains {
                             pin,
                             storage.cache().resolve("sources"),
                             1024 * 1024,
-                            Json.str(pin, "url").endsWith("?format=TEXT"));
+                            Downloads.gitilesText(Json.str(pin, "url")));
             Path destination = key(kind);
             Storage.directory(destination.getParent());
 
