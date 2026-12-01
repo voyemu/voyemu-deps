@@ -54,9 +54,9 @@ int main(int argc, char **argv) {
         }
 
         check(argc == 2, "temporary root required");
-        std::filesystem::create_directories(argv[1]);
-        const auto root = std::filesystem::canonical(argv[1]) /
-                          ("main-host-" + std::to_string(::getpid()));
+        // The temporary directory of the system keeps the socket paths within sun_path.
+        const auto root = std::filesystem::canonical(std::filesystem::temp_directory_path()) /
+                          ("voyemu-main-host-" + std::to_string(::getpid()));
         std::filesystem::remove_all(root);
         std::filesystem::create_directory(root);
         std::filesystem::permissions(root, std::filesystem::perms::owner_all);
