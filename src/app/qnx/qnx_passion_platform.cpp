@@ -331,35 +331,50 @@ QnxPassion11713Bootstrap prepare_qnx_passion_11713_bootstrap(std::string_view or
 }
 
 std::string prepare_qnx_passion_11713_runtime(std::string_view source) {
+    // The adapted manager mounts the IFS members at /proc/boot (adapt_qnx_passion_boot_script), so
+    // every boot-image path of the runtime keeps its prefix: the ram driver of the disk image and
+    // the ram64 carrier of the display image are both reached before the OEM root exists. The
+    // paths the script writes without the prefix come from that root, which the first devb-ram
+    // mounts at "/".
     auto out = prepare_qnx_passion_runtime(source);
-    auto change = [&](std::string_view before, std::string_view after) {
-        unsigned count = 0;
-
-        for (std::size_t at = 0; (at = out.find(before, at)) != std::string::npos;
-             at += after.size()) {
-            out.replace(at, before.size(), after);
-            ++count;
-        }
-
-        need(count > 0, "PASSION_B_RUNTIME_FIELD_COUNT");
+    auto need_field = [&](std::string_view field) {
+        need(out.find(field) != std::string::npos, "PASSION_B_RUNTIME_FIELD_COUNT");
     };
 
-    change("/proc/boot/bin/", "/bin/");
-    change("/proc/boot/usr/", "/usr/");
-    change("/proc/boot/lib64", "/lib64");
-    // The secpol appends predate the RUN181 green reference and kill every spawn
-    // (ldd: Could not preload library secpol-preload.so is FATAL), so keep the
-    // preloads byte-identical to the green runs: identity replacements.
-    change("/proc/boot/etc/", "/etc/");
-    change("LD_PRELOAD=/bin/qditest\n", "LD_PRELOAD=/bin/qditest\n");
-    change("LD_PRELOAD=$qm_snap ", "LD_PRELOAD=$qm_snap ");
-    change("LD_PRELOAD=/etc/dispdump.sh \\\n", "LD_PRELOAD=/etc/dispdump.sh \\\n");
+    // The secpol appends predate the RUN181 green reference and kill every spawn (ldd: Could not
+    // preload library secpol-preload.so is FATAL), so the preloads stay byte-identical to it.
+    need_field("LD_PRELOAD=/proc/boot/bin/qditest\n");
+    need_field("LD_PRELOAD=$qm_snap ");
+    need_field("LD_PRELOAD=/proc/boot/etc/dispdump.sh \\\n");
     // hd0 spans the file system extent 0x27c008000+5242880 sectors with a whole-device automount:
     // the cam partition device does not apply the GPT LBA64 base and fails with E302 on sblk.
-    change("automount=hd0:/:qnx6:ro", "automount=hd0:/:qnx6:ro");
-    need(out.starts_with("#!/bin/ksh\n") && out.find("/proc/boot/bin/") == std::string::npos &&
-                 out.find("/proc/boot/lib64") == std::string::npos,
+    need_field("automount=hd0:/:qnx6:ro");
+    need(out.starts_with("#!/proc/boot/bin/ksh\n") &&
+                 out.find("qm_wait /proc/boot/bin/devb-ram") != std::string::npos,
          "PASSION_B_RUNTIME_SCOPE");
+
+    // The OEM slot of the script is one page and does not hold the full prefixes. Every
+    // boot-image path after the interpreter line takes the prefix from one variable, which the
+    // shell expands to the same text; inside single quotes it would not expand.
+    constexpr std::string_view prefix = "/proc/boot/", variable = "$P/";
+    unsigned count = 0;
+
+    for (std::size_t at = out.find('\n') + 1; (at = out.find(prefix, at)) != std::string::npos;
+         at += variable.size()) {
+        const auto line = out.rfind('\n', at - 1) + 1;
+        unsigned quotes = 0;
+
+        for (std::size_t i = line; i < at; ++i) {
+            quotes += out[i] == '\'';
+        }
+
+        need(quotes % 2 == 0, "PASSION_B_RUNTIME_PREFIX_QUOTED");
+        out.replace(at, prefix.size(), variable);
+        ++count;
+    }
+
+    need(count > 0, "PASSION_B_RUNTIME_FIELD_COUNT");
+    out.insert(out.find('\n') + 1, "P=/proc/boot\n");
 
     return out;
 }

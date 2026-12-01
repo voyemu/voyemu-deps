@@ -637,26 +637,40 @@ int main(int argc, char **argv) {
                 validate_qnx_passion_11713_config_device(manager.substr(1));
             });
             const auto script = prepare_qnx_passion_11713_runtime(runtime);
-            assert(script.starts_with("#!/bin/ksh\n") &&
+            assert(script.starts_with("#!/proc/boot/bin/ksh\n") &&
                    script.find("capacity=2462832,address=0x7c008000") != std::string::npos &&
                    script.find("automount=hd0:/") != std::string::npos &&
                    script.find("export VOYEMU_PASSION_RAM64") == std::string::npos &&
-                   script.find("LD_PRELOAD=/bin/qditest:secpol-preload.so") != std::string::npos &&
-                   script.find("LD_PRELOAD=/bin/Snapdragon.rgb:secpol-preload.so") !=
+                   script.find("LD_PRELOAD=/proc/boot/bin/qditest:secpol-preload.so") ==
                            std::string::npos &&
-                   script.find("/bin/slm") != std::string::npos &&
+                   script.find("LD_PRELOAD=$qm_snap:secpol-preload.so") == std::string::npos &&
+                   script.find("$P/bin/slm") != std::string::npos &&
                    script.find("/bin/sleep 0.1") != std::string::npos &&
                    script.find("/slm/ic_qt/ic_qt.xml") != std::string::npos &&
                    script.find("/usr/bin/ic_service") != std::string::npos);
-            assert(script.find("/proc/boot/bin/") == std::string::npos &&
-                   script.find("/proc/boot/lib64") == std::string::npos);
+            // Both carriers are reached before the OEM root exists: the ram driver of the disk
+            // image and the ram64 preload of the display image keep their mount prefix, taken
+            // from the one variable the interpreter line defines.
+            assert(script.starts_with("#!/proc/boot/bin/ksh\nP=/proc/boot\n") &&
+                   script.find("qm_wait $P/bin/devb-ram") != std::string::npos &&
+                   script.find("LD_PRELOAD=$P/etc/dispdump.sh \\\n") != std::string::npos);
+            // The definition is the only full prefix left.
+            assert(script.find("/proc/boot", 19 + 12) == std::string::npos);
             auto bad_runtime = runtime;
             bad_runtime[0] ^= 1;
             rejects([&] {
                 prepare_qnx_passion_11713_runtime(bad_runtime);
             });
+            // The prepared script carries no full prefix any more and is refused as a source.
             rejects([&] {
                 prepare_qnx_passion_11713_runtime(script);
+            });
+            auto no_driver = runtime;
+            const auto driver_at = no_driver.find("qm_wait /proc/boot/bin/devb-ram");
+            assert(driver_at != std::string::npos);
+            no_driver.replace(driver_at, 30, "qm_wait /proc/boot/bin/devb-disk");
+            rejects([&] {
+                prepare_qnx_passion_11713_runtime(no_driver);
             });
         }
 
