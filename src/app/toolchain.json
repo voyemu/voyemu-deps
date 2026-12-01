@@ -54,27 +54,27 @@
             "initialNativeState": {},
             "files": {
                 "front.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan09-front.so",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan09-front.so",
                     "sha256": "828977884f0ee4510ce1fe481682ade598cb947d96c84054bd65e4330f2325bf"
                 },
                 "observer.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan09-observer.so",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan09-observer.so",
                     "sha256": "d97a4eae9b1a890deecdb0758a9eebcee05e4039b85b005f80fd5c8186e93191"
                 },
                 "virtual_wfd.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan09-virtual_wfd.so",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan09-virtual_wfd.so",
                     "sha256": "4ed67a78be21cf4b0e2ba5aeec51f1dca95dfedf03c4eebe78cec8c5bbf5c787"
                 },
                 "readstub.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan09-readstub.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan09-readstub.bin",
                     "sha256": "9df19b08fdf35b39cd2e8f30cd4d678baa05946829130174a7c6d33de1069ff7"
                 },
                 "qnx-ipl-virt.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan09-qnx-ipl-virt.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan09-qnx-ipl-virt.bin",
                     "sha256": "923213787f5d049536bc7abf0fc3e57d9cf06acef7da6c26275266545224ad11"
                 },
                 "qnx-ifs2-restore.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan09-qnx-ifs2-restore.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan09-qnx-ifs2-restore.bin",
                     "sha256": "340d484fa81e7219b4905154df22255ed539567e8d730ce977ad9d40a8a3643a"
                 }
             }
@@ -85,31 +85,31 @@
             },
             "files": {
                 "front.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-731-front.so",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-731-front.so",
                     "sha256": "14939a78a436e9eee410feb2214ecd0fdac5523f774dda9a5c7dab0224863bae"
                 },
                 "observer.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-731-observer.so",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-731-observer.so",
                     "sha256": "4f4dc33d934cdf528a0a9a6be30e095c8667fbd3f9e0156a23b429a553ac737f"
                 },
                 "virtual_wfd.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-731-virtual_wfd.so",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-731-virtual_wfd.so",
                     "sha256": "4ed67a78be21cf4b0e2ba5aeec51f1dca95dfedf03c4eebe78cec8c5bbf5c787"
                 },
                 "readstub.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-731-readstub.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-731-readstub.bin",
                     "sha256": "9df19b08fdf35b39cd2e8f30cd4d678baa05946829130174a7c6d33de1069ff7"
                 },
                 "qnx-ipl-virt.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-731-qnx-ipl-virt.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-731-qnx-ipl-virt.bin",
                     "sha256": "dd529f8904c688c3acd1c20ac41189b3040038eb4ab16632beea8d813db494a4"
                 },
                 "qnx-ifs2-restore.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-731-qnx-ifs2-restore.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-731-qnx-ifs2-restore.bin",
                     "sha256": "40f1e305df9ab2642351b1cdd192d85c1e02d759d18482d27a85ef5c86d77f02"
                 },
                 "qnx-pl011-console.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-731-qnx-pl011-console.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-731-qnx-pl011-console.bin",
                     "sha256": "24afb56593764d8ba78de9c21a7faef4fcba39aeef6905009d6af777b2c6652e"
                 }
             }
@@ -120,31 +120,31 @@
             },
             "files": {
                 "front.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-611-front.so",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-611-front.so",
                     "sha256": "276d09bc0c4a8719b9d2fbb7926b4a0a7b402fae4f6340eeb8dff153596c5967"
                 },
                 "observer.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-611-observer.so",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-611-observer.so",
                     "sha256": "4f4dc33d934cdf528a0a9a6be30e095c8667fbd3f9e0156a23b429a553ac737f"
                 },
                 "virtual_wfd.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-611-virtual_wfd.so",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-611-virtual_wfd.so",
                     "sha256": "4ed67a78be21cf4b0e2ba5aeec51f1dca95dfedf03c4eebe78cec8c5bbf5c787"
                 },
                 "readstub.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-611-readstub.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-611-readstub.bin",
                     "sha256": "9df19b08fdf35b39cd2e8f30cd4d678baa05946829130174a7c6d33de1069ff7"
                 },
                 "qnx-ipl-virt.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-611-qnx-ipl-virt.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-611-qnx-ipl-virt.bin",
                     "sha256": "dd529f8904c688c3acd1c20ac41189b3040038eb4ab16632beea8d813db494a4"
                 },
                 "qnx-ifs2-restore.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-611-qnx-ifs2-restore.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-611-qnx-ifs2-restore.bin",
                     "sha256": "40f1e305df9ab2642351b1cdd192d85c1e02d759d18482d27a85ef5c86d77f02"
                 },
                 "qnx-pl011-console.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-qinggan11-611-qnx-pl011-console.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-qinggan11-611-qnx-pl011-console.bin",
                     "sha256": "24afb56593764d8ba78de9c21a7faef4fcba39aeef6905009d6af777b2c6652e"
                 }
             }
@@ -153,39 +153,39 @@
             "initialNativeState": {},
             "files": {
                 "front.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-passion-21480-front.so",
-                    "sha256": "7078a592eaef49c0abe79e1f587c59b0392814007c6a97db5f5d29fa87a8d8b2"
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-passion-21480-front.so",
+                    "sha256": "5f4fa4940fe92f33f8f02c245f75dd3059fdaa50011455249f51f48c321ecbbc"
                 },
                 "bounded.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-passion-21480-bounded.so",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-passion-21480-bounded.so",
                     "sha256": "795c87375ee4c47b2be9b56224daa21b1f61cc97586ff65d51ec30a21c827eeb"
                 },
                 "ram64.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-passion-21480-ram64.so",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-passion-21480-ram64.so",
                     "sha256": "363b587a80d542ea43392ad29ebaf77f301a2d666b7b428299ff9d1bb730b93e"
                 },
                 "virtual_wfd.so": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-passion-21480-virtual_wfd.so",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-passion-21480-virtual_wfd.so",
                     "sha256": "4ed67a78be21cf4b0e2ba5aeec51f1dca95dfedf03c4eebe78cec8c5bbf5c787"
                 },
                 "readstub.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-passion-21480-readstub.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-passion-21480-readstub.bin",
                     "sha256": "f42193e05bce0086d1fa4ef8f7baacf1b01a60f8ca4afe6348e342661edd68cf"
                 },
                 "qnx-ipl-virt.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-passion-21480-qnx-ipl-virt.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-passion-21480-qnx-ipl-virt.bin",
                     "sha256": "2c556d75351c0bffd35038bf3b1cff019a165e967988839a63351bf55e0c76e7"
                 },
                 "qnx-ifs2-restore.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-passion-21480-qnx-ifs2-restore.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-passion-21480-qnx-ifs2-restore.bin",
                     "sha256": "40f1e305df9ab2642351b1cdd192d85c1e02d759d18482d27a85ef5c86d77f02"
                 },
                 "qnx-pl011-console.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-passion-21480-qnx-pl011-console.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-passion-21480-qnx-pl011-console.bin",
                     "sha256": "24afb56593764d8ba78de9c21a7faef4fcba39aeef6905009d6af777b2c6652e"
                 },
                 "qnx-passion-ifs2-copy.bin": {
-                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-2a1917bf/sa8155-passion-21480-qnx-passion-ifs2-copy.bin",
+                    "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-guest-ba13dc41/sa8155-passion-21480-qnx-passion-ifs2-copy.bin",
                     "sha256": "c5fc787c631eb2a03376c4b759f22b7343f4de07700c114cb968d0bf1d61cc81"
                 }
             }
@@ -197,108 +197,108 @@
     },
     "androidNativeComponents": {
         "free-09-chinese-20221230-nxp-rc45/qg-runtime": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20221230-nxp-rc45-qg-runtime-libqg_runtime.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20221230-nxp-rc45-qg-runtime-libqg_runtime.so",
             "sha256": "17ca298e3db09d06303f6a0d392f6bb4c199311a6367dca61ed79caff91cdd9d"
         },
         "free-09-chinese-20221230-nxp-rc45/multidisplay-jni": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20221230-nxp-rc45-multidisplay-jni-libemulator_multidisplay_jni.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20221230-nxp-rc45-multidisplay-jni-libemulator_multidisplay_jni.so",
             "sha256": "4ac14e818f813bc73a87e06275aa0291c007c322f9c56eec5adde9cb112083dc"
         },
         "free-09-chinese-20221230-nxp-rc45/multidisplay-shim": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20221230-nxp-rc45-multidisplay-shim-libemulator_md_shim.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20221230-nxp-rc45-multidisplay-shim-libemulator_md_shim.so",
             "sha256": "c947b51dbe077e3d01cded595a3f041089dc85e788ea319dad6d17dfbf4f47bd"
         },
         "free-09-chinese-20221230-nxp-rc45/qgime-handwrite": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20221230-nxp-rc45-qgime-handwrite-libjni_qgHandWrite.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20221230-nxp-rc45-qgime-handwrite-libjni_qgHandWrite.so",
             "sha256": "3fbec5cb99c106d685ee5cc3d15067b8646cd54a726cd7981356b111f3ae664c"
         },
         "free-09-chinese-20221230-nxp-rc45/qgime-pinyin": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20221230-nxp-rc45-qgime-pinyin-libjni_qgime.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20221230-nxp-rc45-qgime-pinyin-libjni_qgime.so",
             "sha256": "841f52334cdd55340a75dc7e11ce3f331843312a358e65e695811e390e9b0ae8"
         },
         "free-09-chinese-20260106-6.0.3/qg-runtime": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20260106-6.0.3-qg-runtime-libqg_runtime.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20260106-6.0.3-qg-runtime-libqg_runtime.so",
             "sha256": "17ca298e3db09d06303f6a0d392f6bb4c199311a6367dca61ed79caff91cdd9d"
         },
         "free-09-chinese-20260106-6.0.3/can-simulator": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20260106-6.0.3-can-simulator-voyemu-can-model",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20260106-6.0.3-can-simulator-voyemu-can-model",
             "sha256": "6e4c6f68bd3734c30f359845089bfd5503ba4ff2074afc9187df71892426d65e"
         },
         "free-09-chinese-20260106-6.0.3/early-inputs": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20260106-6.0.3-early-inputs-voyemu-early-inputs",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20260106-6.0.3-early-inputs-voyemu-early-inputs",
             "sha256": "60917b81d8c0f87db2ad80ff7983d766b13590b072950df9554805e81bf63df3"
         },
         "free-09-chinese-20260106-6.0.3/multidisplay-shim": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20260106-6.0.3-multidisplay-shim-libemulator_md_shim.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20260106-6.0.3-multidisplay-shim-libemulator_md_shim.so",
             "sha256": "c947b51dbe077e3d01cded595a3f041089dc85e788ea319dad6d17dfbf4f47bd"
         },
         "free-09-chinese-20260106-6.0.3/multidisplay-jni": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20260106-6.0.3-multidisplay-jni-libemulator_multidisplay_jni.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20260106-6.0.3-multidisplay-jni-libemulator_multidisplay_jni.so",
             "sha256": "4ac14e818f813bc73a87e06275aa0291c007c322f9c56eec5adde9cb112083dc"
         },
         "free-09-chinese-20260106-6.0.3/qgime-handwrite": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20260106-6.0.3-qgime-handwrite-libjni_qgHandWrite.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20260106-6.0.3-qgime-handwrite-libjni_qgHandWrite.so",
             "sha256": "3fbec5cb99c106d685ee5cc3d15067b8646cd54a726cd7981356b111f3ae664c"
         },
         "free-09-chinese-20260106-6.0.3/qgime-pinyin": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20260106-6.0.3-qgime-pinyin-libjni_qgime.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20260106-6.0.3-qgime-pinyin-libjni_qgime.so",
             "sha256": "841f52334cdd55340a75dc7e11ce3f331843312a358e65e695811e390e9b0ae8"
         },
         "free-09-chinese-20260106-6.0.3/can-model-observer": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-09-chinese-20260106-6.0.3-can-model-observer-voyemu-can-model-observer",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-09-chinese-20260106-6.0.3-can-model-observer-voyemu-can-model-observer",
             "sha256": "6fec6e83351938a496e57bba98afc53ed7637781acbbe2b05b2ada1ba35d4151"
         },
         "free-11-chinese-20250710-6.11.1/early-inputs": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-11-chinese-20250710-6.11.1-early-inputs-voyemu-early-inputs",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-11-chinese-20250710-6.11.1-early-inputs-voyemu-early-inputs",
             "sha256": "e8a9c96a9697e9a6c82707add9712818cb70c09d0f5e6122b92d52604eb9b879"
         },
         "free-11-chinese-20250710-6.11.1/can-model-observer": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-11-chinese-20250710-6.11.1-can-model-observer-voyemu-can-model-observer",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-11-chinese-20250710-6.11.1-can-model-observer-voyemu-can-model-observer",
             "sha256": "ee12141dd0156b47f32b823d91bc1db36ca5d236ae7b51735f64e8b4bb8326f2"
         },
         "free-11-chinese-20250710-6.11.1/can-simulator": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-11-chinese-20250710-6.11.1-can-simulator-voyemu-can-model",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-11-chinese-20250710-6.11.1-can-simulator-voyemu-can-model",
             "sha256": "9c99379ac09399d06bffd8a5be1073988704b04919a8c2b0776c1a3dd1eec86c"
         },
         "free-11-chinese-20250710-6.11.1/qg-runtime": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-11-chinese-20250710-6.11.1-qg-runtime-libqg_runtime.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-11-chinese-20250710-6.11.1-qg-runtime-libqg_runtime.so",
             "sha256": "17ca298e3db09d06303f6a0d392f6bb4c199311a6367dca61ed79caff91cdd9d"
         },
         "free-11-chinese-20260731-7.3.1/qg-runtime": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-11-chinese-20260731-7.3.1-qg-runtime-libqg_runtime.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-11-chinese-20260731-7.3.1-qg-runtime-libqg_runtime.so",
             "sha256": "17ca298e3db09d06303f6a0d392f6bb4c199311a6367dca61ed79caff91cdd9d"
         },
         "free-11-chinese-20260731-7.3.1/can-simulator": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-11-chinese-20260731-7.3.1-can-simulator-voyemu-can-model",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-11-chinese-20260731-7.3.1-can-simulator-voyemu-can-model",
             "sha256": "9c99379ac09399d06bffd8a5be1073988704b04919a8c2b0776c1a3dd1eec86c"
         },
         "free-11-chinese-20260731-7.3.1/early-inputs": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-11-chinese-20260731-7.3.1-early-inputs-voyemu-early-inputs",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-11-chinese-20260731-7.3.1-early-inputs-voyemu-early-inputs",
             "sha256": "e8a9c96a9697e9a6c82707add9712818cb70c09d0f5e6122b92d52604eb9b879"
         },
         "free-11-chinese-20260731-7.3.1/can-model-observer": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-11-chinese-20260731-7.3.1-can-model-observer-voyemu-can-model-observer",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-11-chinese-20260731-7.3.1-can-model-observer-voyemu-can-model-observer",
             "sha256": "ee12141dd0156b47f32b823d91bc1db36ca5d236ae7b51735f64e8b4bb8326f2"
         },
         "free-11-russian-20260318-rc1/can-model-observer": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-11-russian-20260318-rc1-can-model-observer-voyemu-can-model-observer",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-11-russian-20260318-rc1-can-model-observer-voyemu-can-model-observer",
             "sha256": "ee12141dd0156b47f32b823d91bc1db36ca5d236ae7b51735f64e8b4bb8326f2"
         },
         "free-11-russian-20260318-rc1/can-simulator": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-11-russian-20260318-rc1-can-simulator-voyemu-can-model",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-11-russian-20260318-rc1-can-simulator-voyemu-can-model",
             "sha256": "9c99379ac09399d06bffd8a5be1073988704b04919a8c2b0776c1a3dd1eec86c"
         },
         "free-11-russian-20260318-rc1/early-inputs": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-11-russian-20260318-rc1-early-inputs-voyemu-early-inputs",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-11-russian-20260318-rc1-early-inputs-voyemu-early-inputs",
             "sha256": "e8a9c96a9697e9a6c82707add9712818cb70c09d0f5e6122b92d52604eb9b879"
         },
         "free-11-russian-20260318-rc1/qg-runtime": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/free-11-russian-20260318-rc1-qg-runtime-libqg_runtime.so",
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/free-11-russian-20260318-rc1-qg-runtime-libqg_runtime.so",
             "sha256": "17ca298e3db09d06303f6a0d392f6bb4c199311a6367dca61ed79caff91cdd9d"
         },
         "passion-11-russian-20260403-2.1.4.80/hab-socket": {
-            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-ff1d411c/passion-11-russian-20260403-2.1.4.80-hab-socket-libuhab.so",
-            "sha256": "54c586bb11711a942c64f29abc71485a6615fcc92c253b74d5b36e109ba6022c"
+            "url": "https://github.com/voyemu/voyemu-deps/releases/download/android-native-b7944baa/passion-11-russian-20260403-2.1.4.80-hab-socket-libuhab.so",
+            "sha256": "d51c5ef6aaa539c4fcec725cd73edc7c5773984641a342805d17dae5489a7e06"
         }
     },
     "java": {

@@ -18,7 +18,10 @@ int hab_os_timed_out(void);
 int hab_os_interrupted(void);
 
 #define HAB_MM_MISC 601U
-#define HAB_HANDLE_BASE 0x56480000
+/* The OEM libuhab returns the HAB driver's virtual channel id unchanged: the MM id in bits
+ * 31..20, the domain in 19..12 and the channel in 11..0. No MM id reaches 0x7ff, so handles from
+ * 0x7ff00000 never meet an OEM channel of the same process and stay positive. */
+#define HAB_HANDLE_BASE 0x7ff00000
 #define HAB_CHANNELS 16
 #define HAB_MESSAGE_MAX (8U * 1024U * 1024U)
 #define HAB_EIO 5
