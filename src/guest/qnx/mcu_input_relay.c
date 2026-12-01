@@ -18,8 +18,30 @@ static void relay_mcu_input(void) {
         return;
     }
 
-    u32 values[581];
     u64 args[] = {mcu_acknowledged};
+#ifdef QGFX_PASSION_ROOT_IMAGEFS
+    /* The Passion catalogue reaches the OEM consumer through the SOME/IP gateway of the host and
+     * does not fit one reply: the host answers with the field count only, and the relay
+     * acknowledges the revision it received with its next request. */
+    u32 receipt[2] = {0, 0};
+    acquire();
+    u64 revision = call(364, args, 1, 0, 0);
+    unsigned received = revision && revision > mcu_acknowledged && revision < 0x100000000ULL &&
+                        packet && packet->out_len == sizeof(receipt) && !packet->fault;
+
+    if (received) {
+        copy(receipt, packet->data, sizeof(receipt));
+    }
+
+    release();
+
+    if (received && receipt[0] == 2 && receipt[1]) {
+        mcu_acknowledged = revision;
+        mcu_delivered++;
+    }
+    return;
+#endif
+    u32 values[581];
     acquire();
     u64 seq = call(364, args, 1, 0, 0);
     unsigned valid = seq && seq > mcu_acknowledged && seq < 0x100000000ULL && packet &&

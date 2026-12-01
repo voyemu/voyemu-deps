@@ -1094,7 +1094,8 @@ struct Backend::Impl {
     }
 
     void ack(const char *name, std::uint64_t acknowledged, std::uint64_t issued,
-             std::uint64_t &recorded, bool canonical = true, const Json &projection = Json()) {
+             std::uint64_t &recorded, bool canonical = true, const Json &projection = Json(),
+             const Json &vehicle_scope = Json()) {
         need(acknowledged < 0x100000000ULL, "Guest command ACK extent");
 
         if (!issued || acknowledged < issued || acknowledged <= recorded) {
@@ -1115,6 +1116,10 @@ struct Backend::Impl {
 
         if (!projection.is_null()) {
             value["mcu_projection"] = projection;
+        }
+
+        if (!vehicle_scope.is_null()) {
+            value["vehicle_scope"] = vehicle_scope;
         }
 
         replace_json((canonical ? options.session : producer) / name, value, options.address);
@@ -1408,7 +1413,11 @@ struct Backend::Impl {
             }
         }
 
-        ack("vehicle-ack.json", a[0], vehicle_issued, vehicle_acked, true, scope);
+        // The guest's catalogue follows the properties of its adapter, never a profile id.
+        const auto catalog = qnx_relay_catalog(options.mcu_adapter, layout != nullptr);
+        const bool receipt_only = qnx_relay_receipt_only(catalog);
+        ack("vehicle-ack.json", a[0], vehicle_issued, vehicle_acked, true, scope,
+            receipt_only ? qnx_vehicle_receipt_scope(catalog) : Json());
         auto path = (std::filesystem::exists(options.session / "mcu-state.json")
                              ? options.session / "mcu-state.json"
                              : options.session / "vehicle-state.json");
@@ -1423,8 +1432,6 @@ struct Backend::Impl {
                      value.at("sequence").is_number_unsigned() &&
                      value.at("updated_utc").is_string(),
              "Full vehicle store schema");
-        // A qinggan11 guest reads the qinggan11 catalogue, every other guest the qinggan09 one.
-        const auto catalog = layout ? VehicleCatalog::qinggan11 : VehicleCatalog::qinggan09;
         need(value.at("map_sha256") == catalog_map_sha256(catalog), "Vehicle catalog of the guest");
         auto seq = value.at("sequence").get<std::uint64_t>();
         need(seq >= 1 && seq < 0x100000000ULL, "Full vehicle sequence");
@@ -1434,8 +1441,8 @@ struct Backend::Impl {
         // A qinggan11 guest rejects the whole revision when an unprojected field leaves the
         // initial value, so that field reaches it as the initial value.
         const auto guest = layout ? qnx_qinggan11_guest_state(*layout, raw) : raw;
-        Reply out{seq, {}, "persistent-full-MCU-input"};
-        append(out.payload, U(1));
+        Reply out{seq, {}, receipt_only ? "vehicle-revision-receipt" : "persistent-full-MCU-input"};
+        append(out.payload, U(receipt_only ? qnx_relay_receipt : qnx_relay_full_values));
         append(out.payload, U(fields.size()));
 
         for (const auto &f : fields) {
@@ -1445,7 +1452,10 @@ struct Backend::Impl {
             need(v >= 0 && std::uint64_t(v) < (1ULL << f.width) &&
                          (!f.name.starts_with("swm_") || !v),
                  "OEM field width/transient state");
-            append(out.payload, guest.at(f.name).get<U>());
+
+            if (!receipt_only) {
+                append(out.payload, guest.at(f.name).get<U>());
+            }
         }
 
         need(concepts_consistent(catalog, raw), "Consistent speed/SOC required");
@@ -1478,8 +1488,8 @@ struct Backend::Impl {
                 auto seq = value.at("sequence").get<std::uint64_t>();
                 need(seq >= 1 && seq < 0x100000000ULL, "Input wake vehicle sequence");
 
-                // The Passion cluster receives no vehicle state from the model.
-                if (seq > vehicle_issued && value.at("map_sha256") != passion_map_sha256) {
+                // Every relay, receipt-only ones included, is woken for a new revision.
+                if (seq > vehicle_issued) {
                     vehicle = seq;
                 }
             }

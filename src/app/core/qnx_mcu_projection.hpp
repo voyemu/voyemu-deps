@@ -51,6 +51,37 @@ inline Json qnx_mcu_request_projection(std::uint64_t packet_bytes, std::uint64_t
     throw VoyemuError("QNX_MCU_PROJECTION", "unsupported guest scope");
 }
 
+// The catalogue whose revisions the guest relay of an adapter receives: a qinggan11 MCU scope
+// reads the qinggan11 catalogue, an adapter of the Passion platform the Passion one, and every
+// other guest the qinggan09 one.
+inline VehicleCatalog qnx_relay_catalog(std::string_view adapter, bool qinggan11_scope) {
+    if (qinggan11_scope) {
+        return VehicleCatalog::qinggan11;
+    }
+
+    if (!adapter.empty() && qnx_adapter(adapter).platform == QnxGuestPlatform::passion) {
+        return VehicleCatalog::passion;
+    }
+
+    return VehicleCatalog::qinggan09;
+}
+
+// The values of the Passion catalogue reach the OEM consumer through the SOME/IP gateway, and its
+// fields do not fit one RPC payload, so its relay receives the revision without the values and
+// the receipt says so.
+inline bool qnx_relay_receipt_only(VehicleCatalog catalog) {
+    return catalog == VehicleCatalog::passion;
+}
+
+// The scope a receipt-only relay acknowledges.
+inline Json qnx_vehicle_receipt_scope(VehicleCatalog catalog) {
+    return {{"catalog_fields", voyemu::catalog(catalog).size()}, {"values_via", "someip_gateway"}};
+}
+
+// The first payload word of a relay reply: the full values follow, or only the field count of a
+// receipt-only catalogue.
+inline constexpr std::uint32_t qnx_relay_full_values = 1, qnx_relay_receipt = 2;
+
 inline std::optional<Json> qnx_mcu_delivery_scope(const Json &ack, const Json &expected = Json()) {
     if (!ack.is_object()) {
         return std::nullopt;
@@ -60,6 +91,17 @@ inline std::optional<Json> qnx_mcu_delivery_scope(const Json &ack, const Json &e
         (!qnx_mcu_delivery_scope(Json{{"mcu_projection", expected}}) ||
          !ack.contains("mcu_projection") || ack.at("mcu_projection") != expected)) {
         return std::nullopt;
+    }
+
+    if (ack.contains("vehicle_scope")) {
+        if (!expected.is_null() || ack.contains("mcu_projection") ||
+            ack.at("vehicle_scope") != qnx_vehicle_receipt_scope(VehicleCatalog::passion)) {
+            return std::nullopt;
+        }
+
+        return Json{{"fields", ack.at("vehicle_scope").at("catalog_fields")},
+                    {"values_via", "someip_gateway"},
+                    {"full_wire_verified", false}};
     }
 
     if (!ack.contains("mcu_projection")) {

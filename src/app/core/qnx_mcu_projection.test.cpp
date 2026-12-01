@@ -5,7 +5,37 @@
 #include <iostream>
 using namespace voyemu;
 
+// The relay catalogue follows the adapter properties, and a Passion receipt names its scope.
+static void receipt_scope_test() {
+    const auto &passion = qnx_adapter(QnxGuestAdapter::sa8155_passion_21480);
+    const auto &qinggan09 = qnx_adapter(QnxGuestAdapter::sa8155_qinggan09);
+    const auto &qinggan11 = qnx_adapter(QnxGuestAdapter::sa8155_qinggan11_731);
+
+    assert(qnx_relay_catalog(passion.name, false) == VehicleCatalog::passion &&
+           qnx_relay_catalog(qinggan11.name, true) == VehicleCatalog::qinggan11 &&
+           qnx_relay_catalog(qinggan09.name, false) == VehicleCatalog::qinggan09 &&
+           qnx_relay_catalog({}, false) == VehicleCatalog::qinggan09);
+    assert(qnx_relay_receipt_only(VehicleCatalog::passion) &&
+           !qnx_relay_receipt_only(VehicleCatalog::qinggan09) &&
+           !qnx_relay_receipt_only(VehicleCatalog::qinggan11));
+    const auto fields = catalog(VehicleCatalog::passion).size();
+    const Json ack = {{"sequence", 3},
+                      {"vehicle_scope", qnx_vehicle_receipt_scope(VehicleCatalog::passion)}};
+    const auto scope = qnx_mcu_delivery_scope(ack);
+    assert(scope && scope->at("fields") == fields && scope->at("values_via") == "someip_gateway" &&
+           scope->at("full_wire_verified") == false);
+    // The Passion catalogue does not fit one RPC payload, which is why its relay takes receipts.
+    assert((fields + 2) * 4 > 3840);
+    auto other = ack;
+    other["vehicle_scope"]["catalog_fields"] = 579;
+    auto mixed = ack;
+    mixed["mcu_projection"] = qnx_mcu_projection(qinggan11.adapter);
+    assert(!qnx_mcu_delivery_scope(other) && !qnx_mcu_delivery_scope(mixed) &&
+           !qnx_mcu_delivery_scope(ack, qnx_mcu_projection(qinggan11.adapter)));
+}
+
 int main() try {
+    receipt_scope_test();
     assert(qnx_mcu_request_projection(0, 0, 0).is_null());
     const auto expected = qnx_mcu_projection(QnxGuestAdapter::sa8155_qinggan11_731);
     const auto &qinggan11_731 = qnx_adapter(QnxGuestAdapter::sa8155_qinggan11_731);

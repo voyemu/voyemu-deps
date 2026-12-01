@@ -374,6 +374,10 @@ if [ -n "$qm_slm" ]; then
  # /slm/service_apps.xml has no ic_qt, so this is the compositor's only launch.
  [ -n "$qm_sleep0" ] && "$qm_sleep0" 30
  qm_wheel_tool=$(qm_pick /usr/bin/msg_center_test /bin/msg_center_test) || qm_wheel_tool=
+ # The input relay of the front shim: QGFX_THEME_RELAY starts its worker in every ic_qt process
+ # and QGFX_MCU_RELAY lets it receive and acknowledge each vehicle revision; the values themselves
+ # reach ic_service through the SOME/IP gateway. Every later ic_qt launch inherits both.
+ export QGFX_THEME_RELAY=1 QGFX_MCU_RELAY=1
  QGFX_PASSION_WHEEL_TOOL="$qm_wheel_tool" QGFX_WHEEL_RELAY=1 QGFX_PASSION_WHEEL_RELAY=1 QGFX_PRESENT_TRACE=1 LD_PRELOAD=$qm_snap "$qm_slm" -V "$qm_icxml" > /var/log/slm.log 2>&1 & echo "QPC IC spawned=$! xml=$qm_icxml"
 # R74: no command substitution here. When the compositor's first render takes the last of the
 # guest memory, the fork behind '$(...)' fails, ksh reports 'cannot fork' and the whole script

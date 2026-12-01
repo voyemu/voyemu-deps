@@ -30,6 +30,8 @@ The link also has a mailbox in the QNX RAM. Through it the host carries the host
 
 The Passion supervisor's SOME/IP gateway offers the vehicle services and passes vehicle signals to QNX. The cold verification boot and the launch of a prepared machine both load the retained gateway configuration after checking its SHA-256.
 
+The Passion vehicle catalogue does not fit the MCU input of the cluster, so the gateway carries the values. The input relay in the Passion cluster processes still receives every revision of the vehicle model and acknowledges it, and the delivery reports `guest_acknowledged` with `values_via` `someip_gateway`. This receipt confirms that the cluster processes got the revision; a readable value in the cluster frame confirms that the OEM consumer shows it.
+
 The gateway groups periodic multicast SOME/IP offers by VLAN. Offers on the same VLAN share one UDP endpoint option per packet, within the IPv4 MTU. The gateway sends Find replies and subscription acknowledgements individually by unicast.
 
 On Passion the multimedia side of the link is the vehicle's `eth0`. Once the emulator has moved its own network adapter into its router namespace, the link adapter takes the name `eth0`, and the OEM network setup runs unchanged: the OEM `config_vlan.sh` creates the 802.1Q interfaces `eth0.N`, the OEM product overlay gives EthernetService the vehicle's addresses, `172.30.100.3` on `eth0` and `172.16.11N.40` on `eth0.1N`, and five OEM `someipd` serve SOME/IP on `eth0.10` to `eth0.14`. Voyemu only checks that `eth0` has `172.30.100.3`.
