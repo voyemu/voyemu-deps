@@ -1,5 +1,6 @@
 #include "main_host.hpp"
 #include <csignal>
+#include <sys/stat.h>
 namespace voyemu::cli {
 std::optional<int> host_command(int, char **) {
     return std::nullopt;
@@ -7,5 +8,10 @@ std::optional<int> host_command(int, char **) {
 
 void ignore_broken_pipe() {
     std::signal(SIGPIPE, SIG_IGN);
+}
+
+void restrict_file_modes() {
+    // A user private group gives umask 0002; group and others never get write access.
+    ::umask(::umask(0) | S_IWGRP | S_IWOTH);
 }
 } // namespace voyemu::cli

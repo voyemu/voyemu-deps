@@ -11,4 +11,6 @@ std::optional<int> host_command(int argc, char **argv) {
 }
 
 void ignore_broken_pipe() {}
+
+void restrict_file_modes() {}
 } // namespace voyemu::cli
