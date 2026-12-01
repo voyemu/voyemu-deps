@@ -88,7 +88,8 @@ std::string duration_text(std::uint64_t seconds, cli::Language language);
 std::string path_text(const std::filesystem::path &path);
 // The host of an https:// URL.
 std::string url_host(std::string_view url);
-// The percent-decoded last path segment of a URL.
+// The percent-decoded last path segment of a URL; of a voyemu-deps mirror asset, the upstream file
+// name.
 std::string url_file(std::string_view url);
 
 // The byte progress of one long operation of a kind such as "download": the start line <kind>, or

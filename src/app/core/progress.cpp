@@ -330,6 +330,14 @@ std::string url_file(std::string_view url) {
         }
     }
 
+    // A voyemu-deps mirror names its asset by the SHA-256 and the upstream file name.
+    if (file.size() > 65 && file[64] == '-' &&
+        std::all_of(file.begin(), file.begin() + 64, [&](char c) {
+            return digit(c) >= 0 && !(c >= 'A' && c <= 'F');
+        })) {
+        file.erase(0, 65);
+    }
+
     return file;
 }
 
