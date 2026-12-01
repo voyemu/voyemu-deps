@@ -1,9 +1,11 @@
 #include "selinux_patch.hpp"
 #include "model.hpp"
 #include "process.hpp"
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <regex>
+#include <sstream>
 using namespace voyemu;
 
 constexpr ProfileScope qinggan09_scope{ProfilePlatform::qinggan09, ProfileBoard::sa8155},
@@ -223,6 +225,82 @@ int main(int argc, char **argv) {
 
             std::cout
                     << "actual API30 early property contexts with the rear-screen standby passed\n";
+
+            return 0;
+        }
+
+        if (argc == 3 && std::string_view(argv[1]) == "--api30-standby-grant") {
+            // The OEM rear-screen app runs as system_app and sets qinggan.thirdscreen.standby to
+            // true or false whenever its lock window shows or hides, starting at its first start;
+            // Android 11 throws from SystemProperties.set on a denied write, so the persistent app
+            // crashes. The prepared property contexts must give the key one exact bool label that
+            // the clean API30 platform policy lets system_app set.
+            const std::filesystem::path extracted = std::filesystem::path(argv[2]) /
+                                                    ".local/profiles/common/android-extracted";
+            std::filesystem::path selinux;
+            std::error_code ignored;
+
+            for (const auto &entry : std::filesystem::directory_iterator(extracted, ignored)) {
+                const auto candidate = entry.path() / "system/etc/selinux";
+
+                if (std::filesystem::exists(candidate / "plat_property_contexts") &&
+                    sha256_file(candidate / "plat_property_contexts") ==
+                            "a49213f01ea1f8ec19b41311116bc9324c682af1482297e4bbbc05265dfd623e") {
+                    selinux = candidate;
+                }
+            }
+
+            if (selinux.empty()) {
+                std::cout << "skipped: the extracted API30 base is not imported\n";
+
+                return 77;
+            }
+
+            auto read = [](const std::filesystem::path &path) {
+                std::ifstream f(path, std::ios::binary);
+                check(bool(f), "API30 SELinux input required");
+
+                return std::string{std::istreambuf_iterator<char>(f), {}};
+            };
+            const auto contexts = apply_qinggan11_can_early_property_patch(
+                    qinggan11_scope, 30,
+                    read(selinux / "plat_property_contexts") +
+                            "persist.clusterCardInfo u:object_r:system_prop:s0 exact string\n"
+                            "ignoreActivation u:object_r:system_prop:s0 exact bool\n");
+            std::string type;
+            int entries = 0;
+            std::istringstream lines(contexts);
+
+            for (std::string line; std::getline(lines, line);) {
+                std::istringstream words(line);
+                std::string key, context, match, kind;
+                words >> key >> context >> match >> kind;
+
+                // An exact entry or any prefix entry of the key could decide its label.
+                if (!key.empty() && key[0] != '#' &&
+                    std::string_view("qinggan.thirdscreen.standby").starts_with(key)) {
+                    ++entries;
+                    check(match == "exact" && kind == "bool",
+                          "the standby key is an exact bool, so true and false are accepted");
+                    std::smatch label;
+                    check(std::regex_match(context, label,
+                                           std::regex("u:object_r:([a-z0-9_]+):s0")),
+                          "standby context is a plain object label");
+                    type = label[1].str();
+                }
+            }
+
+            check(entries == 1, "exactly one context entry decides the standby label");
+            const auto policy = read(selinux / "plat_sepolicy.cil");
+            check(policy.find("(allow system_app " + type + " (property_service (set)))") !=
+                          std::string::npos,
+                  "the platform policy lets system_app set the standby label");
+            check(policy.find("(allow system_app default_prop (property_service (set)))") ==
+                          std::string::npos,
+                  "the unlabeled fallback stays unsettable, so the label is what grants the "
+                  "write");
+            std::cout << "API30 rear-screen standby label " << type
+                      << " is settable by system_app\n";
 
             return 0;
         }

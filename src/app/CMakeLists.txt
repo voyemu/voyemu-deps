@@ -817,6 +817,8 @@ if(BUILD_TESTING)
     target_link_libraries(selinux_patch_test PRIVATE voyemu_core)
     list(GET voyemu_profiles_qinggan09_8155 0 voyemu_qinggan09_profile)
     voyemu_add_test(selinux_patch LABELS host TIMEOUT 60 COMMAND selinux_patch_test "${CMAKE_CURRENT_SOURCE_DIR}/../../profiles/${voyemu_qinggan09_profile}/patches")
+    # Reads the imported API30 base and skips when it is absent.
+    voyemu_add_test(selinux_patch_standby_oem LABELS oem TIMEOUT 60 COMMAND selinux_patch_test --api30-standby-grant "${voyemu_project_root}")
     add_executable(init_patch_test prepare/init_patch.test.cpp)
     target_link_libraries(init_patch_test PRIVATE voyemu_core)
     voyemu_add_test(init_patch LABELS host TIMEOUT 60 COMMAND init_patch_test "${CMAKE_CURRENT_SOURCE_DIR}/../../profiles/${voyemu_qinggan09_profile}/patches")
