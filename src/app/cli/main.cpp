@@ -37,6 +37,7 @@ int main(int argc, char **argv) {
     std::signal(SIGINT, interrupt);
     std::signal(SIGTERM, interrupt);
     voyemu::cli::ignore_broken_pipe();
+    voyemu::cli::restrict_file_modes();
     const auto language = voyemu::cli::select_language(
             argc, argv,
             [](const char *name) {
