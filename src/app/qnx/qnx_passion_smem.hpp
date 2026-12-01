@@ -16,6 +16,25 @@ inline std::string qnx_passion_smem_memory() {
 
     static_assert(qnx_passion_smem_bank_valid(base, bytes));
 
-    return qnx_smem_memory(base, bytes);
+    return qnx_smem_memory(base, bytes, QnxSmemLayout::v12);
+}
+
+// The guest maps the shared memory target info through one 64-bit pointer it reads from TCSR.
+// TrustZone programs that page before the HLOS starts and the OEM flash of a real board is erased
+// there, so a file-backed RAM window shows the pointer the loaded SMEM image expects.
+inline constexpr std::uint64_t qnx_passion_wonce_addr = 0x1f00000;
+inline constexpr std::uint64_t qnx_passion_wonce_bytes = 0x100000;
+inline constexpr std::uint64_t qnx_passion_wonce_offset = 0xd4000;
+inline constexpr std::uint64_t qnx_passion_smem_target = 0x86000000 + 0x1ff350;
+
+inline std::string qnx_passion_wonce_memory() {
+    std::string output(qnx_passion_wonce_bytes, 0);
+
+    for (unsigned byte = 0; byte < 8; ++byte) {
+        output[qnx_passion_wonce_offset + byte] =
+                static_cast<char>(qnx_passion_smem_target >> (8 * byte));
+    }
+
+    return output;
 }
 } // namespace voyemu
