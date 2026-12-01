@@ -15,7 +15,7 @@ Both targets use API 30 and the `passion-2024` steering wheel.
 
 ## x86 target
 
-The `x86` target runs the multimedia in an x86_64 guest: with hardware acceleration on a host with an x86_64 processor, in software translation on another host. Its x86_64 [development kernel](../how/components.md#development-kernels) is not published yet, so preparation of this target stops with `PROFILE_TARGET`. Preparation checks the two OEM home screens and their Android Binder services. This target includes the Voyemu MCU adapter for the battery state of charge and separate power control for each multimedia display.
+The `x86` target runs the multimedia in an x86_64 guest with hardware acceleration on a host with an x86_64 processor; the pinned Android Emulator boots it on no other host, see [guests](../how/guests.md). It uses the x86_64 image of the `passion` [development kernel](../how/components.md#development-kernels), `kernel-passion-x86_64`. Preparation checks the two OEM home screens and their Android Binder services. This target includes the Voyemu MCU adapter for the battery state of charge and separate power control for each multimedia display.
 
 Android plays sound through the host audio output, see [audio](../how/launch.md#audio). The firmware sets playback volume to its minimum at cold boot, and the normal volume controls raise it.
 
@@ -52,7 +52,7 @@ Repeat `status` to watch Android boot. Stop the session when finished. The machi
 
 Import the pinned firmware archive `OIB_8155_H53Y3632802AW.zip` from a local path. `fetch` reads the OTA package inside it and extracts the shared OEM inputs for both targets. The inner TGZ can also be supplied directly under the filename in the update manifest. The command verifies its byte count and SHA-256. If you already unpacked the TGZ, point [`fetch --source`](../how/preparation.md#fetch) at its `otaPack` directory, with `system_1.img` through `system_18.img`, `vendor_1.img` through `vendor_29.img`, and the five QNX images declared in `profile-qnx.json`.
 
-The `arm` target follows the [common preparation steps](../how/preparation.md). On Apple Silicon it is the default target, and the machine goes to `machines/passion-11-russian-20260403-2.1.4.80`. On a host with an x86_64 processor `--target=arm` selects it; its guest then runs in software translation in `machines/passion-11-russian-20260403-2.1.4.80-arm`. `--cluster=off` prepares only multimedia.
+The `arm` target follows the [common preparation steps](../how/preparation.md). On Apple Silicon it is the default target, and the machine goes to `machines/passion-11-russian-20260403-2.1.4.80`. The pinned Android Emulator does not boot it on a host with an x86_64 processor. `--cluster=off` prepares only multimedia.
 
 ```sh
 ./voyemu build passion-11-russian-20260403-2.1.4.80 --cluster=off
