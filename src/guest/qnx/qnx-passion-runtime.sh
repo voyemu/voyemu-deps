@@ -112,7 +112,7 @@ if [ ! -d /var/lock ]; then
         /bin/mkdir "/var/$qm_vd" 2>/dev/null || "$qm_mkdir0" "/var/$qm_vd" 2>/dev/null
     done
 fi
-echo "QPC Dvarnew lock=$([ -d /var/lock ] && echo y || echo n) rc=$qm_varrc libc=$(ls /lib64/libc.so* 2>/dev/null | head -1) freesize=$(df -k /var 2>/dev/null | tail -1)"
+echo "QPC Dvarnew lock=$([ -d /var/lock ] && echo y || echo n) rc=$qm_varrc libc=$(echo /lib64/libc.so*) freesize=$(df -k /var 2>/dev/null | tail -1)"
 qm_ticks0=0; while [ "$qm_ticks0" -lt 300 ] && [ ! -d /var/lock ]; do "$qm_sleep0" 0.1; qm_ticks0=$((qm_ticks0+1)); done
 [ -d /var/lock ] || cp -R /var/run /var/lock 2>/dev/null
 [ "$( (echo qw012 > /var/.qwprobe) && cat /var/.qwprobe 2>/dev/null)" = qw012 ] && echo 'QPC VARRW probe=y' || echo 'QPC VARRW probe=n'
@@ -183,6 +183,8 @@ qm_mkdir0m=$qm_mkdir0
 qm_ln=$(qm_pick /proc/boot/bin/ln /sbin/ln) || qm_ln=
 qm_cat=$(qm_pick /proc/boot/bin/cat /usr/bin/cat) || qm_cat=
 qm_pidin=$(qm_pick /proc/boot/bin/pidin /sbin/pidin) || qm_pidin=
+# slay is in no Passion image: stop every instance of a program by the PIDs pidin names.
+qm_slay(){ for qm_sp in $("$qm_pidin" -F '%a %N' 2>/dev/null|/usr/bin/awk -v n="$1" '$2~n{print $1}');do kill "$qm_sp";done; }
 qm_slm=$(qm_pick /proc/boot/bin/slm /usr/bin/slm) || qm_slm=
 qm_ifconfig=$(qm_pick /sbin/ifconfig /proc/boot/bin/ifconfig) || qm_ifconfig=
 echo "QPC D tools mkfs=$qm_mkfs0 mount=$qm_mount0 mkdir=$qm_mkdir0 ln=$qm_ln cat=$qm_cat sleep=$qm_sleep0 pidin=$qm_pidin slm=$qm_slm ifconfig=$qm_ifconfig roudi=$qm_roudi on=$qm_on chmod=$qm_chmod0"
@@ -438,7 +440,7 @@ while :; do
  qm_icq ic_apps_t 834:819 "$qm_ipp" -t icdriving/UsageMode -m '{"value": 0}'
  # A new RouDi drops the iceoryx runtime of message_center: restart it on the new one.
  qm_r=$("$qm_pidin" ar 2>/dev/null | /usr/bin/awk '/iox-roudi/{print $1; exit}')
- [ -n "$qm_r" ] && [ "$qm_r" != "$qm_mcr" ] && { echo "QPC MSGC roudi=$qm_r was=$qm_mcr"; kill "$qm_mcp"; /bin/slay -f message_center; qm_mc; }
+ [ -n "$qm_r" ] && [ "$qm_r" != "$qm_mcr" ] && { echo "QPC MSGC roudi=$qm_r was=$qm_mcr"; kill "$qm_mcp"; qm_slay message_center; qm_mc; }
  # Vehicle signal ({ticks*11}) for the Step-2 freshness proof, republished every tick.
 
  qm_icq ic_apps_t 834:819 "$qm_ipp" -t icdriving/VehicleSpeed -m "{\"value\": $((qm_alive*11))}"
@@ -475,7 +477,7 @@ while :; do
   # starting component 'ic_qt': No such process"); with the logger back, restart the
   # ic_qt group so ivi_compositor gets its launch.
   [ -n "$qm_sl2b" ] && [ -n "$qm_slm" ] && { QGFX_PASSION_WHEEL_TOOL="$qm_wheel_tool" QGFX_WHEEL_RELAY=1 QGFX_PASSION_WHEEL_RELAY=1 QGFX_PRESENT_TRACE=1 LD_PRELOAD=$qm_snap "$qm_slm" -V "$qm_icxml" > /var/log/ic-restart.log 2>&1 & echo "QPC SLMIQ restart pid=$!"; }
-  "$qm_pidin" 2>/dev/null | /usr/bin/awk '/slogger2|ivi_compositor|kgsl|screen|disp_mgr/{print}' | head -n 20; echo 'QPC SLOGCHK end'; }
+  "$qm_pidin" 2>/dev/null | /usr/bin/awk '/slogger2|ivi_compositor|kgsl|screen|disp_mgr/{print;if(++n>19)exit}'; echo 'QPC SLOGCHK end'; }
  [ "$qm_alive" = 2 ] && { echo 'QPC DUMPBG start'
   for qm_lf in /var/log/smmu.log /var/log/kgsl.log /var/log/gsl.log /var/log/wfdbe.log /var/log/dispmgr.log /var/log/screen.log /var/log/openwfd.log /var/log/bridgechip.log; do
    { echo "QPC GFXDUMPS $qm_lf BEGIN"; /usr/bin/tail -n 15 "$qm_lf" 2>&1; echo "QPC GFXDUMPS $qm_lf END"; } &
