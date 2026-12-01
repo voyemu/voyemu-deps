@@ -1,9 +1,18 @@
 {
   "schema": 1,
   "prebuilt": {
-    "macos_arm64": null,
-    "linux_x64": null,
-    "windows_file_backend": null
+    "macos_arm64": {
+      "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-host-macos-arm64-c4da1556/qnx-host-macos-arm64.zip",
+      "sha256": "c4da15568ed6c8a71e2d8cf11104a121ee2576c7ada71308dd1910523a776650"
+    },
+    "linux_x64": {
+      "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-host-linux-x64-034515b2/qnx-host-linux-x64.zip",
+      "sha256": "034515b2c80fe2596fbb93064619851b89a61c63bb12d6898b9d05f5ffb9dc7d"
+    },
+    "windows_file_backend": {
+      "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-host-windows-x64-797c40a1/qnx-host-windows-x64.zip",
+      "sha256": "797c40a10311d060d733d2eb58e404d3fbdfb5df0f35ed0efd57316158d10347"
+    }
   },
   "windows_x64": {
     "version": "11.1.0",
@@ -403,8 +412,8 @@
           "bytes": 706022
         },
         "qemu-system-aarch64.exe": {
-          "sha256": "8f0e5258baef532e1f779de5d17f3ea930c87d5e9464c0062b2cf07fbb1d8b2f",
-          "bytes": 29986304
+          "sha256": "3572a09f342168211116b2e6e40b503939f5d46c95a224c1e5246a4a86ed5ff7",
+          "bytes": 29988352
         },
         "zlib1.dll": {
           "sha256": "11cd91171765cd65f1c3362e3df67e5f5a618a6b88c8cdec899b802eaf1c7b0d",
@@ -450,7 +459,7 @@
       "qnx_file_backend": {
         "schema": 1,
         "version": "11.1.2",
-        "engine_sha256": "8f0e5258baef532e1f779de5d17f3ea930c87d5e9464c0062b2cf07fbb1d8b2f"
+        "engine_sha256": "3572a09f342168211116b2e6e40b503939f5d46c95a224c1e5246a4a86ed5ff7"
       }
     },
     "build_shell": {
