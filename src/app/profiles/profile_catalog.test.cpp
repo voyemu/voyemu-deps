@@ -802,7 +802,7 @@ int main(int argc, char **argv) {
                 for (const auto &target : resolved) {
                     for (const auto *field :
                          {"original", "identity", "patches", "components", "verify"}) {
-                        check(target.at(field) == resolved.front().at(field),
+                        check(target.value(field, Json{}) == resolved.front().value(field, Json{}),
                               "targets share OEM definition");
                     }
 
