@@ -311,6 +311,16 @@ inline Json qinggan11_wheel_capability(const Json &definition) {
         declared.erase("dvr-arm64-libraries");
     }
 
+    // The ARM64 runtime that an x86_64 guest packages into its translated OEM APKs; an ARM64 guest
+    // keeps the APKs unchanged.
+    if (declared.is_object() && declared.contains("qg-runtime-arm64")) {
+        if (declared.at("qg-runtime-arm64") != "components/qg-runtime-arm64") {
+            throw VoyemuError("QINGGAN11_WHEEL", "exact translated runtime component required");
+        }
+
+        declared.erase("qg-runtime-arm64");
+    }
+
     const bool can_early_gallery = declared.is_object() && declared.is_object() &&
                                    declared.contains("can-simulator");
 

@@ -744,6 +744,7 @@
   "components": {
     "canbus": "components/canbus",
     "qg-runtime": "components/qg-runtime",
+    "qg-runtime-arm64": "components/qg-runtime-arm64",
     "bootstrap": "components/bootstrap",
     "wheel-input": "components/wheel-input",
     "wheel-platform": "components/wheel-platform",
@@ -864,7 +865,11 @@
       "input": "original:VehicleAir",
       "type": "apk",
       "steps": [
-        "api30-vehicle-libraries.json"
+        "api30-vehicle-libraries.json",
+        "api30-vehicle-air-translated-runtime.json"
+      ],
+      "uses": [
+        "component:qg-runtime-arm64"
       ]
     },
     "VehicleSetting": {
@@ -907,11 +912,13 @@
       "type": "apk",
       "input": "original:Video",
       "uses": [
-        "component:gallery-arm64-libraries"
+        "component:gallery-arm64-libraries",
+        "component:qg-runtime-arm64"
       ],
       "steps": [
         "api30-gallery-arm64.json",
-        "usb-video-port-metadata.json"
+        "usb-video-port-metadata.json",
+        "api30-video-translated-runtime.json"
       ]
     },
     "Dvr": {
