@@ -3,10 +3,7 @@
   "prebuilt": {
     "macos_arm64": null,
     "linux_x64": null,
-    "windows_file_backend": {
-      "url": "https://github.com/voyemu/voyemu-deps/releases/download/qnx-host-windows-x64-22a1b169/qnx-host-windows-x64.zip",
-      "sha256": "22a1b169c9ff092928d91fae7497f70e6e12eb7d619e7e4fd5012c028870389d"
-    }
+    "windows_file_backend": null
   },
   "windows_x64": {
     "version": "11.1.0",
@@ -30,7 +27,7 @@
     "patches": ["src/app/qnx-host-ram-window.patch", "src/app/qnx-host.patch"],
     "patched_sources": {
       "hw/misc/meson.build": "81bc4f9aba2b06c301ccc9fbfb54e5b820d4cd896c79b8cde715cb01038d045d",
-      "hw/misc/voyemu_ram_window.c": "82844d58e830a0a40f680376341f67158dd9efda74fd20f73586023565f866c5",
+      "hw/misc/voyemu_ram_window.c": "9c9e62ff822335287cc718b90deaced6ee0f011e2ecff894e13e2fc540383112",
       "target/arm/hvf/hvf.c": "e476cb237d5f31d60abf9ec6a722da15dc61a624747770f3c28f3226b0f82749",
       "hw/intc/arm_gicv3_hvf.c": "a5c977b22bbcd030513c37c55e99c0fd27aafb891366214ffc828be82b402752",
       "hw/intc/arm_gicv3_hvf_mmio.h": "062b0ad49a4a296678fa55056fc69ed5600e8a0c4a161776edbb0e5b234270e2",
@@ -161,7 +158,7 @@
     "patches": ["src/app/qnx-host-ram-window.patch"],
     "patched_sources": {
       "hw/misc/meson.build": "81bc4f9aba2b06c301ccc9fbfb54e5b820d4cd896c79b8cde715cb01038d045d",
-      "hw/misc/voyemu_ram_window.c": "82844d58e830a0a40f680376341f67158dd9efda74fd20f73586023565f866c5"
+      "hw/misc/voyemu_ram_window.c": "9c9e62ff822335287cc718b90deaced6ee0f011e2ecff894e13e2fc540383112"
     },
     "dependencies": {
       "zlib": {
@@ -266,10 +263,16 @@
       "url": "https://download.qemu.org/qemu-11.1.2.tar.xz",
       "sha256": "731b5681e4bb18be313231579b8efd0296c5b015fa36dc533874b639ba838016"
     },
-    "patch": {
-      "file": "src/app/qnx-host-windows.patch"
-    },
+    "patches": ["src/app/qnx-host-ram-window.patch", "src/app/qnx-host-windows.patch"],
     "patched_sources": {
+      "hw/misc/meson.build": {
+        "before": "2a6317969b82e41f830d7c7169379dc678802ffe8d3e8e145e3d20c3e1545899",
+        "after": "81bc4f9aba2b06c301ccc9fbfb54e5b820d4cd896c79b8cde715cb01038d045d"
+      },
+      "hw/misc/voyemu_ram_window.c": {
+        "before": null,
+        "after": "9c9e62ff822335287cc718b90deaced6ee0f011e2ecff894e13e2fc540383112"
+      },
       "backends/hostmem-file.c": {
         "before": "c774e5c4f351f9e3c3d66bee287cfed8471f661d199c0a4221fe125501e7712a",
         "after": "c5ba6913fd8eb367b11c197e6d844578ba39b84bb6de11b84fe114a7533a937d"

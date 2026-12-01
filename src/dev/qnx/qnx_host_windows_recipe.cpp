@@ -292,8 +292,15 @@ Json install_qnx_host_windows_source(const std::filesystem::path &root, bool off
         wheels.push_back(get(spec));
     }
 
-    const auto patch = root / recipe.at("patch").at("file").get<std::string>();
-    require(std::filesystem::is_regular_file(patch), "source patch missing");
+    // The patches apply in the listed order: the RAM window shared with the CMake recipes, then
+    // the Windows file backend.
+    std::vector<std::filesystem::path> patches;
+
+    for (const auto &name : recipe.at("patches")) {
+        patches.push_back(root / name.get<std::string>());
+        require(std::filesystem::is_regular_file(patches.back()), "source patch missing");
+    }
+
     const auto boot = parent / ("qnx-windows-build-" + pin.substr(0, 12));
     extract_qnx_unpacker(msi, stage / "unpacker");
     unsigned step = 0;
@@ -510,12 +517,18 @@ Json install_qnx_host_windows_source(const std::filesystem::path &root, bool off
         std::filesystem::remove(omitted);
         const auto tree = extract / ("qemu-" + version);
 
+        // A null before pin names a file that a patch creates.
         for (const auto &[file, sha] : recipe.at("patched_sources").items()) {
-            require(sha256_file(tree / file) == sha.at("before").get<std::string>(),
+            require(sha.at("before").is_null()
+                            ? !std::filesystem::exists(tree / file)
+                            : sha256_file(tree / file) == sha.at("before").get<std::string>(),
                     "source before pin differs: " + file);
         }
 
-        script("cd " + shell(posix(tree)) + "\npatch --batch -p1 -i " + shell(posix(patch)), stage);
+        for (const auto &patch : patches) {
+            script("cd " + shell(posix(tree)) + "\npatch --batch -p1 -i " + shell(posix(patch)),
+                   stage);
+        }
 
         for (const auto &[file, sha] : recipe.at("patched_sources").items()) {
             require(sha256_file(tree / file) == sha.at("after").get<std::string>(),
