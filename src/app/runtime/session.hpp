@@ -146,11 +146,15 @@ struct AndroidMultimediaScreens {
     std::array<std::int64_t, 2> extent() const;
 };
 AndroidMultimediaScreens android_multimedia_screens(const Json &displays);
+// The secondary display shows the stock secondary HOME of the firmware or, when given, the activity
+// that holds the secondary HOME role, such as one the user selected.
 std::optional<unsigned> secondary_display_ready(const Screen &expected, const std::string &displays,
-                                                const std::string &windows);
+                                                const std::string &windows,
+                                                std::string_view holder = {});
 std::optional<unsigned> passion_secondary_display_ready(const Screen &expected,
                                                         const std::string &displays,
-                                                        const std::string &windows);
+                                                        const std::string &windows,
+                                                        std::string_view holder = {});
 bool passion_secondary_provider_ready(const Screen &expected, const std::string &displays);
 bool passion_secondary_provider_preserves_readiness(const Screen &expected,
                                                     const std::string &displays,

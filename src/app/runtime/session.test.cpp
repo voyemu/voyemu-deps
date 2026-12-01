@@ -5302,6 +5302,14 @@ int main(int argc, char **argv) try {
     const std::string visible =
             "Window #0 com.qinggan.app.launcher/com.qinggan.secondlauncher.activity.SecondMainActivity\n mDisplayId=4 isOnScreen=true\n";
     assert(secondary_display_ready(legacy_screens.secondary, display, visible) == 4);
+    // A secondary HOME role holder other than the stock activity is ready on the secondary display.
+    const std::string replaced =
+            "Window #0 org.example.home/org.example.home.SecondaryHome\n mDisplayId=4 isOnScreen=true\n";
+    assert(!secondary_display_ready(legacy_screens.secondary, display, replaced));
+    assert(secondary_display_ready(legacy_screens.secondary, display, replaced,
+                                   "org.example.home/org.example.home.SecondaryHome") == 4);
+    assert(!secondary_display_ready(legacy_screens.secondary, display, replaced,
+                                    "org.example.other/org.example.other.SecondaryHome"));
     // API28 OEM secondary HOME: wake_displays() uses the GENERIC parser for this profile id, so
     // these rows only prove the parser's own admission rules on a hand-written fixture:
     //  * it accepts a hand-written Display 1 block carrying the emulator provider identity,
@@ -5529,6 +5537,13 @@ int main(int argc, char **argv) try {
     assert(passion_secondary_display_ready(legacy_screens.secondary, passion_display,
                                            passion_window) == 1);
     assert(!passion_secondary_display_ready(legacy_screens.secondary, passion_display, visible));
+    const std::string passion_holder =
+            "Window #0 org.example.home/org.example.home.SecondaryHome\n mDisplayId=1 isOnScreen=true\n";
+    assert(passion_secondary_display_ready(legacy_screens.secondary, passion_display,
+                                           passion_holder,
+                                           "org.example.home/org.example.home.SecondaryHome") == 1);
+    assert(!passion_secondary_display_ready(legacy_screens.secondary, passion_display,
+                                            passion_holder));
     assert(!passion_secondary_display_ready(legacy_screens.secondary, display, passion_window));
     assert(!passion_secondary_provider_ready(legacy_screens.secondary, display));
     assert(!passion_secondary_provider_ready(legacy_screens.secondary, passion_display + display));

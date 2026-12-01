@@ -162,16 +162,24 @@ secondary_display_for(const Screen &expected, const std::string &displays,
 }
 
 std::optional<unsigned> secondary_display_ready(const Screen &expected, const std::string &displays,
-                                                const std::string &windows) {
-    return secondary_display_for(
+                                                const std::string &windows,
+                                                std::string_view holder) {
+    const auto id = secondary_display_for(
             expected, displays, windows,
             "com.qinggan.app.launcher/com.qinggan.secondlauncher.activity.SecondMainActivity");
+
+    return id || holder.empty() ? id : secondary_display_for(expected, displays, windows, holder);
 }
 
 std::optional<unsigned> passion_secondary_display_ready(const Screen &expected,
                                                         const std::string &displays,
-                                                        const std::string &windows) {
-    const auto id = secondary_display_for(expected, displays, windows, passion_secondary);
+                                                        const std::string &windows,
+                                                        std::string_view holder) {
+    auto id = secondary_display_for(expected, displays, windows, passion_secondary);
+
+    if (!id && !holder.empty()) {
+        id = secondary_display_for(expected, displays, windows, holder);
+    }
 
     return id && *id == 1 ? id : std::nullopt;
 }
@@ -840,10 +848,29 @@ void Session::prepare_android_displays() {
         throw VoyemuError("ANDROID_DISPLAY", "secondary verification unavailable");
     }
 
-    const auto display_id =
-            passion ? passion_secondary_display_ready(screens->secondary, display.output,
-                                                      windows.output)
-                    : secondary_display_ready(screens->secondary, display.output, windows.output);
+    const auto visible = [&](std::string_view holder) {
+        return passion ? passion_secondary_display_ready(screens->secondary, display.output,
+                                                         windows.output, holder)
+                       : secondary_display_ready(screens->secondary, display.output, windows.output,
+                                                 holder);
+    };
+    auto display_id = visible({});
+
+    // As for the primary HOME, the activity that holds the secondary HOME role after a reboot is
+    // ready on the secondary display, not only the stock one.
+    if (!display_id) {
+        const auto holder =
+                adb({"shell", "cmd", "package", "resolve-activity", "--brief", "--user", "0", "-a",
+                     "android.intent.action.MAIN", "-c", "android.intent.category.SECONDARY_HOME"},
+                    2500);
+        const auto component = holder.exit_code || holder.timed_out
+                                       ? std::nullopt
+                                       : selected_home_component(holder.output);
+
+        if (component) {
+            display_id = visible(*component);
+        }
+    }
 
     if (!display_id || (android_spec_.contains("systemui_adapter") &&
                         !oem_status_bars_ready(*screens, windows.output, *display_id))) {
