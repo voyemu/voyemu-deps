@@ -461,8 +461,18 @@ int main(int argc, char **argv) {
         }
 
         check(mac.at("dependencies").size() == 4 && mac.at("python_wheels").size() == 4 &&
-                      mac.at("patched_sources").size() == 5,
+                      mac.at("patched_sources").size() == 7,
               "complete pinned Mac build graph");
+        // Every engine of the CMake recipe carries the RAM window device; only macOS adds HVF.
+        const auto &linux_recipe = c.at("linux_x64");
+        check(mac.at("patches") == Json::array({"src/app/qnx-host-ram-window.patch",
+                                                "src/app/qnx-host.patch"}) &&
+                      linux_recipe.at("patches") ==
+                              Json::array({"src/app/qnx-host-ram-window.patch"}) &&
+                      linux_recipe.at("patched_sources").contains("hw/misc/voyemu_ram_window.c") &&
+                      linux_recipe.at("patched_sources").at("hw/misc/voyemu_ram_window.c") ==
+                              mac.at("patched_sources").at("hw/misc/voyemu_ram_window.c"),
+              "RAM window patch shared by the CMake recipes");
         const auto root = std::filesystem::canonical(std::filesystem::path(__FILE__)
                                                              .parent_path()
                                                              .parent_path()

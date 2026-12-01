@@ -1,0 +1,119 @@
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -1,3 +1,5 @@
++# Voyemu: a file-backed RAM window at a fixed guest address, always built.
++system_ss.add(files('voyemu_ram_window.c'))
+ system_ss.add(when: 'CONFIG_APPLESMC', if_true: files('applesmc.c'))
+ system_ss.add(when: 'CONFIG_EDU', if_true: files('edu.c'))
+ system_ss.add(when: 'CONFIG_FW_CFG_DMA', if_true: files('vmcoreinfo.c'))
+--- /dev/null
++++ b/hw/misc/voyemu_ram_window.c
+@@ -0,0 +1,108 @@
++/*
++ * Voyemu file-backed RAM window at a fixed guest physical address.
++ *
++ *   -device voyemu-ram-window,file=FILE,size=SIZE,addr=ADDRESS
++ *
++ * The window overlays whatever the board placed at ADDRESS, so a guest driver that reads fixed
++ * hardware registers there sees the bytes of the backing file and its stores land in the file
++ * (shared by default). It has no bus, no interrupt and no reset of its own.
++ *
++ * Copyright Voyemu contributors
++ */
++
++#include "qemu/osdep.h"
++#include "hw/core/qdev-properties.h"
++#include "qemu/module.h"
++#include "qapi/error.h"
++#include "system/address-spaces.h"
++#include "system/memory.h"
++
++#define TYPE_VOYEMU_RAM_WINDOW "voyemu-ram-window"
++OBJECT_DECLARE_TYPE(VoyemuRamWindowState, VoyemuRamWindowClass, VOYEMU_RAM_WINDOW)
++
++struct VoyemuRamWindowState {
++    DeviceState parent_obj;
++
++    MemoryRegion ram;
++    char *file;
++    uint64_t size;
++    uint64_t addr;
++    int32_t priority;
++    bool share;
++    bool mapped;
++};
++
++struct VoyemuRamWindowClass {
++    DeviceClass parent_class;
++};
++
++static void voyemu_ram_window_realize(DeviceState *dev, Error **errp)
++{
++    VoyemuRamWindowState *s = VOYEMU_RAM_WINDOW(dev);
++
++    if (!s->file) {
++        error_setg(errp, "voyemu-ram-window: 'file' is required");
++        return;
++    }
++
++    if (s->size == 0 || s->size % 4096) {
++        error_setg(errp, "voyemu-ram-window: 'size' must be a nonzero multiple of 4096");
++        return;
++    }
++
++    if (s->addr == 0 || s->addr % 4096) {
++        error_setg(errp, "voyemu-ram-window: 'addr' must be a nonzero multiple of 4096");
++        return;
++    }
++
++    if (!memory_region_init_ram_from_file(&s->ram, OBJECT(s), TYPE_VOYEMU_RAM_WINDOW,
++                                          s->size, 0, s->share ? RAM_SHARED : RAM_PRIVATE,
++                                          s->file, 0, errp)) {
++        return;
++    }
++
++    memory_region_add_subregion_overlap(get_system_memory(), s->addr, &s->ram, s->priority);
++    s->mapped = true;
++}
++
++static void voyemu_ram_window_unrealize(DeviceState *dev)
++{
++    VoyemuRamWindowState *s = VOYEMU_RAM_WINDOW(dev);
++
++    if (s->mapped) {
++        memory_region_del_subregion(get_system_memory(), &s->ram);
++        s->mapped = false;
++    }
++}
++
++static const Property voyemu_ram_window_properties[] = {
++    DEFINE_PROP_STRING("file", VoyemuRamWindowState, file),
++    DEFINE_PROP_UINT64("size", VoyemuRamWindowState, size, 0),
++    DEFINE_PROP_UINT64("addr", VoyemuRamWindowState, addr, 0),
++    DEFINE_PROP_INT32("priority", VoyemuRamWindowState, priority, 1),
++    DEFINE_PROP_BOOL("share", VoyemuRamWindowState, share, true),
++};
++
++static void voyemu_ram_window_class_init(ObjectClass *klass, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    dc->desc = "Voyemu file-backed RAM window at a fixed guest address";
++    dc->realize = voyemu_ram_window_realize;
++    dc->unrealize = voyemu_ram_window_unrealize;
++    device_class_set_props(dc, voyemu_ram_window_properties);
++}
++
++static const TypeInfo voyemu_ram_window_info = {
++    .name = TYPE_VOYEMU_RAM_WINDOW,
++    .parent = TYPE_DEVICE,
++    .instance_size = sizeof(VoyemuRamWindowState),
++    .class_init = voyemu_ram_window_class_init,
++};
++
++static void voyemu_ram_window_register(void)
++{
++    type_register_static(&voyemu_ram_window_info);
++}
++
++type_init(voyemu_ram_window_register)
