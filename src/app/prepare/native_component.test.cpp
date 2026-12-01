@@ -696,7 +696,12 @@ int main(int argc, char **argv) {
         write_private_json(x86_component / "component.json", wrong_consumer);
         bool mismatch = false;
         try {
-            (void)install_x86();
+            // The x86_64 bytes pinned under the ARM64 key of the component.
+            (void)install_native_component(
+                    root, "x86", "own",
+                    {{"x86/own",
+                      {{"sha256", x86_sha}, {"url", "https://example.invalid/x86-own-libown.so"}}}},
+                    true);
         } catch (const VoyemuError &error) {
             mismatch = std::string_view(error.what()).starts_with("COMPONENT_ELF:");
         }
