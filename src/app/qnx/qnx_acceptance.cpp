@@ -268,6 +268,10 @@ Json run(const std::filesystem::path &root, const std::string &profile,
         }
     }
 
+    const auto ram_windows = qnx_ram_window_arguments(layout, [&](const std::string &name) {
+        return (output / "qnx" / name).string();
+    });
+    args.insert(args.end(), ram_windows.begin(), ram_windows.end());
     args.insert(args.end(), {"-device",
                              "loader,file=" + (output / "qnx/qnx-ipl-virt.bin").string() +
                                      ",addr=0x40200000,force-raw=on,cpu-num=0",

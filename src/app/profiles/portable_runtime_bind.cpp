@@ -1582,6 +1582,10 @@ std::filesystem::path bind_machine_configuration(const std::filesystem::path &ro
                     }
                 }
 
+                const auto windows = qnx_ram_window_arguments(layout, [&](const std::string &name) {
+                    return images.at(name).string();
+                });
+                args.insert(args.end(), windows.begin(), windows.end());
                 args.insert(args.end(), {"-device",
                                          "loader,file=" + images.at("qnx-ipl-virt.bin").string() +
                                                  ",addr=0x40200000,force-raw=on,cpu-num=0",

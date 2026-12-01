@@ -1,5 +1,7 @@
 #include "qnx_runtime_layout.hpp"
 #include "profile_catalog.hpp"
+#include "qnx_passion_smem.hpp"
+#include "qnx_sa8155_osm.hpp"
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -31,13 +33,42 @@ int main() try {
                                scoped_profile = "test-qinggan11-scoped";
     const auto passion = qnx_runtime_layout("sa8155-passion-21480");
 
-    assert(passion.memory_mib == 11713 && passion.images.size() == 15 &&
+    assert(passion.memory_mib == 11713 && passion.images.size() == 16 &&
            passion.loaders.size() == 16 && passion.projection.is_null() && passion.profile.empty());
-    // The vehicle gateway contract is a pinned machine part, never loaded into guest memory.
-    assert(passion.images.back() == "someip-gateway.json" &&
-           std::none_of(passion.loaders.begin(), passion.loaders.end(), [](const auto &loader) {
-               return loader.first == "someip-gateway.json";
-           }));
+
+    // The vehicle gateway contract is a pinned machine part, never loaded into guest memory, and
+    // a RAM window is mapped, never loaded.
+    for (const auto *part : {"someip-gateway.json", "wonce.img"}) {
+        assert(std::find(passion.images.begin(), passion.images.end(), part) !=
+                       passion.images.end() &&
+               std::none_of(passion.loaders.begin(), passion.loaders.end(),
+                            [&](const auto &loader) {
+                                return loader.first == part;
+                            }));
+    }
+
+    // TrustZone publishes the SMEM target info pointer in TCSR; WONCE shows it at that address.
+    assert(passion.windows == std::vector<QnxRamWindow>({{"wonce.img", "0x1f00000", 0x100000}}) &&
+           qnx_passion_wonce_addr == 0x1f00000 && qnx_passion_wonce_bytes == 0x100000);
+    assert(qnx_ram_window_arguments(passion,
+                                    [](const std::string &name) {
+                                        return "/m/qnx/" + name;
+                                    }) ==
+           std::vector<std::string>({"-device", "voyemu-ram-window,file=/m/qnx/wonce.img,"
+                                                "size=0x100000,addr=0x1f00000,share=off"}));
+    assert(qnx_runtime_layout("sa8155-qinggan09").windows.empty());
+    // A source build that derived the OSM tables from the imported TrustZone image carries the
+    // image role; the layout then names the original and maps the APSS_HM window.
+    Json derived = {{"hardware_adapter", "sa8155-passion-21480"},
+                    {"images", {{"apss-hm.img", Json::object()}}}};
+    const auto osm = qnx_runtime_layout(passion_profile, derived);
+    assert(osm.originals.back() == "tz.mbn" &&
+           osm.originals.size() == passion.originals.size() + 1 &&
+           osm.images.back() == "apss-hm.img" && osm.windows.size() == 2 &&
+           osm.windows.back() == QnxRamWindow({"apss-hm.img", "0x17800000", 0xd00000}) &&
+           qnx_sa8155_apss_hm_address == 0x17800000 && qnx_sa8155_apss_hm_bytes == 0xd00000);
+    derived["hardware_adapter"] = "sa8155-qinggan09";
+    assert(qnx_runtime_layout(qinggan09_profile, derived).windows.empty());
     const auto profiles = std::filesystem::path(__FILE__)
                                   .parent_path()
                                   .parent_path()
@@ -56,8 +87,13 @@ int main() try {
 
         std::ifstream input(file);
         const auto definition = Json::parse(input);
-        const auto layout =
-                qnx_runtime_layout(definition.at("hardware_adapter").get<std::string>());
+        auto layout = qnx_runtime_layout(definition.at("hardware_adapter").get<std::string>());
+
+        // A profile that locates the OSM plans of its TrustZone image imports that image too.
+        if (definition.contains("trustzone_osm")) {
+            layout.originals.push_back("tz.mbn");
+        }
+
         assert(definition.at("originals").size() == layout.originals.size());
 
         for (const auto &original : layout.originals) {

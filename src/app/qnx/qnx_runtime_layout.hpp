@@ -12,6 +12,15 @@
 #include <vector>
 
 namespace voyemu {
+// A file-backed RAM window that the engine maps over the board at a fixed guest address with
+// voyemu-ram-window: registers that firmware programs on hardware before the HLOS starts.
+struct QnxRamWindow {
+    std::string image, address;
+    std::uint64_t bytes = 0;
+
+    bool operator==(const QnxRamWindow &) const = default;
+};
+
 struct QnxRuntimeLayout {
     std::string adapter;
     std::vector<std::string> originals, images;
@@ -23,7 +32,33 @@ struct QnxRuntimeLayout {
     unsigned memory_mib = 8192;
     // The profile whose machine metadata selected this layout; empty for a bare adapter layout.
     std::string profile{};
+    std::vector<QnxRamWindow> windows{};
 };
+
+// The engine arguments of the RAM windows. Each window is private: the guest's stores never reach
+// the prepared image, so every boot starts from the same bytes.
+template <typename File>
+std::vector<std::string> qnx_ram_window_arguments(const QnxRuntimeLayout &layout, File file) {
+    std::vector<std::string> args;
+
+    for (const auto &window : layout.windows) {
+        std::string bytes = "0x";
+
+        for (int shift = 60; shift >= 0; shift -= 4) {
+            const auto digit = unsigned(window.bytes >> shift) & 15;
+
+            if (digit || bytes.size() > 2 || !shift) {
+                bytes.push_back("0123456789abcdef"[digit]);
+            }
+        }
+
+        args.insert(args.end(),
+                    {"-device", "voyemu-ram-window,file=" + file(window.image) + ",size=" + bytes +
+                                        ",addr=" + window.address + ",share=off"});
+    }
+
+    return args;
+}
 
 inline QnxRuntimeLayout qnx_runtime_layout(std::string_view adapter) {
     const QnxAdapterSpec *spec = nullptr;
@@ -39,35 +74,40 @@ inline QnxRuntimeLayout qnx_runtime_layout(std::string_view adapter) {
     }
 
     if (spec->platform == QnxGuestPlatform::passion) {
-        return {std::string(adapter),
-                {"mifs_hyp_la.img", "ifs2_la.img", "system_la.img", "mifs_recovery_hyp_la.img",
-                 "ifs2_recovery_la.img"},
-                {"hyp-hvf.img", "ifs2-native.img", "host-native-lzo.bin", "smem.bin",
-                 "early-l2.bin", "config-data-blank.bin", "synthetic-gpt.bin", "gpt-primary.bin",
-                 "gpt-backup.bin", "qnx-ipl-virt.bin", "qnx-ifs2-restore.bin",
-                 "system-parts/part-0.img", "system-parts/part-1.img", "system-parts/part-2.img",
-                 "someip-gateway.json"},
-                {{"smem.bin", "0x86000000"},
-                 {"host-native-lzo.bin", "0x90000000"},
-                 {"host-native-lzo.bin", "0xe4d00000"},
-                 {"ifs2-native.img", "0xa0000000"},
-                 {"ifs2-native.img", "0xb0000000"},
-                 {"ifs2-native.img", "0xe5000000"},
-                 {"qnx-ifs2-restore.bin", "0x8a000000"},
-                 {"synthetic-gpt.bin", "0xe4fb0000"},
-                 {"gpt-primary.bin", "0xe4fc0000"},
-                 {"gpt-primary.bin", "0xaffc0000"},
-                 {"gpt-backup.bin", "0xf4fbe000"},
-                 {"early-l2.bin", "0xe4fa0000"},
-                 {"config-data-blank.bin", "0xf1000000"},
-                 {"system-parts/part-0.img", "0x27c000000"},
-                 {"system-parts/part-1.img", "0x2bc000000"},
-                 {"system-parts/part-2.img", "0x2fc000000"}},
-                nullptr,
-                nullptr,
-                nullptr,
-                nullptr,
-                11713};
+        QnxRuntimeLayout layout{std::string(adapter),
+                                {"mifs_hyp_la.img", "ifs2_la.img", "system_la.img",
+                                 "mifs_recovery_hyp_la.img", "ifs2_recovery_la.img"},
+                                {"hyp-hvf.img", "ifs2-native.img", "host-native-lzo.bin",
+                                 "smem.bin", "early-l2.bin", "config-data-blank.bin",
+                                 "synthetic-gpt.bin", "gpt-primary.bin", "gpt-backup.bin",
+                                 "qnx-ipl-virt.bin", "qnx-ifs2-restore.bin",
+                                 "system-parts/part-0.img", "system-parts/part-1.img",
+                                 "system-parts/part-2.img", "someip-gateway.json", "wonce.img"},
+                                {{"smem.bin", "0x86000000"},
+                                 {"host-native-lzo.bin", "0x90000000"},
+                                 {"host-native-lzo.bin", "0xe4d00000"},
+                                 {"ifs2-native.img", "0xa0000000"},
+                                 {"ifs2-native.img", "0xb0000000"},
+                                 {"ifs2-native.img", "0xe5000000"},
+                                 {"qnx-ifs2-restore.bin", "0x8a000000"},
+                                 {"synthetic-gpt.bin", "0xe4fb0000"},
+                                 {"gpt-primary.bin", "0xe4fc0000"},
+                                 {"gpt-primary.bin", "0xaffc0000"},
+                                 {"gpt-backup.bin", "0xf4fbe000"},
+                                 {"early-l2.bin", "0xe4fa0000"},
+                                 {"config-data-blank.bin", "0xf1000000"},
+                                 {"system-parts/part-0.img", "0x27c000000"},
+                                 {"system-parts/part-1.img", "0x2bc000000"},
+                                 {"system-parts/part-2.img", "0x2fc000000"}},
+                                nullptr,
+                                nullptr,
+                                nullptr,
+                                nullptr,
+                                11713};
+        // TrustZone publishes the SMEM target info pointer in TCSR; WONCE shows it there.
+        layout.windows.push_back({"wonce.img", "0x1f00000", 0x100000});
+
+        return layout;
     }
 
     QnxRuntimeLayout layout{std::string(adapter),
@@ -106,6 +146,15 @@ inline QnxRuntimeLayout qnx_runtime_layout(std::string_view profile, const Json 
     layout.profile = profile;
     const auto &spec = qnx_adapter(adapter);
     const bool free = spec.platform == QnxGuestPlatform::qinggan11;
+
+    // The OSM tables come from the imported TrustZone image when the profile declares where its
+    // plans are; preparation then adds the image role, which every later metadata carries.
+    if (spec.platform == QnxGuestPlatform::passion && metadata.contains("images") &&
+        metadata.at("images").is_object() && metadata.at("images").contains("apss-hm.img")) {
+        layout.originals.push_back("tz.mbn");
+        layout.images.push_back("apss-hm.img");
+        layout.windows.push_back({"apss-hm.img", "0x17800000", 0xd00000});
+    }
 
     if (free && (!metadata.contains("mcu_projection") ||
                  !qnx_mcu_delivery_scope(Json{{"mcu_projection", metadata.at("mcu_projection")}},

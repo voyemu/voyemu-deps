@@ -23,6 +23,7 @@
 #include "qnx_passion_someip.hpp"
 #include "qnx_qinggan11.hpp"
 #include "qnx_runtime_layout.hpp"
+#include "qnx_sa8155_osm.hpp"
 #include "qnx_startup.hpp"
 #include "quickboot.hpp"
 #include "toolchain_manifest.hpp"
@@ -30,6 +31,7 @@
 #include <array>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -944,6 +946,25 @@ Json prepare_qnx_passion_developer_images(const std::filesystem::path &root,
     need(originals[0].sha == qnx_adapter(QnxGuestAdapter::sa8155_passion_21480).hyp_sha256 &&
                  originals[0].bytes == qnx_adapter(QnxGuestAdapter::sa8155_passion_21480).hyp_bytes,
          "QNX_PASSION_DEVELOPER_ORIGINAL");
+    // The OSM tables of the clock driver are OEM firmware data: a profile that locates the plans
+    // in its TrustZone image imports that image as one more original, and the tables are derived
+    // from it here.
+    std::optional<QnxSa8155OsmPlan> osm;
+
+    if (config.contains("trustzone_osm")) {
+        osm = qnx_sa8155_osm_plan(config.at("trustzone_osm"));
+        need(config.at("originals").contains("tz.mbn"), "QNX_PASSION_OSM_ORIGINAL");
+        const auto &entry = config.at("originals").at("tz.mbn");
+        need(entry.at("file") == "tz.mbn" && entry.at("bytes").is_number_unsigned() &&
+                     entry.at("bytes").get<std::uint64_t>() <= (64ULL << 20) &&
+                     entry.at("sha256").is_string() &&
+                     sha256_text(entry.at("sha256").get<std::string>()),
+             "QNX_PASSION_OSM_ORIGINAL");
+        originals.push_back({"tz.mbn", entry.at("bytes").get<std::uint64_t>(),
+                             entry.at("sha256").get<std::string>()});
+    }
+
+    need(config.at("originals").size() == originals.size(), "QNX_PASSION_DEVELOPER_ORIGINAL");
     Json inputs = Json::object(), sources = Json::object();
     std::map<std::string, std::filesystem::path> files;
     std::map<std::string, Json> epochs;
@@ -1163,6 +1184,13 @@ Json prepare_qnx_passion_developer_images(const std::filesystem::path &root,
     write(output / "host-native-lzo.bin", packed);
     write(output / "ifs2-native.img", staged_ifs);
     write(output / "smem.bin", smem);
+    write(output / "wonce.img", qnx_passion_wonce_memory());
+
+    if (osm) {
+        write(output / "apss-hm.img",
+              qnx_sa8155_apss_hm_image(read(files.at("tz.mbn"), 64 * 1024 * 1024), *osm));
+    }
+
     write(output / "early-l2.bin", bootstrap.early_l2);
     write(output / "config-data-blank.bin", qnx_passion_11713_blank_config());
     write(output / "synthetic-gpt.bin", gpt.cache);
@@ -1223,7 +1251,12 @@ Json prepare_qnx_passion_developer_images(const std::filesystem::path &root,
     for (const auto *name :
          {"hyp-hvf.img", "host-native-lzo.bin", "ifs2-native.img", "smem.bin", "early-l2.bin",
           "config-data-blank.bin", "synthetic-gpt.bin", "gpt-primary.bin", "gpt-backup.bin",
-          "qnx-ipl-virt.bin", "qnx-ifs2-restore.bin", "someip-gateway.json"}) {
+          "qnx-ipl-virt.bin", "qnx-ifs2-restore.bin", "someip-gateway.json", "wonce.img",
+          "apss-hm.img"}) {
+        if (std::string_view(name) == "apss-hm.img" && !osm) {
+            continue;
+        }
+
         images[name] = {{"sha256", sha256_file(output / name)},
                         {"bytes", std::filesystem::file_size(output / name)}};
     }

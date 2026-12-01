@@ -535,7 +535,8 @@ int main(int argc, char **argv) {
             prepare_qnx_passion_runtime(source + "true");
         });
         const auto source_required = qnx_passion_source_disk_required(2684354560ULL);
-        need(source_required == 2 * 2684404736ULL + (224ULL << 20) + (8ULL << 30));
+        need(source_required ==
+             2 * 2684404736ULL + qnx_passion_source_generated_cap + (8ULL << 30));
         qnx_passion_require_source_disk(source_required, 2684354560ULL);
         qnx_passion_require_source_disk(source_required + 1, 2684354560ULL);
         rejects([&] {
