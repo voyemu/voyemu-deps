@@ -321,6 +321,7 @@ if(BUILD_TESTING)
     endif()
     if(UNIX)
         voyemu_add_test(qnx_sysmgr_tool_launcher LABELS host TIMEOUT 10 COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/../guest/qnx/sysmgr_tool_launcher.test.sh" "${CMAKE_CURRENT_SOURCE_DIR}/../guest/qnx/sysmgr_tool_launcher.sh")
+        voyemu_add_test(qnx_passion_runtime_slay LABELS host TIMEOUT 10 COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/../guest/qnx/qnx-passion-runtime.test.sh" "${CMAKE_CURRENT_SOURCE_DIR}/../guest/qnx/qnx-passion-runtime.sh")
     endif()
     if(NOT WIN32)
         # Runs the shell tests of the e2fsprogs image helpers that preparation installed from their pins.
