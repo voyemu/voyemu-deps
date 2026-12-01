@@ -59,15 +59,25 @@ int screen_create_window_buffers(void *window, int count) {
         return -1;
     }
 
-    int original = -1, usage = 6;
+    /* Usage and format are the two window properties Screen reads when it builds buffers, so both
+     * are set here, before the native create, and not only at the EGL surface boundary: the first
+     * create of every window is then already the CPU-readable RGBA one, and eglCreateWindowSurface
+     * no longer has to destroy and rebuild it. The original format is printed because it says
+     * whether that second build was ever needed. */
+    int original = -1, usage = 6, old_format = -1, format = 8;
     int get_rc = screen_get_window_property_iv(window, 0x30, &original),
         get_error = *__get_errno_ptr();
+    int get_fmt_rc = screen_get_window_property_iv(window, 0xe, &old_format);
     int set_rc = screen_set_window_property_iv(window, 0x30, &usage),
         set_error = *__get_errno_ptr();
-    char detail[192];
-    snprintf(detail, sizeof(detail),
-             "QG3 SCREEN usage get-rc=%d get-errno=%d old=0x%x set-rc=%d set-errno=%d\n", get_rc,
-             get_error, original, set_rc, set_error);
+    int set_fmt_rc = screen_set_window_property_iv(window, 0xe, &format);
+    char detail[224];
+    snprintf(
+            detail, sizeof(detail),
+            "QG3 SCREEN usage get-rc=%d get-errno=%d old=0x%x set-rc=%d set-errno=%d fmt get-rc=%d "
+            "old=%d set-rc=%d new=%d\n",
+            get_rc, get_error, original, set_rc, set_error, get_fmt_rc, old_format, set_fmt_rc,
+            format);
     emit(detail);
 
     if (set_rc) {
@@ -366,20 +376,36 @@ EGLSurface eglCreateWindowSurface(EGLDisplay d, EGLConfig cfg, void *window, con
         return 0;
     }
 
-    /* Replace the buffers at the backend ownership boundary before first use. */
+    /* Rebuild the buffers only when the window does not already hold CPU-path ones. The
+     * interposed screen_create_window_buffers sets usage 6 and format 8 before every native
+     * create, so buffers that are present here were built for this path already; destroying and
+     * recreating them spends a second full buffer set of the screen server's pool for nothing,
+     * and the third screen_create_window_buffers of a compositor generation is exactly where the
+     * server answered ENOMEM(12). */
     void *buffer = 0;
+    int current = -1, current_format = -1;
+    int have = !first_render_buffer(window, &buffer) && buffer;
 
-    if (!first_render_buffer(window, &buffer) && buffer) {
+    screen_get_window_property_iv(window, 0x30, &current);
+    screen_get_window_property_iv(window, 0xe, &current_format);
+
+    if (have && (current != usage || current_format != format)) {
         screen_destroy_window_buffers(window);
+        have = 0;
     }
 
     if (screen_set_window_property_iv(window, 0x30, &usage) ||
         screen_set_window_property_iv(window, 0xe, &format) ||
-        screen_create_window_buffers(window, 2)) {
+        (!have && screen_create_window_buffers(window, 2))) {
         transport_error = 1;
 
         return 0;
     }
+
+    char note[128];
+    snprintf(note, sizeof(note), "QG3 SCREEN surface buffers=%s usage=0x%x fmt=%d\n",
+             have ? "kept" : "built", current, current_format);
+    emit(note);
 
     int pbuffer[] = {0x3057, size[0], 0x3056, size[1], 0x3038};
     void *surface = eglCreatePbufferSurface(d, cfg, pbuffer);
