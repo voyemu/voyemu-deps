@@ -13,8 +13,10 @@ Every external input has an exact version, a URL and a SHA-256, recorded in one 
 | `component.json` | Third-party sources of one component: SDL3 and the X11 and Wayland headers of its Linux drivers in `src/app/platform/`, the HTTP client libraries curl, nghttp2 and Mbed TLS in `src/app/api/`, guest components in profiles |
 | `profile.json` | The Android system image with the pins of its contents in `android.clean_base` (the file list of the extracted archive, the boot files, the system and vendor images, the logical partitions of an API 30 image and single guest files), the development kernel image, OEM inputs and their acquisition from firmware archives |
 | `profile-qnx.json` | OEM QNX images of a profile |
+| `src/app/mirror.json` | The mirror manifest: the upstream URL, SHA-256 and license of every third-party file that the files above pin from the `voyemu-deps` mirror, and the license texts of the mirror release |
+| `config/config-upstream-pins.txt` | The URL prefixes of the pins that stay upstream, each with its reason |
 
-OEM inputs are pinned by name, size and SHA-256 only; their bytes never enter the repository. Files of the repository itself are never pinned. Code reads every pin from its file and never repeats it. A public input whose host throttles CI runners, such as the AOSP platform test key and certificate on android.googlesource.com, is mirrored byte for byte to a `voyemu-deps` release, and its pin keeps the same SHA-256.
+OEM inputs are pinned by name, size and SHA-256 only; their bytes never enter the repository. Files of the repository itself are never pinned. Code reads every pin from its file and never repeats it. Third-party files come from one source, the [mirror](#mirror-of-third-party-files) in `voyemu-deps`, except the [upstream-only pins](#upstream-only-pins).
 
 The Passion field catalog `src/app/core/passion_catalog.inc` is generated from an OEM file: `src/app/core/generator/GeneratePassionCatalog.java` reads the SOME/IP service table `H53_SOMEIP_ServiceTable_V6.0.0_OIB_8155_QNX_20240103-142433.json` extracted from `system_la.img` of the Passion profile, checks its SHA-256, which is also the `map_sha256` of a Passion state, and writes the catalog; its Javadoc gives the commands.
 
@@ -22,12 +24,30 @@ During Passion preparation the SOME/IP gateway takes the service ID and the `ins
 
 The launcher loads no system library that would need a pin. The root certificate authorities of the host are not pinned either; the launcher reads them at run time, see [Linux x64 as a host](../why/linux-target.md).
 
+## Mirror of third-party files
+
+Every pin of a third-party file names its byte-for-byte copy in the release `mirror-<sha8>` of `voyemu/voyemu-deps`, where `<sha8>` starts the SHA-256 of `src/app/mirror.json`; the assets that Voyemu builds in CI have their own releases. A mirror asset is named `<sha256>-<file>`: the SHA-256 of the file and the file name of its upstream URL, in which characters other than letters, digits, `.`, `_` and `-` become `_`. The pin keeps the shape `{url, sha256}` and the SHA-256 of the upstream file, and the console names the download by its upstream file name. For a gitiles `?format=TEXT` file the mirror holds the decoded bytes that the pin names, so loaders decode base64 only for gitiles URLs. GitHub refuses empty assets, so the mirror holds no empty file; the loaders create an empty pinned file without a download. The launcher (`deps`, `fetch` and `build`), the CMake recipes and CI read the same pins, so they all download from the mirror. The shared retries of `src/dev/toolchains/download.cmake` and of the launcher cover the mirror and the upstream-only pins alike.
+
+`src/app/mirror.json` lists each file with its asset `name`, its upstream `url`, its `sha256`, its SPDX `license` and, for a binary under a copyleft license, the `source` where its publisher offers the corresponding source; `licenses` pins the SPDX text of each license that the files use. The [mirror workflow](ci.md#the-mirror-workflow) publishes the release with these texts and a notice. `CheckPins` of the [checks](checks.md#pin-check) fails when an external pin neither names an asset of the current mirror release with the SHA-256 of its manifest entry nor starts with a prefix of `config/config-upstream-pins.txt`, and when a manifest entry has no pin.
+
+## Upstream-only pins
+
+These pins stay on their upstream host, so the mirror never copies them. OEM files are never pinned by URL and never mirrored.
+
+| Pins | Reason |
+| --- | --- |
+| Android SDK packages under `https://dl.google.com/android/repository/`: command-line tools, Platform Tools, Emulator, Build Tools, platform, NDK, the CMake of the SDK and the system images of the profiles | The Android Software Development Kit License Agreement allows copies only for backup and forbids redistributing the SDK or any part of it |
+| Kernel source archives of gitiles under `https://android.googlesource.com/kernel/common/+archive/` and `https://android.googlesource.com/kernel/goldfish/+archive/` | Gitiles generates the archive on each request, so its bytes change; the pin is the Git tree and a SHA-256 of the content, which the kernel build checks after extraction |
+| The `player-ijk` and `FFmpegMediaMetadataRetriever-native-arm64-v8a` AARs of Maven Central | They hold native IJK and FFmpeg binaries whose exact corresponding source and complete notices are not established, so their components keep `distributionLegalClosure: false`; see [the license notes](../../src/licenses/README.md) |
+| Reference photographs on `img2.bitautoimg.com` and `img5.bitautoimg.com` | Copyrighted photographs that the wheel artwork records as provenance; Voyemu never downloads them |
+
 ## Updating a dependency
 
 1. Take the latest release of the dependency unless a recorded reason requires another version.
 2. Change its version, URL and SHA-256 together in the one file that pins it.
-3. Update the files that consume the pin, such as a toolchain file or a recipe, in the same change.
-4. Build and run the affected [tests](tests.md) and [checks](checks.md).
+3. For a third-party file, put its new upstream URL into the pin, replace its entry in `src/app/mirror.json` and run `cmake -DPRODUCT="$PWD" -P src/dev/mirror/switch.cmake`, which points every pin of the manifest at the new mirror release; then push the tag of that release as [CI](ci.md#the-mirror-workflow) describes.
+4. Update the files that consume the pin, such as a toolchain file or a recipe, in the same change.
+5. Build and run the affected [tests](tests.md) and [checks](checks.md).
 
 The CI workflows install their tools from the same pins, so a pin change takes effect in [CI](ci.md) without editing the workflow.
 

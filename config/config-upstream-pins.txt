@@ -1,0 +1,12 @@
+# External pins that stay on their upstream host instead of the voyemu-deps mirror, checked by
+# src/dev/checks/CheckPins.java: "prefix reason", one line each. A pin URL that starts with a prefix may
+# stay upstream; every other external pin names an asset of the current mirror release of
+# src/app/mirror.json. docs/dev/pins.md explains each reason. Add a line only when the license forbids
+# redistribution or the upstream bytes are not stable.
+https://dl.google.com/android/repository/ license: the Android Software Development Kit License Agreement forbids redistributing SDK packages, the NDK, the Emulator and system images
+https://android.googlesource.com/kernel/common/+archive/ unstable bytes: gitiles generates the kernel source archive on each request, so the pin is the Git tree and a content SHA-256
+https://android.googlesource.com/kernel/goldfish/+archive/ unstable bytes: gitiles generates the kernel source archive on each request, so the pin is the Git tree and a content SHA-256
+https://repo.maven.apache.org/maven2/xyz/doikki/android/dkplayer/player-ijk/ license: native IJK and FFmpeg binaries without established corresponding source and notices (distributionLegalClosure false)
+https://repo.maven.apache.org/maven2/com/github/wseemann/FFmpegMediaMetadataRetriever-native-arm64-v8a/ license: native FFmpeg binaries without established corresponding source and notices (distributionLegalClosure false)
+https://img2.bitautoimg.com/ license: copyrighted reference photograph of the wheel artwork, recorded as provenance and never downloaded
+https://img5.bitautoimg.com/ license: copyrighted reference photograph of the wheel artwork, recorded as provenance and never downloaded

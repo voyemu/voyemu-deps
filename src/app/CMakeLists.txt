@@ -654,6 +654,8 @@ if(BUILD_TESTING)
     voyemu_add_test(check_docs LABELS host TIMEOUT 120 COMMAND "${voyemu_jdk}/bin/java" "${voyemu_project_root}/src/dev/checks/test/CheckDocsTest.java" "${voyemu_project_root}/src/dev/checks/CheckDocs.java" "${voyemu_project_root}/.local/build/tmp/check-docs")
     # The profile id checker runs on synthetic trees; lint runs it on src/ and .github/.
     voyemu_add_test(check_profile_ids LABELS host TIMEOUT 120 COMMAND "${voyemu_jdk}/bin/java" "${voyemu_project_root}/src/dev/checks/test/CheckProfileIdsTest.java" "${voyemu_project_root}/src/dev/checks/CheckProfileIds.java" "${voyemu_project_root}/.local/build/tmp/check-profile-ids")
+    # The pin checker runs on synthetic trees; lint runs it on the pins of src/ and profiles/.
+    voyemu_add_test(check_pins LABELS host TIMEOUT 120 COMMAND "${voyemu_jdk}/bin/java" "${voyemu_project_root}/src/dev/checks/test/CheckPinsTest.java" "${voyemu_project_root}/src/dev/checks/CheckPins.java" "${voyemu_project_root}/.local/build/tmp/check-pins")
     # The platform macro checker runs on synthetic trees; lint runs it on src/.
     voyemu_add_test(check_platform_macros LABELS host TIMEOUT 120 COMMAND "${voyemu_jdk}/bin/java" "${voyemu_project_root}/src/dev/checks/test/CheckPlatformMacrosTest.java" "${voyemu_project_root}/src/dev/checks/CheckPlatformMacros.java" "${voyemu_project_root}/.local/build/tmp/check-platform-macros")
     foreach(GROUP qinggan09 qinggan11_611 qinggan11_731 passion launcher_apps)
@@ -1296,6 +1298,7 @@ add_custom_target(lint
     COMMAND "${voyemu_lint_java}" src/dev/checks/EditorConfigCheck.java .
     COMMAND "${voyemu_lint_java}" src/dev/checks/CheckDocs.java .
     COMMAND "${voyemu_lint_java}" src/dev/checks/CheckProfileIds.java .
+    COMMAND "${voyemu_lint_java}" src/dev/checks/CheckPins.java .
     COMMAND "${voyemu_lint_java}" src/dev/checks/CheckPlatformMacros.java .
     WORKING_DIRECTORY "${voyemu_project_root}" USES_TERMINAL VERBATIM)
 add_dependencies(lint format-check errorprone-check tidy-check)

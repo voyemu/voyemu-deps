@@ -11,6 +11,7 @@
 | Документация | `java src/dev/checks/CheckDocs.java .` | Пары страниц, ссылки, термины глоссария и записи о решениях |
 | Платформенные макросы | `java src/dev/checks/CheckPlatformMacros.java .` | Условия по хосту и архитектуре и имена файлов отдельных хостов вне `src/app/os/`, оставшиеся файлы перечислены в `config/config-platform-macros.txt` и `config/config-platform-files.txt` |
 | Идентификаторы профилей | `java src/dev/checks/CheckProfileIds.java .` | Ни одного имени каталога профиля в коде `src/` и рабочих процессах `.github/` |
+| Пины | `java src/dev/checks/CheckPins.java .` | Каждый внешний пин называет файл текущего релиза зеркала с SHA-256 из `src/app/mirror.json` или начинается с префикса из `config/config-upstream-pins.txt` |
 
 ## lint и lint-fix
 
@@ -74,3 +75,7 @@ java src/dev/checks/CheckPlatformMacros.java .
 ```
 
 Пути инструментов по умолчанию берутся из пинов в `src/app/toolchain.json`; `VOYEMU_CLANG_FORMAT`, `VOYEMU_GOOGLE_JAVA_FORMAT` и `VOYEMU_CLANG_TIDY` задают другие исполняемые файлы той же версии.
+
+## Проверка пинов
+
+`CheckPins` читает каждый объект JSON с `url` в файлах JSON из `src/` и `profiles/` вне тестов. URL репозитория `voyemu/voyemu-deps` проходит; URL релиза зеркала должен называть релиз `mirror-<sha8>` текущего `src/app/mirror.json`, файл из манифеста и тот SHA-256, который манифест для него записывает, в `sha256` или `archive_sha256`. Любой другой URL должен начинаться с префикса из `config/config-upstream-pins.txt`, где у каждого префикса указана причина. Проверка также требует, чтобы каждая запись манифеста называлась своим SHA-256 и исходным именем файла, имела текст каждой своей лицензии и была закреплена пином, а каждый префикс источника совпадал хотя бы с одним пином; см. [пины](pins.ru.md#зеркало-сторонних-файлов).

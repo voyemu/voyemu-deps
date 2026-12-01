@@ -4,8 +4,10 @@
 # PRODUCT is a checkout of the main branch of voyemu/voyemu; each PATH is a jq path of
 # src/app/toolchain.json, such as .javaRuntime.assets. The values of the paths in the checkout of the
 # tag, the current directory, replace those of PRODUCT on the branch pins/TAG. Every URL below a path
-# must name an asset of the release TAG. Without a change no pull request is opened. GH_TOKEN must
-# allow pushing to voyemu/voyemu and opening pull requests there.
+# must name an asset of the release TAG. The PATH mirror instead points the pins of PRODUCT at the
+# mirror release TAG of src/app/mirror.json of the tag with src/dev/mirror/switch.cmake. Without a
+# change no pull request is opened. GH_TOKEN must allow pushing to voyemu/voyemu and opening pull
+# requests there.
 set -euo pipefail
 product=${1:?product checkout required}
 tag=${2:?release tag required}
@@ -15,6 +17,11 @@ base="https://github.com/voyemu/voyemu-deps/releases/download/$tag/"
 manifest=src/app/toolchain.json
 target="$product/$manifest"
 for path in "$@"; do
+    if [[ "$path" == mirror ]]; then
+        [[ "$tag" == "mirror-$(sha256sum src/app/mirror.json | cut -c1-8)" ]] || { echo "$tag is not the release of src/app/mirror.json" >&2; exit 1; }
+        cmake "-DPRODUCT=$product" "-DMANIFEST=$PWD/src/app/mirror.json" -P src/dev/mirror/switch.cmake
+        continue
+    fi
     value=$(jq -c "$path" "$manifest")
     [[ "$value" != null ]] || { echo "$path is not pinned in $manifest" >&2; exit 1; }
     # Each URL below the path names an asset of this release.
@@ -24,7 +31,8 @@ for path in "$@"; do
     jq --indent 4 --argjson value "$value" "$path = \$value" "$target" > "$target.new"
     mv "$target.new" "$target"
 done
-if git -C "$product" diff --quiet -- "$manifest"; then
+git -C "$product" add -A
+if git -C "$product" diff --cached --quiet; then
     echo "The main branch already pins $tag"
     exit 0
 fi
@@ -32,7 +40,7 @@ branch="pins/$tag"
 git -C "$product" checkout -B "$branch"
 git -C "$product" -c user.name="github-actions[bot]" \
     -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-    commit -q -m "Pin $tag" -m "Set the pins of the published release https://github.com/voyemu/voyemu-deps/releases/tag/$tag." -- "$manifest"
+    commit -q -m "Pin $tag" -m "Set the pins of the published release https://github.com/voyemu/voyemu-deps/releases/tag/$tag."
 git -C "$product" push --force origin "$branch"
 if [[ -n "$(gh pr list --repo voyemu/voyemu --head "$branch" --state open --json number --jq '.[]')" ]]; then
     echo "The pull request of $branch is open and updated"

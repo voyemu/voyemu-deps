@@ -11,6 +11,7 @@ Static checks run before every commit and in [CI](ci.md). Each uses a pinned too
 | Documentation | `java src/dev/checks/CheckDocs.java .` | Page pairs, links, glossary terms and decision records |
 | Platform macros | `java src/dev/checks/CheckPlatformMacros.java .` | Host and architecture conditions and per-host file names outside `src/app/os/`, with the remaining files in `config/config-platform-macros.txt` and `config/config-platform-files.txt` |
 | Profile ids | `java src/dev/checks/CheckProfileIds.java .` | No profile directory name in the code of `src/` and the workflows of `.github/` |
+| Pins | `java src/dev/checks/CheckPins.java .` | Every external pin names an asset of the current mirror release with the SHA-256 of `src/app/mirror.json`, or starts with a prefix of `config/config-upstream-pins.txt` |
 
 ## lint and lint-fix
 
@@ -74,3 +75,7 @@ java src/dev/checks/CheckPlatformMacros.java .
 ```
 
 Tool paths default to the pins in `src/app/toolchain.json`; `VOYEMU_CLANG_FORMAT`, `VOYEMU_GOOGLE_JAVA_FORMAT` and `VOYEMU_CLANG_TIDY` select other binaries of the same version.
+
+## Pin check
+
+`CheckPins` reads every JSON object with a `url` in the JSON files of `src/` and `profiles/` outside tests. A URL of `voyemu/voyemu-deps` passes; one of a mirror release must name the release `mirror-<sha8>` of the current `src/app/mirror.json`, an asset that the manifest lists and the SHA-256 that the manifest records for it, in `sha256` or `archive_sha256`. Every other URL must start with a prefix of `config/config-upstream-pins.txt`, where each prefix gives its reason. The check also requires each manifest entry to be named by its SHA-256 and upstream file name, to have the text of each license it uses and to be pinned, and each upstream prefix to match a pin; see [pins](pins.md#mirror-of-third-party-files).
