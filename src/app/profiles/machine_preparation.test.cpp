@@ -3457,6 +3457,47 @@ int main(int argc, char **argv) {
             check(android_candidate_overlay_scratch_bytes(x86, x86_payload) == 2ULL << 30);
             check(android_candidate_peak_extra_bytes(x86, 3ULL << 30, x86_payload) ==
                   (2ULL << 30) + (3ULL << 30) + x86_payload + (2ULL << 30) + (1ULL << 30));
+            constexpr auto mib = 1ULL << 20;
+            constexpr auto audio_payload = 1269700050ULL + 18292953 + 36400085;
+            constexpr auto audio_scratch = 2064 * mib;
+            constexpr auto budget_limit_payload = (2112 * mib) * 4 / 5 - 384 * mib;
+            constexpr auto passion_id = "passion-11-russian-20260403-2.1.4.80";
+            const auto passion_x86 = authoring_profile(source_root, passion_id, "x86");
+            const auto passion_arm = authoring_profile(source_root, passion_id, "arm");
+            check(android_candidate_overlay_scratch_bytes(passion_x86, x86_payload) == 2048 * mib);
+            check(android_candidate_overlay_scratch_bytes(passion_x86, audio_payload) ==
+                  audio_scratch);
+            check(android_candidate_peak_extra_bytes(passion_x86, 3ULL << 30, audio_payload) ==
+                  audio_scratch + (3ULL << 30) + audio_payload + (2ULL << 30) + (1ULL << 30));
+            check(android_candidate_overlay_scratch_bytes(passion_x86, budget_limit_payload) ==
+                  2112 * mib);
+            auto unresolved_x86 = passion_x86;
+            unresolved_x86.erase("target");
+            auto wrong_preparation = passion_x86;
+            wrong_preparation["target"]["preparation"] = "other";
+
+            for (const auto *strict_profile :
+                 std::array<const Json *, 3>{&passion_arm, &unresolved_x86, &wrong_preparation}) {
+                bool rejected = false;
+                try {
+                    (void)android_candidate_overlay_scratch_bytes(*strict_profile, audio_payload);
+                } catch (const VoyemuError &error) {
+                    rejected = std::string_view(error.what()).ends_with("scratch budget of 2 GiB");
+                }
+
+                check(rejected);
+            }
+
+            bool exceeds_x86_budget = false;
+            try {
+                (void)android_candidate_peak_extra_bytes(passion_x86, 3ULL << 30,
+                                                         budget_limit_payload + 4096);
+            } catch (const VoyemuError &error) {
+                exceeds_x86_budget =
+                        std::string_view(error.what()).ends_with("scratch budget of 2112 MiB");
+            }
+
+            check(exceeds_x86_budget);
             auto unaligned_x86 = x86;
             unaligned_x86["android"]["clean_base"]["logical_partitions"]["system"]["bytes"] =
                     x86_system->bytes - 1;
