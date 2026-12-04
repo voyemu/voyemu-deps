@@ -1,0 +1,285 @@
+{
+  "type": "native",
+  "minSdk": 30,
+  "abi": "arm64-v8a",
+  "outputType": "executable",
+  "output": "voyemu-audio-hal-service",
+  "guestLibs": [
+    "/system/lib64/libc++.so",
+    "/system/lib64/libcutils.so",
+    "/system/lib64/libbinder.so",
+    "/system/lib64/libhidlbase.so",
+    "/system/lib64/libutils.so",
+    "/system/lib64/liblog.so"
+  ],
+  "externalSources": {
+    "include/android/hidl/base/1.0/BnHwBase.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/out/soong/.intermediates/system/libhidl/transport/base/1.0/android.hidl.base@1.0_genc++_headers/gen/android/hidl/base/1.0/BnHwBase.h?format=TEXT",
+      "sha256": "9b38e89af33dff31bfa923dc51c8c32b554976fa90225f5111b483bec879480c"
+    },
+    "include/android/hidl/base/1.0/IBase.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/out/soong/.intermediates/system/libhidl/transport/base/1.0/android.hidl.base@1.0_genc++_headers/gen/android/hidl/base/1.0/IBase.h?format=TEXT",
+      "sha256": "0717087eed32d712a31c337bebf53da3ddf650c0183140a57cbad0e69cdaff80"
+    },
+    "include/android/hidl/base/1.0/IHwBase.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/out/soong/.intermediates/system/libhidl/transport/base/1.0/android.hidl.base@1.0_genc++_headers/gen/android/hidl/base/1.0/IHwBase.h?format=TEXT",
+      "sha256": "b0c01fbe8a382259e521dd20713785d17347f48b4aa727ef8a9c966dd6daa47b"
+    },
+    "include/android/hidl/base/1.0/hwtypes.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/out/soong/.intermediates/system/libhidl/transport/base/1.0/android.hidl.base@1.0_genc++_headers/gen/android/hidl/base/1.0/hwtypes.h?format=TEXT",
+      "sha256": "9afab3180b42afbd1a88f2f68fa3ae7c96de08af6e11e3703211047c6a1e88b5"
+    },
+    "include/android/hidl/base/1.0/types.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/out/soong/.intermediates/system/libhidl/transport/base/1.0/android.hidl.base@1.0_genc++_headers/gen/android/hidl/base/1.0/types.h?format=TEXT",
+      "sha256": "93cb25725b03778640e3f39e6bef49778be9d4f91c1cffc1a842cb39b7b0551e"
+    },
+    "include/android/log.h": {
+      "url": "https://android.googlesource.com/platform/system/core/+/348efca472d810d3152568913da41a081893a4e3/liblog/include/android/log.h?format=TEXT",
+      "sha256": "6136262451a694b095dc652188a8e2b8f05d4815924b16c3fc1cbb0d956a9ae1"
+    },
+    "include/aosp/audio-service.inc": {
+      "url": "https://android.googlesource.com/platform/hardware/interfaces/+/e7cb492bb835010b3d35496676200250b3b4697e/audio/common/all-versions/default/service/service.cpp?format=TEXT",
+      "sha256": "e4ac0c9037776bb858ebdeac9911c48f8a59d7de4f8fcb17541f38e7438f3d53"
+    },
+    "include/binder/IBinder.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/frameworks/native/libs/binder/include/binder/IBinder.h?format=TEXT",
+      "sha256": "138f372acf63a746f215cde7ccfa76d7073abed49442510d003871967fc5ef69"
+    },
+    "include/binder/ProcessState.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/frameworks/native/libs/binder/include/binder/ProcessState.h?format=TEXT",
+      "sha256": "1bb2dc7e86991135bf347d6247b35dd49490962b5569765f3407a92c5de21222"
+    },
+    "include/cutils/native_handle.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libcutils/include/cutils/native_handle.h?format=TEXT",
+      "sha256": "274d7252085f24c975191eb07f209166a78aa1d92d6a7a1f32a84b9b6ae4a42d"
+    },
+    "include/cutils/properties.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libcutils/include/cutils/properties.h?format=TEXT",
+      "sha256": "45f8c6c031e03214dc4dd2129c68fff29dfc784791cd94006fa0e7efc8698d7f"
+    },
+    "include/hidl/HidlBinderSupport.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhidl/transport/include/hidl/HidlBinderSupport.h?format=TEXT",
+      "sha256": "3999ad201af6ac46743ee1651ab5a1ae6b7088707a1f86671152f58815161ebc"
+    },
+    "include/hidl/HidlInternal.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhidl/base/include/hidl/HidlInternal.h?format=TEXT",
+      "sha256": "6fb33baf27ed8d1045c3ab1d42062ab72c1f5b994fe93d005ea768433bd607ac"
+    },
+    "include/hidl/HidlLazyUtils.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhidl/transport/include/hidl/HidlLazyUtils.h?format=TEXT",
+      "sha256": "9cf38daf752319af3d44733165b9c8d2a6a98670c95a620214f6dd66f0fb0ae5"
+    },
+    "include/hidl/HidlPassthroughSupport.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhidl/transport/include/hidl/HidlPassthroughSupport.h?format=TEXT",
+      "sha256": "45ab570377ab8af126f8fb7af94ea550c3fa36ac564ec343ffb18c7b3c96f031"
+    },
+    "include/hidl/HidlSupport.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhidl/base/include/hidl/HidlSupport.h?format=TEXT",
+      "sha256": "616855fcb210501b51ad3420885808252dbac587289216d81ebccf77fc6de086"
+    },
+    "include/hidl/HidlTransportSupport.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhidl/transport/include/hidl/HidlTransportSupport.h?format=TEXT",
+      "sha256": "b288bbaa56e5e0b99fbd7b8c808cd2fd5c3d2acc6582438e77fd7deb3bd85ee6"
+    },
+    "include/hidl/HidlTransportUtils.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhidl/transport/include/hidl/HidlTransportUtils.h?format=TEXT",
+      "sha256": "047b094fa155da0fde152ca914b2d61c32bee5bd037b6590f9ddd9aef68b57a4"
+    },
+    "include/hidl/LegacySupport.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhidl/transport/include/hidl/LegacySupport.h?format=TEXT",
+      "sha256": "d43c4eaa25d8aa4fda30d0ea75c2194d04693de01671286b67b0f6976f86ad51"
+    },
+    "include/hidl/MQDescriptor.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhidl/base/include/hidl/MQDescriptor.h?format=TEXT",
+      "sha256": "df8678027a7e053bd1c5a2fa4d22efa0f0a0a2a0ad0d0dcb8152eadce704ecc2"
+    },
+    "include/hidl/ServiceManagement.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhidl/transport/include/hidl/ServiceManagement.h?format=TEXT",
+      "sha256": "86da573bd2b41b41e64218f04e663c5f54d809b5b3e0590e5019054137dca7ba"
+    },
+    "include/hidl/Status.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhidl/base/include/hidl/Status.h?format=TEXT",
+      "sha256": "e0b83b68ddec6919d80a9fc1504faf19efc7885726289d402e86e0fa8803b97a"
+    },
+    "include/hwbinder/Binder.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhwbinder/include/hwbinder/Binder.h?format=TEXT",
+      "sha256": "2245ae07bc7e301d13f2333e983b3e2e822d8c4d0140a08dfa0935954303e70c"
+    },
+    "include/hwbinder/IBinder.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhwbinder/include/hwbinder/IBinder.h?format=TEXT",
+      "sha256": "343f3a76c4b4f7a6106f7e21244bb698ae2e1589b4ca6cd84964f91ecc0e5b5b"
+    },
+    "include/hwbinder/IInterface.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhwbinder/include/hwbinder/IInterface.h?format=TEXT",
+      "sha256": "ab99511ad1046ec13371d2fec15fff8c38ca6697366749c557a28d723aa08536"
+    },
+    "include/hwbinder/Parcel.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhwbinder/include/hwbinder/Parcel.h?format=TEXT",
+      "sha256": "350d27c561470e89df5a50b960a49316841f9f56f7790f61171f44d062724dc6"
+    },
+    "include/hwbinder/ProcessState.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/libhwbinder/include/hwbinder/ProcessState.h?format=TEXT",
+      "sha256": "2fb702a1911805c58da68289a2af11cbebb3d6a55efaa44c2f00eb1d9e03c9ff"
+    },
+    "include/log/log.h": {
+      "url": "https://android.googlesource.com/platform/system/core/+/348efca472d810d3152568913da41a081893a4e3/liblog/include/log/log.h?format=TEXT",
+      "sha256": "bd8e78e088910dea97ca51ad8193db1d642da4168808ec299be71299aea82234"
+    },
+    "include/log/log_id.h": {
+      "url": "https://android.googlesource.com/platform/system/core/+/348efca472d810d3152568913da41a081893a4e3/liblog/include/log/log_id.h?format=TEXT",
+      "sha256": "c9497213aed22bee6ffef2deee0259bd765b1aaa61f165a47f6117303fd00301"
+    },
+    "include/log/log_main.h": {
+      "url": "https://android.googlesource.com/platform/system/core/+/348efca472d810d3152568913da41a081893a4e3/liblog/include/log/log_main.h?format=TEXT",
+      "sha256": "87e6cd1f5771f627fa1a1efb121e9f79623e6ad50f85018d76b2b93604ec8a98"
+    },
+    "include/log/log_radio.h": {
+      "url": "https://android.googlesource.com/platform/system/core/+/348efca472d810d3152568913da41a081893a4e3/liblog/include/log/log_radio.h?format=TEXT",
+      "sha256": "4cb49268ef1a657377d5e0bb55c325dab2ee80a686d84b6b57afa71ee4d1cecc"
+    },
+    "include/log/log_read.h": {
+      "url": "https://android.googlesource.com/platform/system/core/+/348efca472d810d3152568913da41a081893a4e3/liblog/include/log/log_read.h?format=TEXT",
+      "sha256": "933e55e32c3ef55d1cb2ccf740506a092a8200e69310d73556455e93d46d8053"
+    },
+    "include/log/log_safetynet.h": {
+      "url": "https://android.googlesource.com/platform/system/core/+/348efca472d810d3152568913da41a081893a4e3/liblog/include/log/log_safetynet.h?format=TEXT",
+      "sha256": "8e6756ce54e47c8882d24ae784674574a525ec495f67aad52717c6d08dc0b382"
+    },
+    "include/log/log_system.h": {
+      "url": "https://android.googlesource.com/platform/system/core/+/348efca472d810d3152568913da41a081893a4e3/liblog/include/log/log_system.h?format=TEXT",
+      "sha256": "2544affd0297a771a2fd318b3cc11e9907c0797053cb0e1d1e121797470b7e61"
+    },
+    "include/log/log_time.h": {
+      "url": "https://android.googlesource.com/platform/system/core/+/348efca472d810d3152568913da41a081893a4e3/liblog/include/log/log_time.h?format=TEXT",
+      "sha256": "102407513bafeac34f6f2fa4268064cb2a93c180efb12c7156d0fe6c8cb6586c"
+    },
+    "include/system/graphics-base-v1.0.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libsystem/include/system/graphics-base-v1.0.h?format=TEXT",
+      "sha256": "1950723d8660b2c00cf5685f51031e79af0814ad4c00b94ef48caf4af3646d1f"
+    },
+    "include/system/graphics-base-v1.1.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libsystem/include/system/graphics-base-v1.1.h?format=TEXT",
+      "sha256": "8e22bfdc66a7ec548e972238b53e827574303ea3c066a7cd4e9708159b5b6d39"
+    },
+    "include/system/graphics-base-v1.2.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libsystem/include/system/graphics-base-v1.2.h?format=TEXT",
+      "sha256": "1c22b50c060d6e9709b1e68ffc0d4a5d309166d640620f3f21ddc12d62a5c226"
+    },
+    "include/system/graphics-base.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libsystem/include/system/graphics-base.h?format=TEXT",
+      "sha256": "58dadf516c74c48ebf0ca652f5eb5fb15a0f432fe7b4d18888bf36b42444fa4a"
+    },
+    "include/system/graphics-sw.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libsystem/include/system/graphics-sw.h?format=TEXT",
+      "sha256": "957e089937f69aee425c4a2de7995ab42bfbee606567963af625fa429e7f5497"
+    },
+    "include/system/graphics.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libsystem/include/system/graphics.h?format=TEXT",
+      "sha256": "a0079cf6d4a628b7beaf9c49ec4fb80f1df8e416d02c973d147a4013a3823a47"
+    },
+    "include/system/thread_defs.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libsystem/include/system/thread_defs.h?format=TEXT",
+      "sha256": "61bfca4ee0e3c9bc6515a973d7f9a71a4f1712eb3d09f72053fbcdb52713c2e1"
+    },
+    "include/utils/AndroidThreads.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/AndroidThreads.h?format=TEXT",
+      "sha256": "684561d203a63d3825a7a881d8c29cc63108e85e63aaca8b53e4c412b0098f78"
+    },
+    "include/utils/Compat.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/Compat.h?format=TEXT",
+      "sha256": "8dbe55183ab35f361d5119467033d3e4a960bceafecb5ed310632dccf5fa85a1"
+    },
+    "include/utils/Condition.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/Condition.h?format=TEXT",
+      "sha256": "277962fe2496381c9a6071f0a20faa5beacc0929ee0ef855fdaf6da84df87ff6"
+    },
+    "include/utils/Endian.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/Endian.h?format=TEXT",
+      "sha256": "7d8249ec3b5c3f8f2a158f746602bdf521b85dba9b9fe3bb13f4bf01ef691f16"
+    },
+    "include/utils/Errors.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/Errors.h?format=TEXT",
+      "sha256": "e6d281e4dd6649a66f4d5d06b3adcd0d750b3c5b4fb7be980ce04ca0696f09e0"
+    },
+    "include/utils/KeyedVector.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/KeyedVector.h?format=TEXT",
+      "sha256": "d56f4da22ed0d85a32192c265d5b5fd96b185e8cb2c3c2a0f580a5792d0f35bf"
+    },
+    "include/utils/LightRefBase.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/LightRefBase.h?format=TEXT",
+      "sha256": "90c1d274ad46f21a188f0365638cf19aec9bce74eb72644cba61c2f5ef02f0bf"
+    },
+    "include/utils/Log.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/Log.h?format=TEXT",
+      "sha256": "74f0f6c731593ec8c2bcd05e71c74372b469236977136af113ac8a15bdfbf939"
+    },
+    "include/utils/Mutex.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/Mutex.h?format=TEXT",
+      "sha256": "f1e0cb4a0068c6b12caa0aa412897f4bad4e6a990c8caad93bca3af7b721dc65"
+    },
+    "include/utils/NativeHandle.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/NativeHandle.h?format=TEXT",
+      "sha256": "60b2408ecaf07b42564e856045a8eeea1b59f4844711350fdb6c9738613d2e7c"
+    },
+    "include/utils/RWLock.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/RWLock.h?format=TEXT",
+      "sha256": "7819fc00e5c5ccd16507d87663f635d1700cddc1fdda591728da7582c2a1d988"
+    },
+    "include/utils/RefBase.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/RefBase.h?format=TEXT",
+      "sha256": "fbf54dba1ed5285b912d3671e8b4ede6e8f4a251069bbd72f14bac97c4e16d60"
+    },
+    "include/utils/SortedVector.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/SortedVector.h?format=TEXT",
+      "sha256": "31c23ef164a4215aacfa3b76cfcc0cef8b327cf3464d222ecf4864b1e07e64df"
+    },
+    "include/utils/String16.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/String16.h?format=TEXT",
+      "sha256": "90968662416a9007daeeb2f2d0f9ac52fa2eccff6f8e618e3f66dc0c51010c01"
+    },
+    "include/utils/String8.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/String8.h?format=TEXT",
+      "sha256": "744d464b8d6763cb9e73926707b07364b90aa21efa85ac0bcb72c47281621836"
+    },
+    "include/utils/StrongPointer.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/StrongPointer.h?format=TEXT",
+      "sha256": "accf0fded83a74268dea226773c79d48d833cbd8e11563aa15ebbea33a5ab4e8"
+    },
+    "include/utils/Thread.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/Thread.h?format=TEXT",
+      "sha256": "1f8b56e2f348748bfe1d422522a27c230584a9745f40f557f91a164d96c3f69d"
+    },
+    "include/utils/ThreadDefs.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/ThreadDefs.h?format=TEXT",
+      "sha256": "a79d24c4b914966236fb95bd97ea360d9fff75dbc28e0c6b0753abab1d1956ea"
+    },
+    "include/utils/Timers.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/Timers.h?format=TEXT",
+      "sha256": "2bb6416ee7ca1ad5ec2f8abc11b9b18b4c1432e5ea0e2de6e8a7fa712a97688e"
+    },
+    "include/utils/TypeHelpers.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/TypeHelpers.h?format=TEXT",
+      "sha256": "c5ba6abcc6df8ab3fe2531d7da7e185a0f1627920159294f475cc2d6c5998057"
+    },
+    "include/utils/Unicode.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/Unicode.h?format=TEXT",
+      "sha256": "6782d29460b98f8c52dae83665185bb43e813752dbad15402153876dd64d8a2a"
+    },
+    "include/utils/Vector.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/Vector.h?format=TEXT",
+      "sha256": "8c6b5b8e2ef11762f58fbe32620468b413f344f04b0baf763ed6172974e751a8"
+    },
+    "include/utils/VectorImpl.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/VectorImpl.h?format=TEXT",
+      "sha256": "2c0d7bff0eb9e8aee019ec5c2a939951200104068ece641485014f0c5f4c2bf2"
+    },
+    "include/utils/misc.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/misc.h?format=TEXT",
+      "sha256": "aed1fcf2ac76073e219c09a3b5919bc253b7b7d656cf0c57eb62154b44a7e0b7"
+    },
+    "include/utils/threads.h": {
+      "url": "https://android.googlesource.com/platform/prebuilts/vndk/v30/+/68f677b4f959ebacdc4a4bc0d16d302b6c9de4d9/arm64/include/system/core/libutils/include/utils/threads.h?format=TEXT",
+      "sha256": "5041ef681318648bbe35dee6c703823a693270c104f3592a9ce7bdcb956dfbeb"
+    }
+  }
+}

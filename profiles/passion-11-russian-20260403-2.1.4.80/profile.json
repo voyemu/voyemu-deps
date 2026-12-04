@@ -194,7 +194,8 @@
           }
         },
         "components": {
-          "caremu-audio": null
+          "caremu-audio": null,
+          "caremu-audio-service": null
         },
         "install": [
           {
@@ -411,7 +412,8 @@
           }
         },
         "removeInstall": [
-          "component:caremu-audio"
+          "component:caremu-audio",
+          "component:caremu-audio-service"
         ]
       },
       "emulator": {
@@ -3103,7 +3105,8 @@
     "view-observation": "components/view-observation",
     "statusbar-overlay": "components/statusbar-overlay",
     "hab-socket": "components/hab-socket",
-    "caremu-audio": "components/caremu-audio"
+    "caremu-audio": "components/caremu-audio",
+    "caremu-audio-service": "components/caremu-audio-service"
   },
   "patches": {
     "LY_CoreService": {
@@ -4353,6 +4356,12 @@
       "type": "file",
       "target": "/vendor/lib64/hw/audio.primary.default.so",
       "mode": "0644"
+    },
+    {
+      "artifact": "component:caremu-audio-service",
+      "type": "file",
+      "target": "/vendor/bin/hw/android.hardware.audio.service.ranchu",
+      "mode": "0755"
     }
   ],
   "configure": {

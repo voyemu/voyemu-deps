@@ -778,6 +778,14 @@ int main(int argc, char **argv) {
                               Json{{"asset", "p-own-x86_64-libown.so"}, {"sha256", x86_sha}} &&
                       std::filesystem::exists(root / "targeted-export/p-own-x86_64-libown.so"),
               "public native assets include each output ABI of the build targets");
+        const auto catalog_path = root / "profiles/p/profile.json";
+        auto catalog = read_private_json(catalog_path);
+        catalog["targets"]["x86"]["recipe"]["components"]["own"] = nullptr;
+        write_private_json(catalog_path, catalog);
+        const auto arm_only = build_native_component_recipe(root, compiler, pin,
+                                                            root / "arm-only-export", true);
+        check(arm_only.size() == 1 && arm_only.contains("p/own"),
+              "public native assets skip components removed by the selected target recipe");
         std::cout
                 << "native component recipe, output confinement, materialization and guest library guards passed\n";
 

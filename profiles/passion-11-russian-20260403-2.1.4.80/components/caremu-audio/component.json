@@ -4,13 +4,13 @@
   "abi": "arm64-v8a",
   "output": "libvoyemu_caremu.so",
   "libs": [
-    "log",
     "dl",
     "m"
   ],
   "guestLibs": [
     "/system/lib64/libcutils.so",
-    "/system/lib64/libtinyalsa.so"
+    "/system/lib64/libtinyalsa.so",
+    "/system/lib64/liblog.so"
   ],
   "externalSources": {
     "src/audio_hw.c": {

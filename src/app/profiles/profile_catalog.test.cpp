@@ -1079,7 +1079,9 @@ int main(int argc, char **argv) {
 
         check(installed(arm_passion, "component:caremu-audio") == 1 &&
                       !arm_passion.at("original").contains("audio-platform-0") &&
+                      installed(arm_passion, "component:caremu-audio-service") == 1 &&
                       installed(audio_passion, "component:caremu-audio") == 0 &&
+                      installed(audio_passion, "component:caremu-audio-service") == 0 &&
                       audio_passion.at("original").contains("audio-platform-0"),
               "only the guest audio driver inputs differ by ABI");
         check(passion.at("schema") == 1 && passion.at("id") == passion_id &&
@@ -1103,8 +1105,9 @@ int main(int argc, char **argv) {
                                    {"statusbar-overlay", "components/statusbar-overlay"},
                                    {"car-availability", "components/car-availability"},
                                    {"hab-socket", "components/hab-socket"},
-                                   {"caremu-audio", "components/caremu-audio"}} &&
-                      passion.at("patches").size() == 22 && passion.at("install").size() == 176,
+                                   {"caremu-audio", "components/caremu-audio"},
+                                   {"caremu-audio-service", "components/caremu-audio-service"}} &&
+                      passion.at("patches").size() == 22 && passion.at("install").size() == 177,
               "H53 shared graph requires its named compatibility and display "
               "adapters");
         const auto &passion_install = passion.at("install");
