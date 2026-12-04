@@ -1,6 +1,7 @@
 #include "fetch.hpp"
 #include "archive_fixture.hpp"
 #include "deps.hpp"
+#include "ext4_fixture.hpp"
 #include "fetch_internal.hpp"
 #include "fetch_segmented.hpp"
 #include "os/https.hpp"
@@ -147,14 +148,28 @@ static void flat_owner_payload(const std::filesystem::path &project) {
             std::filesystem::remove_all(path);
         }
     } cleanup{root};
-    const auto system = filesystem_fixture(), vendor = filesystem_fixture(true);
+    const std::map<std::string, std::string> system_files = {
+            {"/system/own", "native"},
+            {"/system/priv-app/CarService/CarService.apk", "car service"},
+            {"/system/priv-app/MegaConfig/MegaConfig.apk", "mega config"},
+            {"/system/etc/permissions/com.android.car.xml", "car permissions"},
+            {"/system/etc/default-permissions/default-car-permissions.xml", "defaults"},
+            {"/system/etc/vintf/manifest/carwatchdogd.xml", "watchdog"}};
+    const std::map<std::string, std::string> vendor_files = {
+            {"/app/LY_Multimedia/LY_Multimedia.apk", "music"},
+            {"/etc/car_audio_configuration_a2b.xml", "audio zones"},
+            {"/etc/car_audio_context_usage_config.xml", "contexts"},
+            {"/etc/car_audio_duck_config.xml", "ducking"}};
+    const auto system = ext4_fixture::build(system_files),
+               vendor = ext4_fixture::build(vendor_files);
     const auto first = system.substr(1024, 3072), second = system.substr(4096);
     const auto tgz = root / "owner.tgz", zip = root / "owner.zip";
     archive_fixture(tgz,
                     {{"otaPack/system_1.img", first},
                      {"otaPack/system_2.img", second},
                      {"otaPack/vendor_1.img", vendor},
-                     {"otaPack/role.img", "raw"}},
+                     {"otaPack/role.img", "raw"},
+                     {"otaPack/tz.mbn", "trustzone fixture"}},
                     false);
     archive_fixture(zip, {{"update.tgz", contents(tgz)}}, true);
     const auto pin = [](const std::string &member, const std::string &data, unsigned offset) {
@@ -166,6 +181,7 @@ static void flat_owner_payload(const std::filesystem::path &project) {
     const Json definition = {
             {"schema", 1},
             {"platform", "passion"},
+            {"board", "8155"},
             {"android", {{"package", "system-images;android-30;default;arm64-v8a"}}},
             {"original",
              {{"own",
@@ -226,9 +242,10 @@ static void flat_owner_payload(const std::filesystem::path &project) {
     write_member("system_2.img", second);
     write_member("vendor_1.img", vendor);
     write_member("role.img", "raw");
+    write_member("tz.mbn", "trustzone fixture");
     write_member("manifest.json", "{}");
 
-    for (const auto *id : {"archive-owner", "flat-owner", "flat-reject"}) {
+    for (const auto *id : {"archive-owner", "flat-owner", "flat-legacy", "flat-reject"}) {
         write_private_json(root / "profiles" / id / "profile.json", definition);
         write_private_json(root / "profiles" / id / "profile-qnx.json", qnx);
     }
@@ -280,6 +297,107 @@ static void flat_owner_payload(const std::filesystem::path &project) {
     reject("flat-owner", "FETCH_PIN:");
     check(sha256_file(flat_destination / "owner-inputs.json") == owner_pin,
           "cached flat import rechecks the source and preserves the retained receipt on failure");
+    write_member("vendor_1.img", vendor);
+
+    auto extended = definition;
+
+    for (const auto &[name, path] : std::map<std::string, std::string>{
+                 {"AudioCarService", "/system/priv-app/CarService/CarService.apk"},
+                 {"AudioMegaConfig", "/system/priv-app/MegaConfig/MegaConfig.apk"},
+                 {"audio-com-android-car", "/system/etc/permissions/com.android.car.xml"},
+                 {"audio-default-car-permissions",
+                  "/system/etc/default-permissions/default-car-permissions.xml"},
+                 {"audio-watchdog-manifest", "/system/etc/vintf/manifest/carwatchdogd.xml"},
+                 {"audio-config-car-audio-configuration-a2b",
+                  "/vendor/etc/car_audio_configuration_a2b.xml"},
+                 {"audio-config-car-audio-context-usage-config",
+                  "/vendor/etc/car_audio_context_usage_config.xml"},
+                 {"audio-config-car-audio-duck-config", "/vendor/etc/car_audio_duck_config.xml"}}) {
+        const bool vendor_role = path.starts_with("/vendor/");
+        const auto &data = vendor_role ? vendor_files.at(path.substr(7)) : system_files.at(path);
+        auto source = Json{{"path", path}};
+
+        if (name == "AudioCarService" || name == "AudioMegaConfig") {
+            source = {
+                    {"package", name == "AudioCarService" ? "com.android.car" : "com.mega.config"}};
+        }
+
+        extended["original"][name] = {
+                {"file", "car-audio/" + std::filesystem::path(path).filename().string()},
+                {"sha256", sha256_bytes(data)},
+                {"bytes", data.size()},
+                {"source", source},
+                {"acquisition", {{"path", path}, {"image", vendor_role ? "vendor" : "system"}}}};
+    }
+
+    const auto profile_path = root / "profiles/flat-owner/profile.json";
+    const auto ext4_path = flat_destination / "ext4-extraction.json";
+    const auto originals = flat_destination / "originals";
+    const auto previous_extraction = sha256_file(ext4_path);
+    const auto old_system = cache_file_identity(originals / "own.jar");
+    const auto old_vendor = cache_file_identity(originals / "LY_Multimedia.apk");
+    const auto old_qnx = cache_file_identity(flat_destination / "qnx/role.img");
+    const auto normal_path = flat_destination / "native-inputs.json";
+    write_private_json(normal_path, {{"profile", "flat-owner"},
+                                     {"native", true},
+                                     {"frame_verified", false},
+                                     {"owner_inputs_sha256", owner_pin}});
+    const auto previous_normal = sha256_file(normal_path);
+    auto foreign_change = extended;
+    foreign_change["original"]["own"]["file"] = "changed.jar";
+    write_private_json(profile_path, foreign_change);
+    reject("flat-owner", "FETCH_UPDATE:");
+    check(sha256_file(flat_destination / "owner-inputs.json") == owner_pin &&
+                  sha256_file(ext4_path) == previous_extraction &&
+                  sha256_file(normal_path) == previous_normal &&
+                  !std::filesystem::exists(originals / "car-audio"),
+          "an audio extension cannot replace an existing retained original");
+
+    write_private_json(profile_path, extended);
+    const auto migrated = import_owner_profile_inputs(root, "flat-owner", flat, 0);
+    const auto extraction = read_private_json(ext4_path);
+    const auto normal = read_private_json(normal_path);
+    check(migrated.at("extended") == true &&
+                  migrated.at("extension").at("kind") == "PassionCarAudio" &&
+                  migrated.at("originals").at("files").size() == 10 &&
+                  normal.at("originals").at("files") == 10 &&
+                  normal.at("owner_inputs_sha256") ==
+                          sha256_file(flat_destination / "owner-inputs.json") &&
+                  extraction.at("files").size() == 10 &&
+                  extraction.at("vendor").at("files").size() == 4 &&
+                  contents(originals / "car-audio/CarService.apk") == "car service" &&
+                  contents(originals / "car-audio/car_audio_configuration_a2b.xml") ==
+                          "audio zones",
+          "audio migration combines system and vendor receipts and publishes their originals");
+    check(cache_file_identity(originals / "own.jar") == old_system &&
+                  cache_file_identity(originals / "LY_Multimedia.apk") == old_vendor &&
+                  cache_file_identity(flat_destination / "qnx/role.img") == old_qnx &&
+                  import_owner_profile_inputs(root, "flat-owner", flat, 0).at("cached") == true,
+          "audio migration retains existing files and supports retry");
+
+    const auto legacy = root / ".local/profiles/flat-legacy";
+    const auto legacy_profile = root / "profiles/flat-legacy";
+    const auto old_legacy = import_owner_profile_inputs(root, "flat-legacy", flat, 0);
+    const auto legacy_qnx_id = cache_file_identity(legacy / "qnx/role.img");
+    const std::string trustzone = "trustzone fixture";
+    auto extended_qnx = qnx;
+    extended_qnx["originals"]["tz.mbn"] = {
+            {"file", "tz.mbn"},
+            {"bytes", trustzone.size()},
+            {"sha256", sha256_bytes(trustzone)},
+            {"acquisition", {{"kind", "raw-tar-member"}, {"member", "otaPack/tz.mbn"}}}};
+    extended["acquisition"]["qnxOriginals"].push_back("tz.mbn");
+    write_private_json(legacy_profile / "profile.json", extended);
+    write_private_json(legacy_profile / "profile-qnx.json", extended_qnx);
+    const auto migrated_legacy = import_owner_profile_inputs(root, "flat-legacy", flat, 0);
+    check(migrated_legacy.at("extended") == true &&
+                  migrated_legacy.at("extension").at("previous_acquisition_sha256") ==
+                          old_legacy.at("acquisition_sha256") &&
+                  migrated_legacy.at("qnx").at("files").size() == 2 &&
+                  cache_file_identity(legacy / "qnx/role.img") == legacy_qnx_id &&
+                  contents(legacy / "qnx/tz.mbn") == trustzone &&
+                  import_owner_profile_inputs(root, "flat-legacy", flat, 0).at("cached") == true,
+          "the exact older QNX cache gains the new TrustZone member with its eight audio originals");
 }
 
 #ifdef __APPLE__

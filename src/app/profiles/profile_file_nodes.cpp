@@ -196,6 +196,7 @@ ProfileFileNodes plan_profile_file_nodes(const std::filesystem::path &root,
             build_target));
     const auto directory = authoring_directory(root, profile);
     const bool rooted_observer = qinggan11_ui_observer_policy_requested(definition);
+    const bool car_audio = passion_car_audio_requested(definition);
 
     if (native_base_api(definition.at("android")) == 30) {
         const bool passion = record_declares(definition, ProfilePlatform::passion,
@@ -264,12 +265,16 @@ ProfileFileNodes plan_profile_file_nodes(const std::filesystem::path &root,
             const bool observer_node = rooted_observer && (name == "can-early-policy-api30" ||
                                                            name == "selinux-hash-api30");
 
-            if (observer_node) {
+            if (passion || observer_node) {
                 const auto recipe = Json::parse(step_bytes);
+                const auto baseline = std::ranges::find(passion_api30_file_recipes, name,
+                                                        &Api30FileRecipe::id);
+                const auto step_pin = car_audio && baseline != passion_api30_file_recipes.end()
+                                              ? baseline->output_sha256
+                                              : spec.output_sha256;
                 need(recipe.at("schema") == 1 && recipe.at("api") == 30 &&
-                             recipe.at("native") == true &&
-                             recipe.at("output_sha256") == spec.output_sha256,
-                     "rooted UI observer recipe output pin differs");
+                             recipe.at("native") == true && recipe.at("output_sha256") == step_pin,
+                     "API30 recipe output pin differs");
             }
 
             const auto input = read(system / member, 4ULL << 20);
@@ -297,6 +302,7 @@ ProfileFileNodes plan_profile_file_nodes(const std::filesystem::path &root,
                                   std::string(spec.output_sha256)};
             patch.original_navi = original_navi_requested(definition);
             patch.ui_observer_root_accessibility = observer_node;
+            patch.passion_car_audio = car_audio;
 
             if (bounded) {
                 auto donor = [&](const char *role, const char *file) {

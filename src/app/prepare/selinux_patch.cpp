@@ -2,6 +2,7 @@
 #include "error.hpp"
 #include "portable_runtime.hpp"
 #include "process.hpp"
+#include <algorithm>
 #include <array>
 #include <regex>
 #include <set>
@@ -967,17 +968,18 @@ constexpr std::string_view passion_oem_file_contexts =
 } // namespace
 
 std::string apply_passion_selinux_patch(ProfileScope scope, unsigned api, std::string_view id,
-                                        std::string_view input) {
+                                        std::string_view input, bool car_audio,
+                                        std::string_view output_pin) {
     if (scope != passion_scope || api != 30) {
         throw VoyemuError("SELINUX_PATCH_PROFILE", "exact Passion API30 profile required");
     }
 
-    std::string_view source_pin, output_pin, addition;
+    const auto input_sha = sha256_bytes(input);
+    std::string_view source_pin, addition;
     std::string domains;
 
     if (id == "services") {
         source_pin = "f6d5316e443b6830d5331e6586cc0fc1df2ea8a59853ae3b0870945990145a17";
-        output_pin = "0c41938bfd24998590d71d1f6dffca838f35262fffbb0f16ce4e859b79cb86f5";
         domains = "; voyemu Passion OEM vendor domains\n";
 
         for (const auto line : passion_oem_domains) {
@@ -989,30 +991,27 @@ std::string apply_passion_selinux_patch(ProfileScope scope, unsigned api, std::s
                 "\n; voyemu Passion API30 services\n(type voyemu_car_service)\n(roletype object_r voyemu_car_service)\n(type voyemu_nexus_service)\n(roletype object_r voyemu_nexus_service)\n(type voyemu_mega_car_service)\n(roletype object_r voyemu_mega_car_service)\n(typeattributeset service_manager_type (voyemu_car_service voyemu_nexus_service voyemu_mega_car_service))\n(allow system_app voyemu_car_service (service_manager (add find)))\n(allow platform_app voyemu_car_service (service_manager (find)))\n(allow system_app voyemu_nexus_service (service_manager (add find)))\n(allow platform_app voyemu_nexus_service (service_manager (find)))\n(allow system_app voyemu_mega_car_service (service_manager (add find)))\n(allow platform_app voyemu_mega_car_service (service_manager (find)))\n; voyemu Passion API30 message center over the Voyemu libuhab\n(allow message_center_default self (tcp_socket (create connect read write getattr setopt getopt shutdown)))\n(allow message_center_default port (tcp_socket (name_connect)))\n(allow system_app hwservicemanager (binder (call transfer)))\n(allow hwservicemanager system_app (binder (call transfer)))\n(allow hwservicemanager system_app (dir (search)))\n(allow hwservicemanager system_app (file (read map open)))\n(allow hwservicemanager system_app (process (getattr)))\n(allow system_app hwservicemanager_prop (file (read getattr map open)))\n(allow system_app hidl_manager_hwservice (hwservice_manager (find)))\n";
     } else if (id == "service-contexts") {
         source_pin = "e4a9f3406dc9c3ff5a03c4b478941e02bede17ee95798bdbce1a31cc33f40959";
-        output_pin = "bcca24e892c3d9299152d2ab731e54608e8aed3146146e8aa34f3cc9e3254f7e";
         addition =
                 "car_service u:object_r:voyemu_car_service:s0\ncom.mega.NexusService u:object_r:voyemu_nexus_service:s0\ncom.mega.car.CarService u:object_r:voyemu_mega_car_service:s0\n";
     } else if (id == "file-contexts") {
         source_pin = "cf0a4db0a9962781c83e6d1430c23276ebd406c404a54ab2226a1dfa4ac2844c";
-        output_pin = "cb664e130cc34ce76f3805fafaf1e43389a487d991e1981d54978a0c5bbb737f";
         addition = passion_oem_file_contexts;
     } else if (id == "property-contexts") {
         source_pin = "a49213f01ea1f8ec19b41311116bc9324c682af1482297e4bbbc05265dfd623e";
-        output_pin = "d6b314b5d29155a91a163755551f4a5be6fec6643c2aeeded7fc758075ed568b";
         addition = "boot.car_service_created u:object_r:system_prop:s0 exact bool\n";
     } else if (id == "hwservice-contexts") {
         source_pin = "8b4e2ffcb1a9f8e56423961a561534dd56f9f6b35d26fc0be2b8492e86797c2e";
-        output_pin = "2b2ebe82d3b754dc9a00d50de124d7c07ca7c847db91e918d8e1e08778d7ce19";
         addition = "vendor.mega.message_center::IMessageCenter "
                    "u:object_r:message_center_hwservice:s0\n";
     } else if (id == "policy-hash") {
-        source_pin = "e65cd3a68482aee7da2d8adc51010e4c27431ea0c39043dbbb7927daea14eb24";
-        output_pin = "bcca148387555f31068c9a273c764bc8a8da34da3056d789c73e5622f6a4919c";
+        // The file graph already verifies the selected CIL and its mapping.
+        source_pin = car_audio ? std::string_view(input_sha)
+                               : "9a666d2c89e4adbe1d3e46d126ec1c32be94e708150c0e7937d1395b604eaef7";
     } else {
         throw VoyemuError("SELINUX_PATCH_NOT_FOUND", "unsupported Passion policy recipe");
     }
 
-    if (sha256_bytes(input) != source_pin) {
+    if (input_sha != source_pin) {
         throw VoyemuError(
                 "SELINUX_PATCH_MISMATCH",
                 "exact Passion cleanbase policy/context or patched CIL plus mapping required");
@@ -1021,7 +1020,7 @@ std::string apply_passion_selinux_patch(ProfileScope scope, unsigned api, std::s
     auto output = id == "policy-hash" ? std::string(source_pin) + "\n"
                                       : std::string(input) + std::string(addition) + domains;
 
-    if (id == "services") {
+    if (car_audio && id == "services") {
         output +=
                 R"VOYEMU_CIL(; API30 P54 already declares both HAL server domains, their platform HIDL contexts,
 ; system_app as halclientdomain, and the existing voyemu_car_service Binder label.
@@ -1101,24 +1100,26 @@ std::string apply_passion_selinux_patch(ProfileScope scope, unsigned api, std::s
 (allow hal_bluetooth_sim voyemu_rootcanal_hci_port (tcp_socket (name_bind)))
 (allow adbd voyemu_rootcanal_hci_port (tcp_socket (name_connect)))
 )VOYEMU_CIL";
-    } else if (id == "file-contexts") {
-        output += R"VOYEMU_CIL(/system/bin/carwatchdogd -- u:object_r:carwatchdogd_exec:s0
+    } else if (car_audio && id == "file-contexts") {
+        output +=
+                R"VOYEMU_CIL(/system/bin/carwatchdogd -- u:object_r:carwatchdogd_exec:s0
 )VOYEMU_CIL";
-    } else if (id == "property-contexts") {
-        output += R"VOYEMU_CIL(boot.car_audio_service_ready u:object_r:system_prop:s0 exact bool
+    } else if (car_audio && id == "property-contexts") {
+        output +=
+                R"VOYEMU_CIL(boot.car_audio_service_ready u:object_r:system_prop:s0 exact bool
 ro.carwatchdog.boottime_collection_interval u:object_r:voyemu_carwatchdog_prop:s0 exact int
 ro.carwatchdog.periodic_collection_interval u:object_r:voyemu_carwatchdog_prop:s0 exact int
 ro.carwatchdog.top_n_stats_per_category u:object_r:voyemu_carwatchdog_prop:s0 exact int
 ro.carwatchdog.top_n_stats_per_subcategory u:object_r:voyemu_carwatchdog_prop:s0 exact int
 ro.carwatchdog.periodic_collection_buffer_size u:object_r:voyemu_carwatchdog_prop:s0 exact int
 )VOYEMU_CIL";
-    } else if (id == "service-contexts") {
+    } else if (car_audio && id == "service-contexts") {
         output +=
                 R"VOYEMU_CIL(android.automotive.watchdog.ICarWatchdog/default u:object_r:carwatchdogd_service:s0
 )VOYEMU_CIL";
     }
 
-    if (id == "services") {
+    if (car_audio && id == "services") {
         output +=
                 R"MEGACONFIG(; OEM MegaConfig provider is installed by SystemServer before Android starts CarService.
 (type mega_config_service)
@@ -1127,11 +1128,16 @@ ro.carwatchdog.periodic_collection_buffer_size u:object_r:voyemu_carwatchdog_pro
 (allow system_server mega_config_service (service_manager (add find)))
 (allow system_app mega_config_service (service_manager (find)))
 )MEGACONFIG";
-    } else if (id == "service-contexts") {
+    } else if (car_audio && id == "service-contexts") {
         output += "com.mega.ConfigService u:object_r:mega_config_service:s0\n";
     }
 
-    if (sha256_bytes(output) != output_pin) {
+    const auto &recipes = passion_api30_file_recipes;
+    const auto recipe = std::ranges::find(recipes, "passion-" + std::string(id),
+                                          &Api30FileRecipe::id);
+
+    if (recipe == recipes.end() ||
+        sha256_bytes(output) != (car_audio ? output_pin : recipe->output_sha256)) {
         throw VoyemuError("SELINUX_PATCH_MISMATCH", "Passion policy output differs");
     }
 

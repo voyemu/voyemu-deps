@@ -23,6 +23,7 @@
 #include "project_files.hpp"
 #include "qnx_link_interface.hpp"
 #include "quickboot.hpp"
+#include "sdk_companion.hpp"
 #include "toolchain_manifest.hpp"
 #include <algorithm>
 #include <fstream>
@@ -243,8 +244,9 @@ std::filesystem::path cached_native_android_inputs(const std::filesystem::path &
 }
 
 std::vector<std::string> native_profile_android_inputs(const std::filesystem::path &root,
-                                                       std::string_view name) {
-    const auto profile = profile_definition(root, name);
+                                                       std::string_view name,
+                                                       std::string_view target) {
+    const auto profile = profile_definition(root, name, target);
     std::set<std::string> paths;
 
     for (const auto &patch : profile.at("patches")) {
@@ -310,8 +312,9 @@ std::vector<std::string> native_profile_android_inputs(const std::filesystem::pa
     return {paths.begin(), paths.end()};
 }
 
-Json profile_patch_metadata(const std::filesystem::path &root, std::string_view name) {
-    const auto definition = profile_definition(root, name);
+Json profile_patch_metadata(const std::filesystem::path &root, std::string_view name,
+                            std::string_view target) {
+    const auto definition = profile_definition(root, name, target);
     Json result = Json::object();
     const auto directory = authoring_directory(root, name) / "patches";
 
@@ -382,8 +385,14 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
                           "resume policy");
     }
 
+    if (resolved != profile.end() && resolved->contains("companion") &&
+        helper_pin.value("sdkCompanionInputs", false) != true) {
+        throw VoyemuError("JAVA_HELPER_ASSET_MISSING",
+                          "the pinned Java helper cannot derive SDK companion inputs");
+    }
+
     const auto profile_pin = sha256_bytes(authoring_profile_bytes(root, name, target));
-    const auto logical = native_profile_android_inputs(root, name);
+    const auto logical = native_profile_android_inputs(root, name, target);
 
     ensure_private_directory(root / ".local/build");
     const auto lock =
@@ -395,9 +404,11 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
     }
 
     const auto dependencies = install_native_dependencies(root, offline);
-    const auto fetched = fetch_native_inputs(root, name, offline, "", 20ULL << 30, {}, target);
     const auto tools = ensure_java_preparation_tools(
             root, offline, android_candidate_reserve_bytes(profile, name));
+    prepare_sdk_companion(root, profile, tools.runtime, offline,
+                          android_candidate_reserve_bytes(profile, name));
+    const auto fetched = fetch_native_inputs(root, name, offline, "", 20ULL << 30, {}, target);
     ProfilePreparationArtifacts output;
     output.sdk = tools.sdk;
     const auto archive_pin = profile.at("android").at("sha256").get<std::string>();
@@ -518,7 +529,7 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
 
     ensure_private_directory(root / ".local/build/tmp");
     inputs.patch_data = root / ".local/build/tmp" / ("patch-data-" + random_token() + ".json");
-    write_private_json(inputs.patch_data, profile_patch_metadata(root, name));
+    write_private_json(inputs.patch_data, profile_patch_metadata(root, name, target));
     inputs.patch_data_sha256 = hash(inputs.patch_data, 4ULL << 20);
     inputs.tool_manifest_sha256 = project_file_sha256(root, "src/app/toolchain.json", 1 << 20);
     inputs.key = fetched.at("signing").at("key").at("file").get<std::string>();

@@ -5,6 +5,7 @@
 #include "passion_power_owner.hpp"
 #include "passion_prepared_guest.hpp"
 #include "process.hpp"
+#include "profile_identity.hpp"
 #include "quickboot.hpp"
 #include "zip_archive.hpp"
 #include <algorithm>
@@ -112,9 +113,12 @@ inline std::string passion_power_file(const std::filesystem::path &root,
 inline std::string passion_power_sdk_hook_pin(const Json &definition) {
     const auto &steps =
             definition.at("patches").at("passion-api30-secondary-navigation").at("steps");
+    const bool audio = passion_car_audio_requested(definition);
 
     if (std::find(steps.begin(), steps.end(), Json("passion-api30-startup-volume.json")) ==
         steps.end()) {
+        power_need(!audio, "automotive audio requires the composed SDK hook");
+
         return "96df9b766b226c67f138232e1716a7d372dd1adf4d691b5ae471f2c31deb83e7";
     }
 
@@ -123,12 +127,15 @@ inline std::string passion_power_sdk_hook_pin(const Json &definition) {
                          "passion-api30-display-power.json", "passion-api30-startup-volume.json"});
     auto with_audio = composed;
     with_audio.push_back("passion-api30-audio-render-mix.json");
-    power_need(steps == composed || steps == with_audio,
+    power_need(steps == (audio ? with_audio : composed),
                "exact composed navigation/power/startup-volume order required");
 
-    if (steps == with_audio &&
-        definition.at("android").at("package") == "system-images;android-30;default;x86_64") {
-        return "bd53930b4074ba5442a9f1c2d529be5dbdbc824a6e6e95ff2869aed9c449ab67";
+    if (audio) {
+        const auto pin =
+                definition.at("target").at("carAudio").at("sdkHookDexSha256").get<std::string>();
+        power_need(power_pin(pin), "car audio SDK hook digest required");
+
+        return pin;
     }
 
     return "b8d882888bd7575d78db9797a9b8f81e1897f786b0687d59ac79dffb40eba558";

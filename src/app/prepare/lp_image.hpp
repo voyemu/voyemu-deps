@@ -9,10 +9,16 @@ struct LpPartitionView {
     std::uint64_t offset = 0, bytes = 0, super_offset = 0, super_bytes = 0;
     std::string name, metadata_sha256;
 };
+enum class LpDeviceExtent {
+    equal_gpt,
+    padded_gpt,
+};
 // Strict immutable LP10.0, one physical device and one LINEAR extent per partition.
 // Returns a bounded view into the original pinned GPT image; never copies an image.
+// Read-only imports may opt into GPT padding beyond the LP block device.
 LpPartitionView read_lp_partition(const std::filesystem::path &image, const std::string &sha256,
-                                  std::string_view name = "system");
+                                  std::string_view name = "system",
+                                  LpDeviceExtent extent = LpDeviceExtent::equal_gpt);
 enum class LpScratchPlacement {
     within_super,
     grow_terminal_super,

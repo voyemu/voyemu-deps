@@ -1,6 +1,8 @@
 package com.voyemu.prepare;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** Exact native outputs accepted from the registered API30 clean base; no file transforms. */
 final class Api30NativeFiles {
@@ -102,17 +104,17 @@ final class Api30NativeFiles {
                             "passion-services",
                             "/system/etc/selinux/plat_sepolicy.cil",
                             "f6d5316e443b6830d5331e6586cc0fc1df2ea8a59853ae3b0870945990145a17",
-                            "0c41938bfd24998590d71d1f6dffca838f35262fffbb0f16ce4e859b79cb86f5"),
+                            "538c1d01b76918f891eb48f7e1d901f9227276ed2ab4711212844337294fe0e9"),
                     new Spec(
                             "passion-service-contexts",
                             "/system/etc/selinux/plat_service_contexts",
                             "e4a9f3406dc9c3ff5a03c4b478941e02bede17ee95798bdbce1a31cc33f40959",
-                            "bcca24e892c3d9299152d2ab731e54608e8aed3146146e8aa34f3cc9e3254f7e"),
+                            "25c66b18abdb1bf102f5012387d54336c12a67c80e4ab540b90fdb863c1b82b6"),
                     new Spec(
                             "passion-property-contexts",
                             "/system/etc/selinux/plat_property_contexts",
                             "a49213f01ea1f8ec19b41311116bc9324c682af1482297e4bbbc05265dfd623e",
-                            "d6b314b5d29155a91a163755551f4a5be6fec6643c2aeeded7fc758075ed568b"),
+                            "1f322fc1fdea910bee266cc00126d2e8429b82a4a283250f12655e5d49b83d2c"),
                     new Spec(
                             "passion-hwservice-contexts",
                             "/system/etc/selinux/plat_hwservice_contexts",
@@ -122,12 +124,53 @@ final class Api30NativeFiles {
                             "passion-file-contexts",
                             "/system/etc/selinux/plat_file_contexts",
                             "cf0a4db0a9962781c83e6d1430c23276ebd406c404a54ab2226a1dfa4ac2844c",
-                            "cb664e130cc34ce76f3805fafaf1e43389a487d991e1981d54978a0c5bbb737f"),
+                            "7666f90b4e59f6744335d9ea7fccfabf512a70d0911aef9d56533f13c876811e"),
                     new Spec(
                             "passion-policy-hash",
                             "/system/etc/selinux/plat_sepolicy_and_mapping.sha256",
                             "391829e0167f44415e54ba64692ad410b1398b16263869beb22e427130eae766",
-                            "bcca148387555f31068c9a273c764bc8a8da34da3056d789c73e5622f6a4919c"));
+                            "aa150c95b8e4f51d3c648273f1eb36d42d2aad9f7f3860e09648633484550bda"));
+
+    private static final Set<String> AUDIO_FILE_OUTPUTS =
+            Set.of(
+                    "passion-services",
+                    "passion-service-contexts",
+                    "passion-property-contexts",
+                    "passion-file-contexts",
+                    "passion-policy-hash");
+
+    private static List<Spec> carAudioSpecs(
+            ProfileRegistry.Profile profile, Map<?, ?> target, boolean audioPatch) {
+        Failure.require(
+                audioPatch
+                        && "passion".equals(profile.platform())
+                        && "8155".equals(profile.board())
+                        && "x86_64".equals(target.get("guestAbi"))
+                        && "sdk".equals(target.get("preparation"))
+                        && profile.data().get("android") instanceof Map<?, ?> android
+                        && "system-images;android-30;default;x86_64".equals(android.get("package")),
+                "PROFILE_TARGET",
+                "Automotive audio requires the x86 Passion SDK target",
+                2);
+        Object outputs =
+                target.get("carAudio") instanceof Map<?, ?> audio ? audio.get("fileOutputs") : null;
+
+        Failure.require(
+                outputs instanceof Map<?, ?> pins
+                        && pins.keySet().equals(AUDIO_FILE_OUTPUTS)
+                        && pins.values().stream()
+                                .allMatch(pin ->
+                                        pin instanceof String sha && sha.matches("[0-9a-f]{64}")),
+                "PROFILE_TARGET",
+                "Resolved automotive audio file output pins required",
+                2);
+        var pins = (Map<?, ?>) outputs;
+
+        return PASSION_SPECS.stream()
+                .map(spec ->
+                        pins.get(spec.id()) instanceof String pin ? withOutput(spec, pin) : spec)
+                .toList();
+    }
 
     /** Exact multi-step native recipe order mirrored with native_file_patch_steps. */
     static List<String> nodeSteps(String id) {
@@ -165,6 +208,15 @@ final class Api30NativeFiles {
     }
 
     static List<Spec> forProfile(ProfileRegistry.Profile profile) {
+        var target = profile.data().get("target") instanceof Map<?, ?> value ? value : Map.of();
+        boolean audioPatch =
+                profile.data().get("patches") instanceof Map<?, ?> patches
+                        && patches.containsKey("AudioCarService");
+
+        if (audioPatch || target.containsKey("carAudio")) {
+            return carAudioSpecs(profile, target, audioPatch);
+        }
+
         var selected = forPlatform(profile.data().get("platform"), profile.originalNavi());
 
         if (!(profile.data().get("features") instanceof java.util.Map<?, ?> features)

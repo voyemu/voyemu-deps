@@ -64,6 +64,24 @@ inline ProfileScope profile_scope(const Json &definition) {
     return {profile_platform(definition), profile_board(definition)};
 }
 
+// Only a resolved x86 SDK recipe can supply the OEM automotive audio service.
+inline bool passion_car_audio_requested(const Json &definition) {
+    if (!definition.value("patches", Json::object()).contains("AudioCarService")) {
+        return false;
+    }
+
+    const auto target = definition.value("target", Json::object());
+
+    if (profile_scope(definition) != ProfileScope{ProfilePlatform::passion, ProfileBoard::sa8155} ||
+        target.value("guestAbi", std::string{}) != "x86_64" ||
+        target.value("preparation", std::string{}) != "sdk" ||
+        definition.at("android").at("package") != "system-images;android-30;default;x86_64") {
+        throw VoyemuError("PROFILE_TARGET", "automotive audio requires the x86 Passion SDK target");
+    }
+
+    return true;
+}
+
 // Whether profile.json sets the named boolean of its features object: system_upgrade, an existing
 // machine takes a rebuilt Android system in place with its delivered packages;
 // ui_observer_required, a multimedia machine always carries the UI observer;

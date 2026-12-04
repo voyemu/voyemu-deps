@@ -288,10 +288,6 @@ int main() try {
     auto with_render_mix = composed;
     auto &render_steps = with_render_mix["patches"]["passion-api30-secondary-navigation"]["steps"];
     render_steps.push_back("passion-api30-audio-render-mix.json");
-    assert(validate_passion_power_candidate(with_render_mix, current, images,
-                                            std::string(64, 'c')) ==
-           media::PassionPowerOwner::capability());
-    std::swap(render_steps[2], render_steps[3]);
     rejects([&] {
         passion_power_contract(with_render_mix, current, pins, helpers);
     });
@@ -328,19 +324,27 @@ int main() try {
            media::PassionPowerOwner::capability());
 
     auto x86_render = x86_definition;
+    x86_render["patches"]["AudioCarService"] = Json::object();
+    x86_render["target"] = {{"guestAbi", "x86_64"}, {"preparation", "sdk"}};
+    const std::string audio_dex_pin(64, 'd');
+    x86_render["target"]["carAudio"]["sdkHookDexSha256"] = audio_dex_pin;
     x86_render["patches"]["passion-api30-secondary-navigation"]["steps"].push_back(
             "passion-api30-audio-render-mix.json");
     auto x86_render_candidate = x86_candidate;
     x86_render_candidate["display_power"] = passion_power_contract(x86_render, x86_render_candidate,
                                                                    pins, helpers);
-    assert(x86_render_candidate["display_power"]["sdk_hook_dex_sha256"] ==
-           "bd53930b4074ba5442a9f1c2d529be5dbdbc824a6e6e95ff2869aed9c449ab67");
+    assert(x86_render_candidate["display_power"]["sdk_hook_dex_sha256"] == audio_dex_pin);
     assert(validate_passion_power_candidate(x86_render, x86_render_candidate, x86_images,
                                             std::string(64, 'c')) ==
            media::PassionPowerOwner::capability());
     rejects([&] {
         validate_passion_power_candidate(x86_render, x86_candidate, x86_images,
                                          std::string(64, 'c'));
+    });
+    auto &x86_steps = x86_render["patches"]["passion-api30-secondary-navigation"]["steps"];
+    std::swap(x86_steps[2], x86_steps[3]);
+    rejects([&] {
+        passion_power_contract(x86_render, x86_candidate, pins, helpers);
     });
 
     auto failed_check = x86_candidate;
