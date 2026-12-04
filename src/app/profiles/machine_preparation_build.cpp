@@ -1041,8 +1041,13 @@ Json build_android_candidate(const std::filesystem::path &root,
             need(source_pin == native_base_pin(profile.at("android"), "images", "system.img"),
                  "exact API30 clean dynamic SDK image required");
             const auto growth_limit = candidate_scratch_growth_limit(profile);
-            const auto placement = growth_limit ? LpScratchPlacement::grow_terminal_super
-                                                : LpScratchPlacement::within_super;
+            auto placement = growth_limit ? LpScratchPlacement::grow_terminal_super
+                                          : LpScratchPlacement::within_super;
+
+            if (scratch_bytes > lp_scratch_size_limit) {
+                placement = LpScratchPlacement::grow_x86_sdk_terminal_super;
+            }
+
             auto scratch = seed_lp_overlay_scratch(candidate.machine / "base/system.img",
                                                    source_pin, scratch_bytes, placement,
                                                    growth_limit);

@@ -439,7 +439,12 @@ std::uint64_t lp_scratch_growth_bytes(std::uint64_t deficit, std::uint64_t align
 Json seed_lp_overlay_scratch(const std::filesystem::path &image, const std::string &pin,
                              std::uint64_t bytes, LpScratchPlacement placement,
                              std::uint64_t growth_limit) {
-    need(bytes && bytes <= 2ULL << 30 && bytes % 4096 == 0,
+    const bool extended = placement == LpScratchPlacement::grow_x86_sdk_terminal_super;
+
+    need(!extended || growth_limit == lp_scratch_max_growth,
+         "extended x86 SDK scratch requires the 512 MiB super growth limit");
+    const auto size_limit = extended ? lp_scratch_x86_sdk_size_limit : lp_scratch_size_limit;
+    need(bytes && bytes <= size_limit && bytes % 4096 == 0,
          "bounded aligned scratch size required");
     const auto system = read_lp_partition(image, pin, "system");
     const auto epoch = cache_file_identity(image);
@@ -498,7 +503,7 @@ Json seed_lp_overlay_scratch(const std::filesystem::path &image, const std::stri
     GptBackup backup;
 
     if (end + bytes > length) {
-        need(placement == LpScratchPlacement::grow_terminal_super,
+        need(placement == LpScratchPlacement::grow_terminal_super || extended,
              "contiguous scratch would exceed super");
         growth = lp_scratch_growth_bytes(end + bytes - length, alignment, r.bytes, growth_limit);
         disk = super_partition(r);

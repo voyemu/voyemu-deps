@@ -415,6 +415,43 @@ int main(int argc, char **argv) {
         constexpr std::uint64_t mib = 1ULL << 20;
         check(lp_scratch_growth_bytes((2048ULL - 1630) * mib, mib, 3083 * mib,
                                       lp_scratch_max_growth) == 418 * mib);
+        check(lp_scratch_growth_bytes((2064ULL - 1630) * mib, mib, 3083 * mib,
+                                      lp_scratch_max_growth) == 434 * mib);
+
+        const auto gpt_pin = sha256_bytes(gpt);
+        constexpr auto size_error = "bounded aligned scratch size required";
+        constexpr auto growth_error = "bounded scratch super growth required";
+        const auto x86_sdk_mode = LpScratchPlacement::grow_x86_sdk_terminal_super;
+        struct ScratchBoundCase {
+            std::uint64_t bytes, growth_limit;
+            LpScratchPlacement placement;
+            std::string_view error;
+        };
+
+        for (const auto &test : {
+                     ScratchBoundCase{2064 * mib, lp_scratch_max_growth,
+                                      LpScratchPlacement::within_super, size_error},
+                     ScratchBoundCase{2064 * mib, lp_scratch_growth_limit, growth_mode, size_error},
+                     ScratchBoundCase{2064 * mib, lp_scratch_max_growth, growth_mode, size_error},
+                     ScratchBoundCase{
+                             2064 * mib, lp_scratch_growth_limit, x86_sdk_mode,
+                             "extended x86 SDK scratch requires the 512 MiB super growth limit"},
+                     ScratchBoundCase{2064 * mib, lp_scratch_max_growth, x86_sdk_mode,
+                                      growth_error},
+                     ScratchBoundCase{2112 * mib + 4096, lp_scratch_max_growth, x86_sdk_mode,
+                                      size_error},
+             }) {
+            save(file, gpt);
+            bool refused = false;
+            try {
+                (void)seed_lp_overlay_scratch(file, gpt_pin, test.bytes, test.placement,
+                                              test.growth_limit);
+            } catch (const std::runtime_error &error) {
+                refused = std::string_view(error.what()).ends_with(test.error);
+            }
+
+            check(refused && sha256_file(file) == gpt_pin);
+        }
 
         for (const auto [deficit, disk, limit] : std::vector<std::array<std::uint64_t, 3>>{
                      {418 * mib, 3083 * mib, lp_scratch_growth_limit},

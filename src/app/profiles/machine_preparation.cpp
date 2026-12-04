@@ -943,10 +943,29 @@ std::uint64_t android_candidate_overlay_scratch_bytes(const Json &profile, std::
     }
 
     need(payload > 0 && payload <= 2ULL << 30, "bounded system install payload required");
-    constexpr std::uint64_t quantum = 256ULL << 20;
     const auto required = (payload + (384ULL << 20)) * 5 / 4;
+
+    if (required <= lp_scratch_size_limit) {
+        constexpr std::uint64_t quantum = 256ULL << 20;
+
+        return (required + quantum - 1) / quantum * quantum;
+    }
+
+    const auto target = profile.find("target");
+    need((qinggan11 || passion_platform(profile)) && target != profile.end() &&
+                 target->value("guestAbi", std::string{}) == "x86_64" &&
+                 target->value("preparation", std::string{}) == "sdk",
+         "system install payload exceeds the scratch budget of 2 GiB");
+    const auto &android = profile.at("android");
+    const auto base = native_base_identity(android);
+    need(base.api == 30 && base.abi == "x86_64",
+         "extended scratch requires a pinned API30 x86_64 SDK base");
+    (void)native_base_pin(android, "images", "system.img");
+    // Keep the extension small enough for the pinned SDK super's bounded tail growth.
+    constexpr std::uint64_t quantum = 16ULL << 20;
     const auto bytes = (required + quantum - 1) / quantum * quantum;
-    need(bytes <= 2ULL << 30, "finite scratch payload exceeds2GiB");
+    need(bytes <= lp_scratch_x86_sdk_size_limit,
+         "system install payload exceeds the API30 x86_64 SDK scratch budget of 2112 MiB");
 
     return bytes;
 }
