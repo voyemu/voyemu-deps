@@ -803,14 +803,14 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
         }
     };
     auto verify = [&](const std::filesystem::path &directory, const Json &expected_definition,
-                      const Json &expected_qnx, const std::string &expected_sha) {
+                      const std::string &expected_sha) {
         ordinary_ancestors(directory);
         const auto receipt = read_private_json(directory / "owner-inputs.json", 256 * 1024);
 
         if (receipt.at("schema") != 1 || receipt.at("profile") != profile ||
             receipt.at("source") != "owner-update" ||
             receipt.at("acquisition_sha256") != expected_sha ||
-            !owner_source_matches(receipt, expected_definition, expected_qnx) ||
+            !owner_source_matches(receipt, expected_definition, qnx) ||
             receipt.at("native") != true || receipt.at("frame_verified") != false ||
             receipt.at("preparation_ready") != false) {
             throw VoyemuError("FETCH_UPDATE", "retained acquisition receipt differs");
@@ -835,12 +835,12 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
             originals.push_back({{"file", input.file}, {"sha256", input.sha256}, {"bytes", size}});
         }
 
-        for (const auto &raw_role : expected_qnx.at("originals")) {
-            const auto name = relative_path(raw_role.at("file").get<std::string>()),
-                       sha = pinned_sha(raw_role.at("sha256"));
+        for (auto it = qnx.at("originals").begin(); it != qnx.at("originals").end(); ++it) {
+            const auto name = relative_path(it.value().at("file").get<std::string>()),
+                       sha = pinned_sha(it.value().at("sha256"));
             const auto size = verify_file(directory / "qnx" / name, sha, 4ULL << 30);
 
-            if (size != raw_role.at("bytes").get<std::uint64_t>()) {
+            if (size != it.value().at("bytes").get<std::uint64_t>()) {
                 throw VoyemuError("FETCH_UPDATE", "QNX raw extent differs");
             }
 
@@ -906,7 +906,7 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
         const auto retained = read_private_json(destination / "owner-inputs.json", 256 * 1024);
 
         if (retained.at("acquisition_sha256") == acquisition_sha) {
-            auto result = verify(destination, definition, qnx, acquisition_sha);
+            auto result = verify(destination, definition, acquisition_sha);
             unchanged();
             result["cached"] = true;
 
@@ -921,86 +921,8 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
         std::vector<std::string> additions;
         std::string extension_kind;
         const auto &declared = definition.at("original");
-        auto previous_qnx = qnx;
-        Json added_qnx = Json::object();
-        constexpr auto trustzone = "tz.mbn";
-        const auto audio_extension = [&]() -> std::vector<std::string> {
-            if (!record_declares(definition, ProfilePlatform::passion, ProfileBoard::sa8155)) {
-                return {};
-            }
 
-            const std::map<std::string, std::string> roles = {
-                    {"AudioCarService", "/system/priv-app/CarService/CarService.apk"},
-                    {"AudioMegaConfig", "/system/priv-app/MegaConfig/MegaConfig.apk"},
-                    {"audio-com-android-car", "/system/etc/permissions/com.android.car.xml"},
-                    {"audio-default-car-permissions",
-                     "/system/etc/default-permissions/default-car-permissions.xml"},
-                    {"audio-watchdog-manifest", "/system/etc/vintf/manifest/carwatchdogd.xml"},
-                    {"audio-config-car-audio-configuration-a2b",
-                     "/vendor/etc/car_audio_configuration_a2b.xml"},
-                    {"audio-config-car-audio-context-usage-config",
-                     "/vendor/etc/car_audio_context_usage_config.xml"},
-                    {"audio-config-car-audio-duck-config",
-                     "/vendor/etc/car_audio_duck_config.xml"}};
-            auto previous = definition;
-            std::vector<std::string> names;
-
-            for (const auto &[name, path] : roles) {
-                if (!declared.contains(name)) {
-                    return {};
-                }
-
-                const auto &item = declared.at(name);
-                const auto partition = path.starts_with("/vendor/") ? "vendor" : "system";
-                const auto file = std::filesystem::path(path).filename().string();
-
-                if (item.value("type", std::string("file")) != "file" ||
-                    item.at("file") != "car-audio/" + file ||
-                    item.at("acquisition") != Json{{"image", partition}, {"path", path}}) {
-                    return {};
-                }
-
-                previous["original"].erase(name);
-                names.push_back(name);
-            }
-
-            const auto &old_sha = retained.at("acquisition_sha256");
-
-            if (old_sha == acquisition_identity(previous, qnx)) {
-                return names;
-            }
-
-            // Older caches predate the addition of the TrustZone image from the same OTA.
-            const auto &raw_roles = qnx.at("originals");
-
-            if (!raw_roles.contains(trustzone)) {
-                return {};
-            }
-
-            const auto &tz = raw_roles.at(trustzone);
-
-            if (tz.at("file") != trustzone ||
-                tz.at("acquisition") !=
-                        Json{{"kind", "raw-tar-member"}, {"member", "otaPack/tz.mbn"}}) {
-                return {};
-            }
-
-            auto legacy_qnx = qnx;
-            legacy_qnx["originals"].erase(trustzone);
-
-            if (old_sha != acquisition_identity(previous, legacy_qnx)) {
-                return {};
-            }
-
-            previous_qnx = std::move(legacy_qnx);
-            added_qnx[trustzone] = tz;
-
-            return names;
-        };
-
-        if (additions = audio_extension(); !additions.empty()) {
-            extension_kind = "PassionCarAudio";
-        } else if (declared.contains("BootAnimation")) {
+        if (declared.contains("BootAnimation")) {
             for (const auto *name : {"BootAnimation", "BootAnimation1"}) {
                 if (!declared.contains(name)) {
                     continue;
@@ -1093,14 +1015,9 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
             previous["acquisition"].erase("vendor");
         }
 
-        if (!added_qnx.empty()) {
-            auto &raw = previous["acquisition"]["qnxOriginals"];
-            raw.erase(std::ranges::find(raw, trustzone));
-        }
-
-        const auto previous_sha = acquisition_identity(previous, previous_qnx);
-        const auto before = verify(destination, previous, previous_qnx, previous_sha);
-        std::map<std::string, std::vector<std::string>> extra_paths;
+        const auto previous_sha = acquisition_identity(previous, qnx);
+        const auto before = verify(destination, previous, previous_sha);
+        std::vector<std::string> extra_paths;
 
         for (const auto &name : additions) {
             const auto &item = declared.at(name);
@@ -1110,9 +1027,7 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
                 throw VoyemuError("FETCH_UPDATE", "extension destination already present");
             }
 
-            const auto &acquired = item.at("acquisition");
-            extra_paths[acquired.at("image").get<std::string>()].push_back(
-                    acquired.at("path").get<std::string>());
+            extra_paths.push_back(item.at("acquisition").at("path").get<std::string>());
         }
 
         std::map<std::filesystem::path, Json> old_files;
@@ -1145,63 +1060,30 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
                 }
             }
         } cleanup{stage, token, stage_owner};
-        const auto extracted = stage / "extracted";
-        std::map<std::string, Json> import_receipts, extraction_receipts;
-
-        for (const auto &[partition, paths] : extra_paths) {
-            const auto imported = stage / ("archive-" + partition);
-            const auto &image = acquisition.at(partition);
-            const auto meter = unpacking(partition, image.at("bytes").get<std::uint64_t>());
-            const auto advance = [&meter](std::uint64_t block) {
-                meter->advance(block);
-            };
-            import_receipts[partition] =
-                    partition == "system" && !added_qnx.empty()
-                            ? import_owner_update_archive(archive, owner, image, added_qnx,
-                                                          imported, reserve, advance, payload)
-                            : import_owner_update_system(archive, owner, image, imported, reserve,
-                                                         advance, payload);
-            extraction_receipts[partition] = extract_pinned_ext4_files(
-                    imported / "system.img", pinned_sha(image.at("sha256")), paths,
-                    extracted / partition, reserve, partition == "vendor" ? "vendor" : "");
-            progress::report("fetch_extracted", {{"count", std::to_string(paths.size())}});
-        }
-
-        const auto extension_file = [&](const Json &item) {
-            const auto &acquired = item.at("acquisition");
-
-            return extracted / acquired.at("image").get<std::string>() /
-                   acquired.at("path").get<std::string>().substr(1);
-        };
-
-        struct Addition {
-            std::filesystem::path source, target;
-            std::string sha;
-        };
-        std::vector<Addition> staged_additions;
+        const auto imported = stage / "archive", extracted = stage / "extracted";
+        const bool vendor = extension_kind == "PassionVehicle";
+        const auto &image = acquisition.at(vendor ? "vendor" : "system");
+        const auto meter = unpacking(vendor ? "vendor" : "system",
+                                     image.at("bytes").get<std::uint64_t>());
+        const auto import_receipt = import_owner_update_system(
+                archive, owner, image, imported, reserve,
+                [&meter](std::uint64_t block) {
+                    meter->advance(block);
+                },
+                payload);
+        const auto extra_receipt =
+                extract_pinned_ext4_files(imported / "system.img", pinned_sha(image.at("sha256")),
+                                          extra_paths, extracted, reserve, vendor ? "vendor" : "");
+        progress::report("fetch_extracted", {{"count", std::to_string(extra_paths.size())}});
 
         for (const auto &name : additions) {
             const auto &item = declared.at(name);
-            const auto sha = pinned_sha(item.at("sha256"));
-            const auto source = extension_file(item);
+            const auto relative = item.at("acquisition").at("path").get<std::string>().substr(1);
 
-            if (verify_file(source, sha, 1ULL << 30) != item.at("bytes").get<std::uint64_t>()) {
+            if (verify_file(extracted / relative, pinned_sha(item.at("sha256")), 1ULL << 30) !=
+                item.at("bytes").get<std::uint64_t>()) {
                 throw VoyemuError("FETCH_UPDATE", "extension extent differs");
             }
-
-            staged_additions.push_back(
-                    {source, destination / "originals" / item.at("file").get<std::string>(), sha});
-        }
-
-        for (const auto &[name, role] : added_qnx.items()) {
-            const auto source = stage / "archive-system/qnx" / name;
-            const auto sha = pinned_sha(role.at("sha256"));
-
-            if (verify_file(source, sha, 4ULL << 30) != role.at("bytes").get<std::uint64_t>()) {
-                throw VoyemuError("FETCH_UPDATE", "QNX extension extent differs");
-            }
-
-            staged_additions.push_back({source, destination / "qnx" / name, sha});
         }
 
         const auto ext4_path = destination / "ext4-extraction.json",
@@ -1209,48 +1091,32 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
                    normal_path = destination / "native-inputs.json";
         auto ext4 = read_private_json(ext4_path, 256 * 1024);
 
-        if (ext4.at("native") != true || ext4.at("filesystem_mounted") != false) {
+        if ((!vendor && (ext4.at("image_sha256") != extra_receipt.at("image_sha256") ||
+                         ext4.at("partition_offset") != extra_receipt.at("partition_offset") ||
+                         ext4.at("block_size") != extra_receipt.at("block_size"))) ||
+            ext4.at("native") != true || ext4.at("filesystem_mounted") != false) {
             throw VoyemuError("FETCH_UPDATE", "retained filesystem receipt differs");
         }
 
-        const auto same_partition = [](const Json &kept, const Json &extra) {
-            for (const auto *key :
-                 {"image_sha256", "partition_offset", "block_size", "logical_partition",
-                  "logical_partition_bytes", "native", "filesystem_mounted"}) {
-                if (kept.value(key, Json()) != extra.value(key, Json())) {
-                    throw VoyemuError("FETCH_UPDATE", "retained filesystem receipt differs");
-                }
-            }
-        };
-        const auto append_files = [](Json &kept, const Json &extra) {
-            for (const auto &[path, receipt] : extra.at("files").items()) {
-                if (kept.at("files").contains(path)) {
-                    throw VoyemuError("FETCH_UPDATE", "extension already in filesystem receipt");
-                }
-
-                kept["files"][path] = receipt;
+        if (vendor) {
+            if (ext4.contains("vendor")) {
+                throw VoyemuError("FETCH_UPDATE", "vendor receipt already present");
             }
 
-            kept["bytes"] = kept.at("bytes").get<std::uint64_t>() +
-                            extra.at("bytes").get<std::uint64_t>();
-        };
+            ext4["vendor"] = extra_receipt;
+        }
 
-        for (const auto &[partition, extra] : extraction_receipts) {
-            if (partition == "system") {
-                same_partition(ext4, extra);
-            } else if (ext4.contains("vendor")) {
-                if (extension_kind != "PassionCarAudio") {
-                    throw VoyemuError("FETCH_UPDATE", "vendor receipt already present");
-                }
+        for (const auto &name : additions) {
+            const auto &item = declared.at(name);
+            const auto relative = item.at("acquisition").at("path").get<std::string>().substr(1);
 
-                auto &vendor = ext4.at("vendor");
-                same_partition(vendor, extra);
-                append_files(vendor, extra);
-            } else {
-                ext4["vendor"] = extra;
+            if (ext4.at("files").contains(relative)) {
+                throw VoyemuError("FETCH_UPDATE", "extension already in filesystem receipt");
             }
 
-            append_files(ext4, extra);
+            ext4["files"][relative] = extra_receipt.at("files").at(relative);
+            ext4["bytes"] = ext4.at("bytes").get<std::uint64_t>() +
+                            item.at("bytes").get<std::uint64_t>();
         }
 
         auto result = before;
@@ -1271,28 +1137,12 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
                      {"bytes", definition.at("original").at(input.name).at("bytes")}});
         }
 
-        if (!added_qnx.empty()) {
-            auto &raw = result["qnx"]["files"];
-            raw = Json::array();
-
-            for (const auto &role : qnx.at("originals")) {
-                raw.push_back({{"file", role.at("file")},
-                               {"sha256", role.at("sha256")},
-                               {"bytes", role.at("bytes")}});
-            }
-        }
-
         const auto ext4_bytes = ext4.dump(2) + "\n";
         result["ext4_receipt_sha256"] = sha256_bytes(ext4_bytes);
         result["extension"] = {{"kind", extension_kind},
                                {"previous_acquisition_sha256", previous_sha},
                                {"previous_owner_inputs_sha256", sha256_file(owner_path)},
-                               {"native_system_import", import_receipts.begin()->second}};
-
-        if (import_receipts.size() == 2) {
-            result["extension"]["native_vendor_import"] = import_receipts.at("vendor");
-        }
-
+                               {"native_system_import", import_receipt}};
         struct Record {
             std::filesystem::path path;
             std::string before, after;
@@ -1326,11 +1176,6 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
                                    {"bytes", total},
                                    {"inputs_sha256", sha256_bytes(inventory.dump())},
                                    {"verified", true}};
-
-            if (!added_qnx.empty()) {
-                normal["qnx"] = result.at("qnx");
-            }
-
             normal["owner_inputs_sha256"] = sha256_bytes(result.dump(2) + "\n");
             record(normal_path, normal);
         }
@@ -1394,9 +1239,13 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
         };
         try {
             guard(0);
-            verify(destination, previous, previous_qnx, previous_sha);
+            verify(destination, previous, previous_sha);
 
-            for (const auto &[source, target, sha] : staged_additions) {
+            for (const auto &name : additions) {
+                const auto &item = declared.at(name);
+                const auto source = extracted /
+                                    item.at("acquisition").at("path").get<std::string>().substr(1),
+                           target = destination / "originals" / item.at("file").get<std::string>();
                 guard(0);
                 targets_unchanged();
                 auto parents = os::ancestors(target.parent_path());
@@ -1454,7 +1303,7 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
                     throw VoyemuError("FETCH_UPDATE", "exclusive extension publication failed");
                 }
 
-                published.push_back({target, sha, {}});
+                published.push_back({target, pinned_sha(item.at("sha256")), {}});
                 published.back().identity = cache_file_identity(target);
             }
 
@@ -1467,7 +1316,7 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
             }
 
             guard(records.size());
-            verify(destination, definition, qnx, acquisition_sha);
+            verify(destination, definition, acquisition_sha);
             targets_unchanged();
             result["extended"] = true;
 
@@ -1698,7 +1547,7 @@ Json fetch_update(const std::filesystem::path &root, std::string_view profile,
     }
 
     write_private_json(pending / "owner-inputs.json", result);
-    verify(pending, definition, qnx, acquisition_sha);
+    verify(pending, definition, acquisition_sha);
     unchanged();
 
     if (!os::rename_exclusive(pending, destination)) {

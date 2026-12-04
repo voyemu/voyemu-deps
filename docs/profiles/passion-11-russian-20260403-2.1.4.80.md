@@ -33,6 +33,8 @@ The x86 audio recipe combines the original CarService, MegaConfig and vehicle au
 
 Use the local path to `OIB_8155_H53Y3632802AW.zip`. On an x86_64 host `x86` is the default target, and the machine goes to `machines/PROFILE`.
 
+For an import made before the profile included the audio originals, move the [profile's input cache](../how/local-roots.md#localprofiles) aside, then import the update and build the machine again.
+
 ```sh
 profile=passion-11-russian-20260403-2.1.4.80
 firmware=/path/to/OIB_8155_H53Y3632802AW.zip
