@@ -477,9 +477,16 @@ Json build_native_component(const std::filesystem::path &source,
                            {"TMPDIR", destination.string()},
                            {"TMP", destination.string()},
                            {"TEMP", destination.string()}};
-    command.arguments = {
-            target, executable ? "-pie" : "-shared", executable ? "-fPIE" : "-fPIC",  "-O2",
-            "-g0",  cxx ? "-std=c++17" : "-std=c11", "-I" + (source / "src").string()};
+    // A native source can include __FILE__ in its logs. Keep its file name independent of the
+    // checkout and the preparation stage.
+    command.arguments = {target,
+                         executable ? "-pie" : "-shared",
+                         executable ? "-fPIE" : "-fPIC",
+                         "-O2",
+                         "-g0",
+                         "-ffile-prefix-map=" + source.string() + "=.",
+                         cxx ? "-std=c++17" : "-std=c11",
+                         "-I" + (source / "src").string()};
 
     if (guest_sonames.empty()) {
         command.arguments.insert(command.arguments.end() - 1, "-Wl,--no-undefined");
