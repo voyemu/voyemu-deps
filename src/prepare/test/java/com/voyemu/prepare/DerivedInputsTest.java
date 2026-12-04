@@ -12,19 +12,35 @@ import java.util.zip.ZipOutputStream;
 public final class DerivedInputsTest {
     private DerivedInputsTest() {}
 
+    private static String quoteArgument(String value) {
+        return "\""
+                + value.replace("\\", "\\\\")
+                        .replace("\"", "\\\"")
+                        .replace("\r", "\\r")
+                        .replace("\n", "\\n")
+                + "\"";
+    }
+
     private static void run(Path input, Path output, String recipe, boolean accepted)
             throws Exception {
         Path log = output.resolveSibling(output.getFileName() + ".log");
+        Path arguments = output.resolveSibling(output.getFileName() + ".args");
+
+        // Let the Java launcher read the recipe without Windows command-line quote parsing.
+        Files.write(
+                arguments,
+                List.of(
+                        DerivedInputs.class.getName(),
+                        quoteArgument(input.toString()),
+                        quoteArgument(output.toString()),
+                        quoteArgument(recipe)));
         int result =
                 HostTestRunner.run(
                         new ProcessBuilder(
                                         HostTestRunner.jdkTool("java").toString(),
                                         "-cp",
                                         System.getProperty("java.class.path"),
-                                        DerivedInputs.class.getName(),
-                                        input.toString(),
-                                        output.toString(),
-                                        recipe)
+                                        "@" + arguments)
                                 .redirectErrorStream(true)
                                 .redirectOutput(log.toFile()),
                         15);
@@ -131,7 +147,7 @@ public final class DerivedInputsTest {
     }
 
     public static void main(String[] args) throws Exception {
-        Path work = Path.of(args[0]);
+        Path work = Files.createDirectory(Path.of(args[0]).resolve("arguments with spaces"));
 
         elf(work);
         dex(work);
