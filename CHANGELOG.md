@@ -9,6 +9,10 @@ English | [Русский](CHANGELOG.ru.md) | [README](README.md)
 - In a parallel `session.ui` read, a screen whose tree the Android UI observer rejects names the reason in `error_code`, and with explicitly selected screens also in `error`, as a rejected read of one screen does. The complete tree of the other screen is kept and the result stays `partial`.
 - The Android UI observer no longer rejects a read with `TREE_REJECTED` when a display that the read does not cover changes, such as the rear screen during a read of the primary screen, or when a read display reports a change that keeps its size, rotation, density and name. When the geometry of a read display changes during the read, `session.ui` reads again within its deadline.
 
+### Profiles
+
+- QNX cluster: every hardware adapter is named by the ID of its profile. Machines with a cluster prepared with beta6 or earlier stop with `MACHINE_OUTDATED` and must be prepared again with `build`.
+
 ### Known limitations
 
 - Android UI observations can be incomplete.
