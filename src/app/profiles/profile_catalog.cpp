@@ -92,14 +92,52 @@ bool resolve_development_kernels(Json &definition) {
     return resolved;
 }
 
-// The target uses the shared profile recipe with its SDK-specific changes.
+// A target contributes ABI-specific inputs and destinations to the shared firmware recipe.
+Json merge_target_recipe(Json recipe, const Json &variant) {
+    const Check need{"PROFILE_TARGET"};
+
+    need(only_fields(variant, {"original", "components", "install", "removeInstall",
+                               "companionFiles", "companionImages"}),
+         "invalid target recipe overrides");
+
+    for (const auto *section : {"original", "components"}) {
+        if (variant.contains(section)) {
+            const auto &entries = variant.at(section);
+            need(entries.is_object(), "target artifact declarations must be objects");
+            recipe.at(section).update(entries);
+        }
+    }
+
+    for (const auto *section : {"install", "removeInstall"}) {
+        if (variant.contains(section)) {
+            const auto &entries = variant.at(section);
+            auto &install = recipe.at(section);
+            need(entries.is_array() && install.is_array(), "target installations must be arrays");
+
+            for (const auto &entry : entries) {
+                install.push_back(entry);
+            }
+        }
+    }
+
+    for (const auto &[field, section] :
+         {std::pair{"companionFiles", "files"}, std::pair{"companionImages", "images"}}) {
+        if (variant.contains(field)) {
+            const auto &entries = variant.at(field);
+            need(entries.is_object(), "target companion declarations must be objects");
+            recipe.at("companion").at(section).update(entries);
+        }
+    }
+
+    return recipe;
+}
+
 void apply_target_recipe(Json &definition, Json &target, const Json &recipe) {
     const Check need{"PROFILE_TARGET"};
 
-    need(target.at("guestAbi") == "x86_64" &&
-                 only_fields(recipe, {"original", "components", "patches", "files", "removeInstall",
-                                      "install", "start", "companion", "carAudio"}),
-         "invalid x86 target recipe");
+    need(only_fields(recipe, {"original", "components", "patches", "files", "removeInstall",
+                              "install", "start", "companion", "carAudio"}),
+         "invalid shared target recipe");
 
     for (const auto *section : {"original", "components", "patches", "files"}) {
         if (!recipe.contains(section)) {
@@ -277,8 +315,12 @@ Json resolve_target(Json definition, std::string_view name,
         target["sdkElfPatch"] = patch;
     }
 
-    if (entry.contains("recipe")) {
-        apply_target_recipe(definition, target, entry.at("recipe"));
+    if (definition.contains("recipe") || entry.contains("recipe")) {
+        need(definition.contains("recipe"), "shared profile recipe required");
+        const auto recipe = merge_target_recipe(definition.at("recipe"),
+                                                entry.value("recipe", Json::object()));
+        apply_target_recipe(definition, target, recipe);
+        definition.erase("recipe");
     }
 
     definition.erase("targets");

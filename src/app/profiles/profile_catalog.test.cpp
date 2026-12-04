@@ -921,18 +921,19 @@ int main(int argc, char **argv) {
                 for (const auto &target : resolved) {
                     const auto &entry =
                             targets.at(target.at("target").at("name").get<std::string>());
-                    const auto recipe = entry.value("recipe", Json::object());
+                    const auto shared_recipe = original.value("recipe", Json::object());
+                    const auto target_recipe = entry.value("recipe", Json::object());
 
                     for (const auto *field :
                          {"original", "identity", "patches", "components", "verify"}) {
-                        if (!recipe.contains(field)) {
+                        if (!shared_recipe.contains(field) && !target_recipe.contains(field)) {
                             check(target.value(field, Json{}) == original.value(field, Json{}),
                                   "target retains the shared OEM declaration outside its "
                                   "recipe");
                         }
                     }
 
-                    if (!recipe.contains("patches")) {
+                    if (!shared_recipe.contains("patches")) {
                         check(declared_patch_plan(target) == declared_patch_plan(original),
                               "target without patches retains the exact OEM patch graph");
                     }
@@ -1037,64 +1038,50 @@ int main(int argc, char **argv) {
                 return entry.at("artifact") == artifact;
             });
         };
-        check(installed(arm_passion, "component:car-availability") == 1 &&
-                      installed(arm_passion, "patched:AudioCarService") == 0 &&
-                      installed(arm_passion, "component:audio-focus-overlay") == 0 &&
-                      !arm_passion.at("original").contains("audio-platform-0") &&
-                      arm_passion.at("configure").at("start").at(0).at("component") ==
-                              "com.android.car/com.voyemu.oem.car.CarAvailabilityService",
-              "ARM retains only the availability service and no x86 audio payload");
-        check(installed(audio_passion, "component:car-availability") == 0 &&
-                      !audio_passion.at("components").contains("car-availability") &&
-                      installed(audio_passion, "patched:AudioCarService") == 1 &&
-                      installed(audio_passion, "component:audio-focus-overlay") == 1 &&
-                      audio_passion.at("configure").at("start").at(0).at("component") ==
-                              "com.android.car/.CarService",
-              "x86 installs and starts only the full automotive service");
-        check(audio_passion.at("emulator").at("audioOutput") == true &&
-                      sha256_text(
-                              audio_passion.at("target").at("companionKey").get<std::string>()) &&
-                      !arm_passion.at("target").contains("companionKey"),
-              "only the audio target requests host output and a pinned companion");
-        check(arm_passion.at("patches")
-                                      .at("passion-api30-secondary-navigation")
-                                      .at("steps")
-                                      .back() == "passion-api30-startup-volume.json" &&
-                      audio_passion.at("patches")
-                                      .at("passion-api30-secondary-navigation")
-                                      .at("steps")
-                                      .back() == "passion-api30-audio-render-mix.json",
-              "only x86 changes the Android audio route graph");
-        check(arm_passion.at("files").at("vhal-vintf").at("file") == "vhal-vintf.xml" &&
-                      audio_passion.at("files").at("vhal-vintf").at("file") ==
-                              "vhal-vintf-car-audio.xml",
-              "only the x86 audio target declares the default VHAL beside the OEM "
-              "instance");
-        const auto audio_plan = declared_patch_plan(audio_passion);
-        check(std::ranges::count_if(audio_plan.at("patches"),
-                                    [](const Json &entry) {
-                                        return entry.at("id") == "AudioCarService";
-                                    }) == 1,
-              "the patch planner prepares exactly one full automotive service for "
-              "x86");
-        auto arm_render = arm_passion;
-        arm_render["patches"]["passion-api30-secondary-navigation"]["steps"].push_back(
-                "passion-api30-audio-render-mix.json");
-        bool rejected_arm_mix = false;
-        try {
-            (void)declared_patch_plan(arm_render);
-        } catch (const VoyemuError &error) {
-            rejected_arm_mix = error.code() == "PREPARATION_SCHEMA";
+
+        for (const auto *resolved : {&arm_passion, &audio_passion}) {
+            check(installed(*resolved, "component:car-availability") == 0 &&
+                          !resolved->at("components").contains("car-availability") &&
+                          installed(*resolved, "patched:AudioCarService") == 1 &&
+                          installed(*resolved, "component:audio-focus-overlay") == 1 &&
+                          resolved->at("configure").at("start").at(0).at("component") ==
+                                  "com.android.car/.CarService",
+                  "both targets select the OEM automotive service");
+            check(resolved->at("emulator").at("audioOutput") == true &&
+                          sha256_text(resolved->at("target").at("companionKey").get<std::string>()),
+                  "both targets request host output and pinned companion inputs");
+            check(resolved->at("patches").at("passion-api30-secondary-navigation")
+                                          .at("steps")
+                                          .back() == "passion-api30-audio-render-mix.json" &&
+                          resolved->at("files").at("vhal-vintf").at("file") ==
+                                  "vhal-vintf-car-audio.xml",
+                  "both targets prepare the same Android audio graph");
+            const auto plan = declared_patch_plan(*resolved);
+            check(std::ranges::count_if(plan.at("patches"),
+                                        [](const Json &entry) {
+                                            return entry.at("id") == "AudioCarService";
+                                        }) == 1,
+                  "the patch planner prepares exactly one OEM automotive service");
+            check(api30_file_recipes_for_profile(*resolved).front().output_sha256 ==
+                          "d4a82fe22de5408712e2f77532bee857020c8b138230cc1a498971dd164a667b",
+                  "both targets select the same SELinux audio graph");
+            auto undeclared = *resolved;
+            undeclared["target"].erase("carAudio");
+            bool rejected_mix = false;
+            try {
+                (void)declared_patch_plan(undeclared);
+            } catch (const VoyemuError &error) {
+                rejected_mix = error.code() == "PREPARATION_SCHEMA";
+            }
+
+            check(rejected_mix, "a patch name alone cannot select automotive audio");
         }
 
-        check(rejected_arm_mix, "ARM rejects the x86 audio render mix patch chain");
-        check(api30_file_recipes_for_profile(arm_passion).front().output_sha256 ==
-                              "538c1d01b76918f891eb48f7e1d901f9227276ed2ab4711212844337294f"
-                              "e0e9" &&
-                      api30_file_recipes_for_profile(audio_passion).front().output_sha256 ==
-                              "d4a82fe22de5408712e2f77532bee857020c8"
-                              "b138230cc1a498971dd164a667b",
-              "only x86 audio selects the native audio policy graph");
+        check(installed(arm_passion, "component:caremu-audio") == 1 &&
+                      !arm_passion.at("original").contains("audio-platform-0") &&
+                      installed(audio_passion, "component:caremu-audio") == 0 &&
+                      audio_passion.at("original").contains("audio-platform-0"),
+              "only the guest audio driver inputs differ by ABI");
         check(passion.at("schema") == 1 && passion.at("id") == passion_id &&
                       passion.at("status") == "ready",
               "H53 identity/status required");
@@ -1115,8 +1102,9 @@ int main(int argc, char **argv) {
                                    {"view-observation", "components/view-observation"},
                                    {"statusbar-overlay", "components/statusbar-overlay"},
                                    {"car-availability", "components/car-availability"},
-                                   {"hab-socket", "components/hab-socket"}} &&
-                      passion.at("patches").size() == 22 && passion.at("install").size() == 175,
+                                   {"hab-socket", "components/hab-socket"},
+                                   {"caremu-audio", "components/caremu-audio"}} &&
+                      passion.at("patches").size() == 22 && passion.at("install").size() == 176,
               "H53 shared graph requires its named compatibility and display "
               "adapters");
         const auto &passion_install = passion.at("install");

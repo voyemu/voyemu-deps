@@ -143,7 +143,8 @@ final class Api30NativeFiles {
         Failure.require(
                 "passion".equals(profile.platform())
                         && "8155".equals(profile.board())
-                        && "x86_64".equals(target.get("guestAbi"))
+                        && ("arm64-v8a".equals(target.get("guestAbi"))
+                                || "x86_64".equals(target.get("guestAbi")))
                         && "sdk".equals(target.get("preparation")),
                 "PROFILE_TARGET",
                 "Automotive audio requires a supported SDK target",

@@ -72,8 +72,10 @@ inline bool passion_car_audio_requested(const Json &definition) {
         return false;
     }
 
+    const auto abi = target.value("guestAbi", std::string{});
+
     if (profile_scope(definition) != ProfileScope{ProfilePlatform::passion, ProfileBoard::sa8155} ||
-        !target.at("carAudio").is_object() || target.value("guestAbi", std::string{}) != "x86_64" ||
+        !target.at("carAudio").is_object() || (abi != "arm64-v8a" && abi != "x86_64") ||
         target.value("preparation", std::string{}) != "sdk") {
         throw VoyemuError("PROFILE_TARGET", "automotive audio requires a supported SDK target");
     }

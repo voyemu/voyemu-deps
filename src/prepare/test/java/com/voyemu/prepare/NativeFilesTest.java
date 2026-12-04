@@ -114,16 +114,10 @@ public final class NativeFilesTest {
                         "sdk",
                         "carAudio",
                         Map.of("fileOutputs", outputs)));
-        boolean rejectedArm = false;
-
-        try {
-            Api30NativeFiles.forProfile(
-                    new ProfileRegistry.Profile(TestProfiles.SYNTHETIC, "test", passion, ""));
-        } catch (Failure failure) {
-            rejectedArm = "PROFILE_TARGET".equals(failure.code);
-        }
-
-        require(rejectedArm, "ARM cannot select x86 audio policy outputs");
+        var armAudio =
+                Api30NativeFiles.forProfile(
+                        new ProfileRegistry.Profile(TestProfiles.SYNTHETIC, "test", passion, ""));
+        require(armAudio.equals(audioPassion), "Both SDK ABIs use the same audio policy graph");
     }
 
     private static void checkOtherPolicyGraphs() throws Exception {
