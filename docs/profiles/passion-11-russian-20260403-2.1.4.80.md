@@ -13,6 +13,8 @@ The profile declares two [build targets](../how/profiles-machines.md#build-targe
 
 Both targets use API 30 and the `passion-2024` steering wheel.
 
+The shared recipe uses the OEM CarService, MegaConfig and vehicle audio settings. The native inputs match the guest ABI. ARM uses AudioControl, the default vehicle HAL and car watchdog from the imported firmware. The Android 11 passthrough audio service opens the AOSP `caremu` driver for the primary device and its BUS outputs. The SDK Ranchu service uses its own primary device and has no BUS support. For its native link checks, preparation reads `libc`, `libm` and `libdl` directly from the pinned SDK Runtime APEX. The pinned Android Automotive API 30 SDK image, revision 2, supplies the x86 native inputs and the emulator audio configuration for both targets. `build` also derives the API 30 adaptations and the MegaConfig class library from the pinned inputs. Both targets require a Java helper whose pin declares `sdkCompanionInputs: true`.
+
 ## x86 target
 
 The `x86` target runs the multimedia in an x86_64 guest with hardware acceleration on a host with an x86_64 processor; the pinned Android Emulator boots it on no other host, see [guests](../how/guests.md). It uses the x86_64 image of the `passion` [development kernel](../how/components.md#development-kernels), `kernel-passion-x86_64`. Preparation checks the two OEM home screens and their Android Binder services. This target includes the [Voyemu MCU adapter](../how/vehicle.md#passion-multimedia-vehicle-input) for the battery state of charge and other vehicle inputs, and separate power control for each multimedia display.
@@ -25,15 +27,11 @@ The two OEM home activities share an Android process. On x86, preparation adapts
 
 The x86 target uses the original CarAudio service for per-UID audio zones. The r11 audio policy normally reapplies every active output patch after a UID affinity change. Each reapplication waits for part of the output latency, and the waits add up across BUS and Bluetooth outputs. During guest preparation, the target adapts the pinned SDK library so affinity changes reuse existing patches when their devices are unchanged. New or changed routes and audio-policy checks still run. Preparation checks the original SHA-256, the exact instruction bytes, the installed SHA-256 and the file after a cold boot.
 
-The shared recipe uses the OEM CarService, MegaConfig and vehicle audio settings. The native inputs match the guest ABI. ARM uses AudioControl, the default vehicle HAL and car watchdog from the imported firmware. The Android 11 passthrough audio service opens the AOSP `caremu` driver for the primary device and its BUS outputs. The SDK Ranchu service uses its own primary device and has no BUS support. The pinned Android Automotive API 30 SDK image, revision 2, supplies the x86 native inputs and the emulator audio configuration for both targets. `build` also derives the API 30 adaptations and the MegaConfig class library from the pinned inputs. Both targets require a Java helper whose pin declares `sdkCompanionInputs: true`.
-
 ### Prepare and run
 
 [Build the launcher from source](../dev/build.md) with the pinned Linux build tools, including JDK 25. Run the commands from the checkout root in a hardware-accelerated graphical session with access to `/dev/kvm` and the GPU render device. The SDK Emulator needs the Qt/X11 runtime libraries, including `libxkbfile.so.1`, `libSM.so.6` and `libICE.so.6`.
 
 Use the local path to `OIB_8155_H53Y3632802AW.zip`. On an x86_64 host `x86` is the default target, and the machine goes to `machines/PROFILE`.
-
-For an import made before the profile included the audio originals, move the [profile's input cache](../how/local-roots.md#localprofiles) aside, then import the update and build the machine again.
 
 ```sh
 profile=passion-11-russian-20260403-2.1.4.80

@@ -1007,6 +1007,11 @@
       },
       "files": {
         "/system/etc/selinux/mapping/30.0.cil": "c14ab911584595a94e6783600371fed23cec1d56b8001383584a3192d028eb60"
+      },
+      "bionic_apex": {
+        "sha256": "9c151094f27b1017936668187e109f672b764b9893716cf34bd764eb1f995579",
+        "payload_sha256": "f64203121efc6f30d1f82d041db24f22d855f04224f9b2493e00c0e7b72345d2",
+        "payload_bytes": 3043328
       }
     },
     "development_kernel": "passion",

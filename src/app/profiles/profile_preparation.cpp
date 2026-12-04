@@ -25,13 +25,43 @@
 #include "quickboot.hpp"
 #include "sdk_companion.hpp"
 #include "toolchain_manifest.hpp"
+#include "zip_archive.hpp"
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <map>
 #include <set>
 namespace voyemu {
 namespace {
 constexpr Check need{"PROFILE_PREPARATION"};
+
+constexpr auto runtime_apex = "/system/apex/com.android.runtime.apex";
+constexpr std::array bionic_libraries{std::string_view{"libc.so"}, std::string_view{"libm.so"},
+                                      std::string_view{"libdl.so"}};
+
+struct BionicLibraries {
+    std::filesystem::path directory;
+
+    ~BionicLibraries() {
+        if (!directory.empty()) {
+            std::error_code ignored;
+            std::filesystem::remove_all(directory, ignored);
+        }
+    }
+
+    std::filesystem::path exporter(const std::filesystem::path &system,
+                                   const std::string &path) const {
+        const auto library = std::filesystem::path(path);
+
+        if (!directory.empty() && library.parent_path() == "/system/lib64" &&
+            std::ranges::find(bionic_libraries, library.filename().string()) !=
+                    bionic_libraries.end()) {
+            return directory / "files/lib64/bionic" / library.filename();
+        }
+
+        return system / path.substr(1);
+    }
+};
 
 void ordinary(const std::filesystem::path &p) {
     ordinary_path(p, need, PathForm::Normalized, "normalized absolute path required",
@@ -279,9 +309,14 @@ std::vector<std::string> native_profile_android_inputs(const std::filesystem::pa
         // The C and C++ runtime libraries that a native component with guest libraries also
         // imports from; a jar component lists only framework files as guest libraries.
         if (component.value("type", std::string{}) == "native" && component.contains("guestLibs")) {
-            for (const auto *lib : {"/system/lib64/libc.so", "/system/lib64/libm.so",
-                                    "/system/lib64/libdl.so", "/system/lib64/libc++.so"}) {
-                paths.insert(lib);
+            paths.insert("/system/lib64/libc++.so");
+
+            if (profile.at("android").value("clean_base", Json::object()).contains("bionic_apex")) {
+                paths.insert(runtime_apex);
+            } else {
+                for (const auto lib : bionic_libraries) {
+                    paths.insert("/system/lib64/" + std::string(lib));
+                }
             }
         }
 
@@ -586,6 +621,39 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
         inputs.native_files_receipt_sha256 = hash(inputs.native_files_receipt, 128 * 1024);
     }
 
+    BionicLibraries bionic;
+
+    if (std::ranges::find(logical, runtime_apex) != logical.end()) {
+        const auto &pin = profile.at("android").at("clean_base").at("bionic_apex");
+        const auto archive_sha = pin.at("sha256").get<std::string>(),
+                   payload_sha = pin.at("payload_sha256").get<std::string>();
+        const auto size = pin.at("payload_bytes").get<std::uint64_t>();
+        need(pin.size() == 3 && sha256_text(archive_sha) && sha256_text(payload_sha) &&
+                     pin.at("payload_bytes").is_number_unsigned() && size > 0 &&
+                     size <= (32ULL << 20),
+             "bounded Android Runtime APEX pin required");
+
+        // The system entries are symlinks into the Runtime APEX. Read its pinned payload directly.
+        const auto temporary = root / ".local/build/tmp" / ("bionic-apex-" + random_token());
+        need(std::filesystem::create_directory(temporary), "fresh Runtime APEX stage required");
+        bionic.directory = temporary;
+        ensure_private_directory(bionic.directory);
+        const auto reserve = native_profile_android_input_reserve(profile);
+        const auto payload = bionic.directory / "payload.img";
+        extract_pinned_zip_members(output.system_inputs / std::string(runtime_apex).substr(1),
+                                   archive_sha, {{"apex_payload.img", 0, size}}, payload, size,
+                                   reserve);
+        std::vector<std::string> paths;
+
+        for (const auto name : bionic_libraries) {
+            paths.push_back("/lib64/bionic/" + std::string(name));
+        }
+
+        const auto files = bionic.directory / "files";
+        extract_pinned_ext4_files(payload, payload_sha, paths, files, reserve);
+        (void)verify_extraction(files, payload_sha, paths);
+    }
+
     for (auto it = profile.at("components").begin(); it != profile.at("components").end(); ++it) {
         const auto relative_name = it.value().get<std::string>();
         relative(relative_name);
@@ -632,7 +700,7 @@ ProfilePreparationArtifacts prepare_profile_artifacts(const std::filesystem::pat
             std::vector<std::string> payloads;
 
             for (const auto &lib : libraries) {
-                payloads.push_back(slurp(output.system_inputs / lib.substr(1)));
+                payloads.push_back(slurp(bionic.exporter(output.system_inputs, lib)));
             }
 
             std::vector<std::pair<std::string, std::string_view>> exporters;
