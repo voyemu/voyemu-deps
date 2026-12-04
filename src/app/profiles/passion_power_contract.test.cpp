@@ -324,7 +324,6 @@ int main() try {
            media::PassionPowerOwner::capability());
 
     auto x86_render = x86_definition;
-    x86_render["patches"]["AudioCarService"] = Json::object();
     x86_render["target"] = {{"guestAbi", "x86_64"}, {"preparation", "sdk"}};
     const std::string audio_dex_pin(64, 'd');
     x86_render["target"]["carAudio"]["sdkHookDexSha256"] = audio_dex_pin;

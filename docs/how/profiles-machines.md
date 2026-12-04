@@ -37,7 +37,7 @@ A build target prepares one firmware for one guest ABI. Targets share the profil
 | `androidBase` | A pinned Android base in `profiles/common/android-bases/` instead of the `android` base of the profile |
 | `developmentKernel` | The [development kernel](components.md#development-kernels) of the target ABI; a target of another ABI than the kernel of the profile declares its own |
 | `emulator` | Emulator settings of the target: `memory`, `gpuMode`, and `acceleration` set to `required` for a guest that needs hardware acceleration |
-| `recipe` | The SDK adaptation selected for an x86_64 guest. It can replace artifacts and startup steps, and register pinned SDK companion files for this target. |
+| `recipe` | The SDK adaptation selected for an x86_64 guest. It can replace artifacts and startup steps, and register pinned SDK companion files for this target. Its optional `carAudio` property selects OEM passenger audio and pins the policy and SDK hook outputs. |
 
 `build` downloads a declared companion archive from its pinned source and extracts the selected files from its verified Android images. A recipe can derive a file from those bytes or from an already imported OEM file. Preparation checks each result before publishing the group in a separate cache. An offline build needs the matching outputs or the pinned archive in the download cache.
 

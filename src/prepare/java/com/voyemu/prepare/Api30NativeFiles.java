@@ -139,18 +139,14 @@ final class Api30NativeFiles {
                     "passion-file-contexts",
                     "passion-policy-hash");
 
-    private static List<Spec> carAudioSpecs(
-            ProfileRegistry.Profile profile, Map<?, ?> target, boolean audioPatch) {
+    private static List<Spec> carAudioSpecs(ProfileRegistry.Profile profile, Map<?, ?> target) {
         Failure.require(
-                audioPatch
-                        && "passion".equals(profile.platform())
+                "passion".equals(profile.platform())
                         && "8155".equals(profile.board())
                         && "x86_64".equals(target.get("guestAbi"))
-                        && "sdk".equals(target.get("preparation"))
-                        && profile.data().get("android") instanceof Map<?, ?> android
-                        && "system-images;android-30;default;x86_64".equals(android.get("package")),
+                        && "sdk".equals(target.get("preparation")),
                 "PROFILE_TARGET",
-                "Automotive audio requires the x86 Passion SDK target",
+                "Automotive audio requires a supported SDK target",
                 2);
         Object outputs =
                 target.get("carAudio") instanceof Map<?, ?> audio ? audio.get("fileOutputs") : null;
@@ -209,12 +205,9 @@ final class Api30NativeFiles {
 
     static List<Spec> forProfile(ProfileRegistry.Profile profile) {
         var target = profile.data().get("target") instanceof Map<?, ?> value ? value : Map.of();
-        boolean audioPatch =
-                profile.data().get("patches") instanceof Map<?, ?> patches
-                        && patches.containsKey("AudioCarService");
 
-        if (audioPatch || target.containsKey("carAudio")) {
-            return carAudioSpecs(profile, target, audioPatch);
+        if (target.containsKey("carAudio")) {
+            return carAudioSpecs(profile, target);
         }
 
         var selected = forPlatform(profile.data().get("platform"), profile.originalNavi());

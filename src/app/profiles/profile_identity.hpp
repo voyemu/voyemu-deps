@@ -64,19 +64,18 @@ inline ProfileScope profile_scope(const Json &definition) {
     return {profile_platform(definition), profile_board(definition)};
 }
 
-// Only a resolved x86 SDK recipe can supply the OEM automotive audio service.
+// The resolved profile explicitly declares the automotive audio recipe and its output pins.
 inline bool passion_car_audio_requested(const Json &definition) {
-    if (!definition.value("patches", Json::object()).contains("AudioCarService")) {
+    const auto target = definition.value("target", Json::object());
+
+    if (!target.contains("carAudio")) {
         return false;
     }
 
-    const auto target = definition.value("target", Json::object());
-
     if (profile_scope(definition) != ProfileScope{ProfilePlatform::passion, ProfileBoard::sa8155} ||
-        target.value("guestAbi", std::string{}) != "x86_64" ||
-        target.value("preparation", std::string{}) != "sdk" ||
-        definition.at("android").at("package") != "system-images;android-30;default;x86_64") {
-        throw VoyemuError("PROFILE_TARGET", "automotive audio requires the x86 Passion SDK target");
+        !target.at("carAudio").is_object() || target.value("guestAbi", std::string{}) != "x86_64" ||
+        target.value("preparation", std::string{}) != "sdk") {
+        throw VoyemuError("PROFILE_TARGET", "automotive audio requires a supported SDK target");
     }
 
     return true;

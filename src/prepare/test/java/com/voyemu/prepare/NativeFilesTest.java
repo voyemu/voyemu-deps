@@ -30,7 +30,7 @@ public final class NativeFilesTest {
         passion.put("platform", "passion");
         passion.put("board", "8155");
         passion.put("target", Map.of("guestAbi", "x86_64", "preparation", "sdk"));
-        passion.put("android", Map.of("package", "system-images;android-30;default;x86_64"));
+        passion.put("patches", Map.of("AudioCarService", Map.of()));
         var sharedPassion =
                 Api30NativeFiles.forProfile(
                         new ProfileRegistry.Profile(TestProfiles.SYNTHETIC, "test", passion, ""));
@@ -39,7 +39,8 @@ public final class NativeFilesTest {
                         .getFirst()
                         .outputPin()
                         .equals("538c1d01b76918f891eb48f7e1d901f9227276ed2ab4711212844337294fe0e9"),
-                "Older x86 preparation selects the shared Passion policy");
+                "A patch name alone must not select the automotive audio policy");
+        passion.remove("patches");
         Map<String, Object> outputs =
                 Map.of(
                         "passion-services", "a".repeat(64),
@@ -56,7 +57,6 @@ public final class NativeFilesTest {
                         "sdk",
                         "carAudio",
                         Map.of("fileOutputs", outputs)));
-        passion.put("patches", Map.of("AudioCarService", Map.of()));
         var audioPassion =
                 Api30NativeFiles.forProfile(
                         new ProfileRegistry.Profile(TestProfiles.SYNTHETIC, "test", passion, ""));
@@ -105,8 +105,15 @@ public final class NativeFilesTest {
                                     TestProfiles.SYNTHETIC, "test", passion, "")));
         }
 
-        passion.put("target", Map.of("guestAbi", "arm64-v8a", "preparation", "sdk"));
-        passion.put("android", Map.of("package", "system-images;android-30;default;arm64-v8a"));
+        passion.put(
+                "target",
+                Map.of(
+                        "guestAbi",
+                        "arm64-v8a",
+                        "preparation",
+                        "sdk",
+                        "carAudio",
+                        Map.of("fileOutputs", outputs)));
         boolean rejectedArm = false;
 
         try {
