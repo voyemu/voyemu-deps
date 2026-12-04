@@ -56,9 +56,8 @@ Json resolve_target(Json definition, std::string_view name,
     need(targets.is_object() && targets.contains(name) && !definition.contains("target"),
          "invalid build target catalogue");
     const auto entry = targets.at(std::string(name));
-    need(only_fields(entry,
-                     {"guestAbi", "preparation", "androidBase", "developmentKernel", "emulator",
-                      "bootProperties", "sdkElfPatch"}),
+    need(only_fields(entry, {"guestAbi", "preparation", "androidBase", "developmentKernel",
+                             "emulator", "bootProperties", "sdkElfPatch"}),
          "unknown build target field");
     const auto abi = entry.value("guestAbi", std::string{}),
                preparation = entry.value("preparation", std::string{});
@@ -138,11 +137,11 @@ Json resolve_target(Json definition, std::string_view name,
     if (entry.contains("sdkElfPatch")) {
         const auto &patch = entry.at("sdkElfPatch");
         need(abi == "x86_64" &&
-                     only_fields(patch, {"target", "bytes", "inputSha256", "outputSha256", "edits"}) &&
+                     only_fields(patch,
+                                 {"target", "bytes", "inputSha256", "outputSha256", "edits"}) &&
                      patch.size() == 5 && patch.at("target").is_string() &&
-                     patch.at("bytes").is_number_integer() &&
-                     patch.at("inputSha256").is_string() && patch.at("outputSha256").is_string() &&
-                     patch.at("edits").is_array(),
+                     patch.at("bytes").is_number_integer() && patch.at("inputSha256").is_string() &&
+                     patch.at("outputSha256").is_string() && patch.at("edits").is_array(),
              "invalid x86 SDK ELF patch");
         target["sdkElfPatch"] = patch;
     }

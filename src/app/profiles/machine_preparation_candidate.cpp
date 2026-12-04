@@ -926,9 +926,10 @@ void install_sdk_elf_patch(Candidate &c, const Json &profile, std::vector<Instal
     const auto bytes = recipe.at("bytes").get<std::uint64_t>();
     need(android_guest_abi(profile) == "x86_64" && bytes >= 64 && bytes <= 16U << 20 &&
                  std::regex_match(path, std::regex(R"(/system/lib64/lib[A-Za-z0-9_]+\.so)")) &&
-                 std::ranges::none_of(installed, [&](const Installed &entry) {
-                     return entry.target == path;
-                 }),
+                 std::ranges::none_of(installed,
+                                      [&](const Installed &entry) {
+                                          return entry.target == path;
+                                      }),
          "SDK ELF patch needs a distinct, bounded x86 system library");
     c.shell({"test", "-f", path});
     c.shell({"test", "!", "-L", path});

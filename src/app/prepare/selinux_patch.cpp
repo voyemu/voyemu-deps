@@ -1022,7 +1022,8 @@ std::string apply_passion_selinux_patch(ProfileScope scope, unsigned api, std::s
                                       : std::string(input) + std::string(addition) + domains;
 
     if (id == "services") {
-        output += R"VOYEMU_CIL(; API30 P54 already declares both HAL server domains, their platform HIDL contexts,
+        output +=
+                R"VOYEMU_CIL(; API30 P54 already declares both HAL server domains, their platform HIDL contexts,
 ; system_app as halclientdomain, and the existing voyemu_car_service Binder label.
 (typeattributeset hal_audiocontrol_client (system_app))
 (typeattributeset hal_vehicle_client (system_app))
@@ -1112,12 +1113,14 @@ ro.carwatchdog.top_n_stats_per_subcategory u:object_r:voyemu_carwatchdog_prop:s0
 ro.carwatchdog.periodic_collection_buffer_size u:object_r:voyemu_carwatchdog_prop:s0 exact int
 )VOYEMU_CIL";
     } else if (id == "service-contexts") {
-        output += R"VOYEMU_CIL(android.automotive.watchdog.ICarWatchdog/default u:object_r:carwatchdogd_service:s0
+        output +=
+                R"VOYEMU_CIL(android.automotive.watchdog.ICarWatchdog/default u:object_r:carwatchdogd_service:s0
 )VOYEMU_CIL";
     }
 
     if (id == "services") {
-        output += R"MEGACONFIG(; OEM MegaConfig provider is installed by SystemServer before Android starts CarService.
+        output +=
+                R"MEGACONFIG(; OEM MegaConfig provider is installed by SystemServer before Android starts CarService.
 (type mega_config_service)
 (roletype object_r mega_config_service)
 (typeattributeset service_manager_type (mega_config_service))

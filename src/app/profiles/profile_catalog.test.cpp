@@ -575,7 +575,7 @@ static void verify_profile_target_hosts() {
         return profile.at("configure").at("bootProperties");
     };
     check(boot(resolved("intel-api30")) == Json{{"ro.product.board", "synthetic"},
-                                             {"ro.product.model", "Fixture Model"}} &&
+                                                {"ro.product.model", "Fixture Model"}} &&
                   boot(resolved("native")) == boot(definition) &&
                   boot(resolved("intel-api28")) == boot(definition),
           "target boot properties extend the common properties only for the selected target");

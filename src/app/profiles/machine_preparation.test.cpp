@@ -6726,19 +6726,19 @@ int main(int argc, char **argv) {
                                 "persist.bluetooth.bluetooth_audio_hal.disabled=true\n");
 
         std::string sdk_header(64, '\0');
-        sdk_header.replace(0, 7, "\x7f"
-                                 "ELF\x02\x01\x01",
+        sdk_header.replace(0, 7,
+                           "\x7f"
+                           "ELF\x02\x01\x01",
                            7);
         sdk_header[16] = 3;
         sdk_header[18] = 62;
         const auto sdk_input = sdk_header + "abcdef", sdk_output = sdk_header + "aZZdef";
-        const Json sdk_recipe = {{"bytes", sdk_input.size()},
-                                 {"inputSha256", sha256_bytes(sdk_input)},
-                                 {"outputSha256", sha256_bytes(sdk_output)},
-                                 {"edits",
-                                  Json::array({{{"offset", 65},
-                                                {"expected", "6263"},
-                                                {"replacement", "5a5a"}}})}};
+        const Json sdk_recipe = {
+                {"bytes", sdk_input.size()},
+                {"inputSha256", sha256_bytes(sdk_input)},
+                {"outputSha256", sha256_bytes(sdk_output)},
+                {"edits",
+                 Json::array({{{"offset", 65}, {"expected", "6263"}, {"replacement", "5a5a"}}})}};
         check(android_candidate_patch_sdk_elf(sdk_input, sdk_recipe) == sdk_output);
         const auto reject_sdk_elf = [](const std::string &input, const Json &recipe) {
             bool rejected = false;
@@ -6747,6 +6747,7 @@ int main(int argc, char **argv) {
             } catch (const VoyemuError &) {
                 rejected = true;
             }
+
             check(rejected);
         };
         auto wrong_sdk = sdk_recipe;
