@@ -249,6 +249,7 @@ profiles/free-11-russian-20260318-rc1/patches/public-qg-runtime-api30.json after
 profiles/free-11-russian-20260318-rc1/patches/selinux-service-contexts-api30.json after task/beta7-selinux: SELinux patches
 profiles/free-11-russian-20260318-rc1/patches/selinux-services-api30.json after task/beta7-selinux: SELinux patches
 profiles/free-11-russian-20260318-rc1/patches/systemui-routing/ after task/beta7-a11: common-qinggan-11 sharing
+profiles/passion-11-russian-20260403-2.1.4.80/components/audio-focus-overlay/component.json component manifest belongs beside the profile-specific overlay resources
 profiles/passion-11-russian-20260403-2.1.4.80/components/phone/ after task/beta7-selinux: profile.json references
 profiles/passion-11-russian-20260403-2.1.4.80/components/statusbar-overlay/ after task/beta7-selinux: profile.json references
 profiles/passion-11-russian-20260403-2.1.4.80/components/view-observation/ after task/beta7-car-framework: view-observation component
