@@ -28,7 +28,7 @@ The `emulator` field of `profile.json` sets the Android emulator of the machine:
 
 ## Build targets
 
-A build target prepares one firmware for one guest ABI. The OEM inputs and recipes stay those of the profile; the `targets` field of `profile.json` names each target and declares what differs:
+A build target prepares one firmware for one guest ABI. Targets share the profile's OEM import. The `targets` field of `profile.json` names each target and declares what differs.
 
 | Field | Meaning |
 | --- | --- |
@@ -37,6 +37,9 @@ A build target prepares one firmware for one guest ABI. The OEM inputs and recip
 | `androidBase` | A pinned Android base in `profiles/common/android-bases/` instead of the `android` base of the profile |
 | `developmentKernel` | The [development kernel](components.md#development-kernels) of the target ABI; a target of another ABI than the kernel of the profile declares its own |
 | `emulator` | Emulator settings of the target: `memory`, `gpuMode`, and `acceleration` set to `required` for a guest that needs hardware acceleration |
+| `recipe` | ABI-specific additions to the shared profile recipe. A target can add native inputs, components, install destinations and pinned companion image entries. The shared recipe owns the services, startup and `carAudio` SDK hook pin. |
+
+`build` downloads a declared companion archive from its pinned source and extracts the selected files from its verified Android images. A recipe can derive a file from those bytes or from an already imported OEM file. Preparation checks each result before publishing the group in a separate cache. An offline build needs the matching outputs or the pinned archive in the download cache.
 
 `deps` and `build` take the target whose guest ABI is that of the host processor. `--target` selects any declared target, but the pinned Android Emulator boots only a guest of the host processor ABI, see [guests](guests.md). The Passion, Free 7.3.1, Free RC1 and Free 6.11.1 profiles declare the `arm` and `x86` targets. See [selecting a target](preparation.md#build).
 

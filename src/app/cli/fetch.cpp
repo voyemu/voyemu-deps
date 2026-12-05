@@ -2103,7 +2103,10 @@ Json fetch_native_inputs(const std::filesystem::path &root, std::string_view pro
     const auto definition = target.empty() ? load_profile(root, profile)
                                            : authoring_profile(root, profile, target);
     const auto profile_name = profile_display_name(root, profile);
-    const auto inputs = original_input_plan(definition);
+    auto owner_definition = definition.value("target", Json::object()).contains("companion")
+                                    ? authoring_profile(root, profile)
+                                    : definition;
+    const auto inputs = original_input_plan(owner_definition);
     const auto own_originals = root / ".local/profiles" / input_profile / "originals";
     const auto originals = serial.empty() && update.empty()
                                    ? profile_originals_directory(root, profile)
@@ -2510,7 +2513,7 @@ Json fetch_native_inputs(const std::filesystem::path &root, std::string_view pro
                                   {"pins_sha256", sha256_bytes(source_pins.dump())},
                                   {"verified", true}};
 
-    fetch_detail::bind_owner_inputs(root, input_profile, definition, imported, result);
+    fetch_detail::bind_owner_inputs(root, input_profile, owner_definition, imported, result);
 
     if (!imported.is_null()) {
         result["owner_update"] = imported;

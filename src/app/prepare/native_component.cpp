@@ -361,7 +361,8 @@ Json build_native_component(const std::filesystem::path &source,
     for (const auto &value : declared_guests) {
         const auto name = value.get<std::string>();
 
-        if (!std::regex_match(name, std::regex(R"(^/system/lib64/lib[A-Za-z0-9_.]+\.so$)")) ||
+        if (!std::regex_match(name,
+                              std::regex(R"(^/system/lib64/lib([A-Za-z0-9_.]+|c\+\+)\.so$)")) ||
             !guest_sonames.insert(std::filesystem::path(name).filename().string()).second) {
             throw VoyemuError("COMPONENT_INPUTS",
                               "unique 64-bit system shared library path required");
@@ -480,12 +481,24 @@ Json build_native_component(const std::filesystem::path &source,
                            {"TMPDIR", destination.string()},
                            {"TMP", destination.string()},
                            {"TEMP", destination.string()}};
-    command.arguments = {
-            target, executable ? "-pie" : "-shared", executable ? "-fPIE" : "-fPIC",  "-O2",
-            "-g0",  cxx ? "-std=c++17" : "-std=c11", "-I" + (source / "src").string()};
+    // A native source can include __FILE__ in its logs. Keep its file name independent of the
+    // checkout and the preparation stage.
+    command.arguments = {target,
+                         executable ? "-pie" : "-shared",
+                         executable ? "-fPIE" : "-fPIC",
+                         "-O2",
+                         "-g0",
+                         "-ffile-prefix-map=" + source.string() + "=.",
+                         cxx ? "-std=c++17" : "-std=c11",
+                         "-I" + (source / "src").string()};
 
     if (guest_sonames.empty()) {
         command.arguments.insert(command.arguments.end() - 1, "-Wl,--no-undefined");
+    } else if (executable) {
+        // A PIE normally requires definitions at link time. These imports bind to the pinned
+        // guest libraries, whose exports are checked when the component is installed.
+        command.arguments.insert(command.arguments.end() - 1,
+                                 "-Wl,--unresolved-symbols=ignore-in-object-files");
     }
 
     if (!executable) {
@@ -493,8 +506,10 @@ Json build_native_component(const std::filesystem::path &source,
     }
 
     if (cxx) {
+        const auto standard_library = guest_sonames.contains("libc++.so") ? "-nostdlib++"
+                                                                          : "-static-libstdc++";
         command.arguments.insert(command.arguments.end(),
-                                 {"-DANDROID", "-static-libstdc++", "-fno-rtti",
+                                 {"-DANDROID", standard_library, "-fno-rtti",
                                   "-Wno-invalid-specialization", "-Wno-unused-parameter",
                                   "-Wno-deprecated-literal-operator",
                                   "-Wno-inconsistent-missing-override"});
@@ -786,7 +801,12 @@ Json build_native_component_recipe(const std::filesystem::path &root,
 
             if (definition.contains("targets")) {
                 for (const auto &target : definition.at("targets")) {
-                    add(target.at("guestAbi").get<std::string>());
+                    const auto recipe = target.value("recipe", Json::object());
+                    const auto overrides = recipe.value("components", Json::object());
+
+                    if (!overrides.contains(it.key()) || !overrides.at(it.key()).is_null()) {
+                        add(target.at("guestAbi").get<std::string>());
+                    }
                 }
             } else {
                 add(profile_guest_abi(definition));

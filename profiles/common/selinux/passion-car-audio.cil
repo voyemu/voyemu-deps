@@ -1,0 +1,10 @@
+; The OEM policy already defines CarService, MegaConfig and CarWatchdog.
+; Allow the emulator's Bluetooth HAL to expose its RootCanal test endpoint.
+(typeattributeset hal_automotive_socket_exemption (hal_bluetooth_sim))
+(type voyemu_rootcanal_hci_port)
+(roletype object_r voyemu_rootcanal_hci_port)
+(portcon tcp 6211 (u object_r voyemu_rootcanal_hci_port ((s0) (s0))))
+(allow hal_bluetooth_sim self (tcp_socket (create bind listen accept read write getattr setopt getopt shutdown)))
+(allow hal_bluetooth_sim node (tcp_socket (node_bind)))
+(allow hal_bluetooth_sim voyemu_rootcanal_hci_port (tcp_socket (name_bind)))
+(allow adbd voyemu_rootcanal_hci_port (tcp_socket (name_connect)))
