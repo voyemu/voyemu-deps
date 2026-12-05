@@ -46,7 +46,6 @@ jobs:
                     - { set: linux, runner: ubuntu-24.04, fixtures: 'true' }
                     - { set: macos, runner: macos-15, fixtures: 'true' }
                     - { set: windows, runner: windows-2022 }
-                    - { set: uncrustify, runner: ubuntu-24.04 }
                     - { set: kernel-qinggan-09, runner: ubuntu-24.04 }
                     - { set: kernel-qinggan-11, runner: ubuntu-24.04 }
         steps:
