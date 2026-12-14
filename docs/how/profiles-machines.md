@@ -80,6 +80,10 @@ A machine is a prepared directory under `machines/<name>/`. `voyemu build PROFIL
 
 A profile with the `system_upgrade` feature keeps the Android system of its machine as one generation per replacement, on Android 9 and Android 11 alike. The machine boots the generation its `runtime.json` names: the system of the first preparation as `android/system.img`, and every replacement as `android/system-versions/<SHA-256>/system.img` with its own QCOW2 overlay beside it. `voyemu build PROFILE MACHINE --force --cluster=off` prepares the Android system of the profile and publishes it as a new generation of the stopped machine, keeping the previous generation and every application disk. Only the generation the manifest names is read, so the previous ones stay on disk as rollback copies and take the space of one system image each.
 
+On Android 9 (API 28), Free 6.0.3 and Free NXP RC45 can use this mechanism. The `system_upgrade` flag alone does not guarantee an in-place upgrade. Free 7.3.1 with the original Navi app requires a clean machine: run `build` in a new machine directory without reusing the old user data.
+
+When the system changes, Voyemu checks the CAN observer receipt against the machine’s profile and the new system, then switches them together in `runtime.json`. Replacing only Camera or Navi leaves the current receipt in place.
+
 ## Copying and moving a machine
 
 A machine carries everything a launch needs from the profile, so it runs without `profiles/` and moves as one directory. Writable disks inside the machine, the Android QCOW2 layers among them, keep installed applications, files and settings: copy or archive the whole machine directory after a clean stop. Each QCOW2 layer names its raw image relative to the layer, so the copy keeps working in another directory. Session state lives separately in `.local/machines/<name>/` and is recreated when absent; see [local roots](local-roots.md).

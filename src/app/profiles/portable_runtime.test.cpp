@@ -1900,20 +1900,134 @@ void can_model_system_upgrade_checks(const std::filesystem::path &stage,
     const auto source = root / "candidate/system.img", can_source = root / "candidate/receipt.json";
     put(source, "replacement system with new CAN helper");
     const auto sha = sha256_file(source);
-    const auto can = make_receipt(can_source, sha, 'b');
-    const auto result = publish_machine_android_system(
-            root, profile, machine, sha256_file(runtime), source, sha,
-            std::filesystem::file_size(source), [] {},
-            {{"path", tool.string()}, {"sha256", sha256_file(tool)}}, Json(), 0, Json(), Json(),
-            Json(), can, can_source,
-            android_only ? Json() : Json{{"unpublished_assets", {std::string(64, 'a')}}});
+    preserve(receipt);
+    preserve(data / "system.img");
+    const Json disk_tool = {{"path", tool.string()}, {"sha256", sha256_file(tool)}};
+    const auto unchanged = [&] {
+        check(inspect_portable_runtime(root, profile, machine) == manifest,
+              "active CAN system changed before commit");
+    };
+    const auto &current = images.at("system.img");
+    const auto other = make_receipt(can_source, current.at("sha256"), 'c');
+    const auto same_system = [&](const Json &packages) {
+        return publish_machine_android_system(
+                root, profile, machine, sha256_file(runtime), data / "system.img",
+                current.at("sha256"), current.at("bytes"), [] {}, disk_tool, Json(), 0, Json(),
+                Json(), packages, other, can_source);
+    };
+    check(same_system(Json()).at("cached") == true, "CAN no-op rewrote the machine");
+    unchanged();
+
+    if (!android_only) {
+        Json packages = Json::array();
+
+        for (const auto *name : {"com.qinggan.camera", "com.baidu.naviauto"}) {
+            const auto file = root / "candidate" / name;
+            put(file, name);
+            packages.push_back({{"package", name},
+                                {"file", file.string()},
+                                {"sha256", sha256_file(file)},
+                                {"bytes", std::filesystem::file_size(file)}});
+        }
+
+        check(same_system(packages).at("cached") == false, "CAN package update skipped");
+        check(same_system(packages).at("cached") == true, "CAN package update not cached");
+
+        for (auto &package : packages) {
+            package["file"] = "android/packages/" + package.at("sha256").get<std::string>() +
+                              ".apk";
+        }
+
+        manifest["android"]["prepared_packages"] = packages;
+        unchanged();
+    }
+
+    const auto publish = [&](const Json &descriptor, const std::function<void()> &verify) {
+        return publish_machine_android_system(
+                root, profile, machine, sha256_file(runtime), source, sha256_file(source),
+                std::filesystem::file_size(source), verify, disk_tool, Json(), 0, Json(), Json(),
+                Json(), descriptor, can_source,
+                android_only ? Json() : Json{{"unpublished_assets", {std::string(64, 'a')}}});
+    };
+    const auto reject = [&](const Json &descriptor) {
+        bool denied = false;
+        try {
+            (void)publish(descriptor, [] {});
+        } catch (const VoyemuError &) {
+            denied = true;
+        }
+
+        check(denied && !std::filesystem::exists(data / "system-versions" / sha),
+              "invalid CAN candidate published");
+        unchanged();
+    };
+    reject(other);
+    reject(Json());
+    auto can = make_receipt(can_source, sha, 'b');
+
+    for (const auto *key : {"sha256", "bytes"}) {
+        auto invalid = manifest;
+        invalid["android"]["can_model_receipt"][key] =
+                std::string_view(key) == "sha256" ? can.at("sha256") : Json(1U);
+        write_private_json(runtime, invalid);
+        bool denied = false;
+        try {
+            (void)publish(can, [] {});
+        } catch (const VoyemuError &) {
+            denied = true;
+        }
+
+        check(denied && read_private_json(runtime) == invalid, "invalid old CAN proof replaced");
+        write_private_json(runtime, manifest);
+        unchanged();
+    }
+
+    auto bad = can;
+    bad["sha256"] = old_can.at("sha256");
+    reject(bad);
+    bad = can;
+    bad["bytes"] = std::filesystem::file_size(can_source) + 1;
+    reject(bad);
+    auto candidate = read_private_json(can_source);
+    candidate["profile_sha256"] = std::string(64, '0');
+    write_private_json(can_source, candidate);
+    bad = can;
+    bad["sha256"] = sha256_file(can_source);
+    reject(bad);
+
+    put(source, "interrupted generation");
+    const auto interrupted = sha256_file(source);
+    bool injected = false;
+    try {
+        (void)publish(make_receipt(can_source, interrupted, 'd'), [&] {
+            if (std::filesystem::exists(data / "system-versions" / interrupted /
+                                        "can-model.json")) {
+                injected = true;
+                throw std::runtime_error("interrupted before CAN commit");
+            }
+        });
+    } catch (const std::runtime_error &) {
+        check(injected, "unexpected CAN interruption");
+    }
+
+    check(injected, "CAN generation not staged before commit");
+    unchanged();
+    put(source, "replacement system with new CAN helper");
+    candidate["profile_sha256"] = profile_sha;
+    candidate["extra"] = "different receipt length";
+    write_private_json(can_source, candidate);
+    can["sha256"] = sha256_file(can_source);
+    can["bytes"] = std::filesystem::file_size(can_source);
+    const auto result = publish(can, [] {});
+    can["file"] = "android/system-versions/" + sha + "/can-model.json";
 #ifdef _WIN32
     _putenv_s("VOYEMU_SYSTEM_UPGRADE_FIXTURE", "");
 #else
     unsetenv("VOYEMU_SYSTEM_UPGRADE_FIXTURE");
 #endif
     check(result.at("applications_preserved") == true && result.at("guest_started") == false &&
-                  sha256_file(receipt) == can.at("sha256").get<std::string>(),
+                  sha256_file(seed / can.at("file").get<std::string>()) ==
+                          can.at("sha256").get<std::string>(),
           "CAN system publication failed");
 
     for (const auto &[file, pin] : disks) {
@@ -1936,6 +2050,21 @@ void can_model_system_upgrade_checks(const std::filesystem::path &stage,
 
     check(inspect_portable_runtime(root, profile, machine) == expected,
           "published CAN system manifest changed unrelated bindings");
+
+    auto foreign = expected;
+    const auto misplaced = "android/system-versions/" + interrupted + "/other.json";
+    std::filesystem::copy_file(can_source, seed / misplaced);
+    foreign["android"]["can_model_receipt"]["file"] = misplaced;
+    write_private_json(runtime, foreign);
+    bool refused = false;
+    try {
+        (void)inspect_portable_runtime(root, profile, machine);
+    } catch (const VoyemuError &) {
+        refused = true;
+    }
+
+    check(refused, "CAN proof outside the selected generation accepted");
+    write_private_json(runtime, expected);
 
     if (android_only) {
         expected["candidate_receipt_sha256"] = old_can.at("sha256");

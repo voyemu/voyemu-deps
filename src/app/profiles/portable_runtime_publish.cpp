@@ -470,17 +470,13 @@ Json publish_machine_android_system(
     // Capture all accepted files, including QNX resources and every writable app
     // disk. Only new generation names and runtime.json may change in this operation.
     std::map<std::filesystem::path, std::pair<Json, std::string>> preserved;
-    // The can-model receipt names the helper installed in the system image, so it is replaced with
-    // the system and is not part of the applications the upgrade preserves.
-    const auto system_owned = can_model.empty() ? std::filesystem::path()
-                                                : seed / can_model.at("file").get<std::string>();
+    (void)checked_can_model_receipt(seed, manifest);
 
     for (const auto &entry : std::filesystem::recursive_directory_iterator(seed)) {
         const auto path = entry.path();
         ordinary(path);
 
-        if (std::filesystem::is_regular_file(path) && path != manifest_file &&
-            path != system_owned) {
+        if (std::filesystem::is_regular_file(path) && path != manifest_file) {
             need(std::filesystem::hard_link_count(path) == 1, "unaliased accepted file required");
             const auto identity = cache_file_identity(path);
             const auto sha = sha256_file(path);
@@ -703,45 +699,6 @@ Json publish_machine_android_system(
 #endif
         }
     };
-    // The installed can-model helper belongs to the system image, so its receipt follows the new
-    // system like the packages do; the manifest key is dropped only where there is none.
-    const auto publish_can_model = [&] {
-        if (can_model.empty()) {
-            return;
-        }
-
-        const auto target = seed / can_model.at("file").get<std::string>();
-        need(!std::filesystem::is_symlink(std::filesystem::symlink_status(target.parent_path())),
-             "linked can-model directory rejected");
-        ensure_private_directory(target.parent_path());
-        ordinary(target.parent_path());
-        need(std::filesystem::is_regular_file(can_model_source),
-             "can-model receipt source required");
-
-        const auto digest = can_model.at("sha256").get<std::string>();
-        const auto bytes = can_model.at("bytes").get<std::uint64_t>();
-
-        if (std::filesystem::exists(target)) {
-            need(std::filesystem::is_regular_file(std::filesystem::symlink_status(target)) &&
-                         std::filesystem::file_size(target) == bytes,
-                 "existing can-model receipt extent differs");
-
-            ordinary(target);
-
-            if (sha256_file(target) == digest) {
-                return;
-            }
-        }
-
-        // The receipt of the replaced system is stale by construction and is superseded.
-        auto pending =
-                owned_directory(target.parent_path() / (".can-model-pending-" + random_token()));
-        copy_sparse(can_model_source, digest, pending.path / "candidate.json", 0);
-        verify();
-        need(os::replace_file(pending.path / "candidate.json", target),
-             "can-model receipt replacement failed");
-        checked_file(target, digest, 16 * mib);
-    };
 
     if (old.at("sha256") == source_sha) {
         if (!source_evidence.is_null()) {
@@ -762,7 +719,6 @@ Json publish_machine_android_system(
             publish_package();
             publish_camera();
             publish_prepared();
-            publish_can_model();
             verify();
 
             if (!package_descriptor.empty()) {
@@ -790,6 +746,22 @@ Json publish_machine_android_system(
                 {"guest_started", false}};
     }
 
+    // A different system must prove its own helper against the retained profile snapshot.
+    need(!android.contains("can_model_receipt") || !can_model.empty(),
+         "replacement CAN receipt required");
+
+    if (!can_model.empty()) {
+        need(can_model.is_object() && can_model.size() == 3 &&
+                     can_model.at("file") == "can-model/candidate.json" &&
+                     can_model.at("bytes").is_number_unsigned() &&
+                     can_model.at("bytes") == std::filesystem::file_size(can_model_source),
+             "candidate CAN receipt descriptor differs");
+        checked_file(can_model_source, can_model.at("sha256").get<std::string>(), 1 << 20);
+        (void)can_model_candidate_hash(read_private_json(can_model_source, 1 << 20),
+                                       std::string(profile), manifest.at("profile_sha256"),
+                                       source_sha);
+    }
+
     const auto versions = data / "system-versions";
     need(!std::filesystem::is_symlink(std::filesystem::symlink_status(versions)),
          "linked system generation directory rejected");
@@ -799,6 +771,12 @@ Json publish_machine_android_system(
     need(!std::filesystem::exists(target) && !std::filesystem::is_symlink(target),
          "system generation already exists; explicit recovery required");
     auto stage = owned_directory(versions / (".system-pending-" + random_token()));
+
+    if (!can_model.empty()) {
+        copy_sparse(can_model_source, can_model.at("sha256").get<std::string>(),
+                    stage.path / "can-model.json", 0);
+    }
+
     copy_sparse(source, source_sha, stage.path / "system.img", reserve);
     const auto launch = read_private_json(scoped / "android-launch.json");
     need(launch.at("machine") == data.string(), "system upgrade machine launch differs");
@@ -952,13 +930,12 @@ Json publish_machine_android_system(
     publish_package();
     publish_camera();
     publish_prepared();
-    publish_can_model();
     verify();
 
-    if (can_model.empty()) {
-        manifest["android"].erase("can_model_receipt");
-    } else {
-        manifest["android"]["can_model_receipt"] = can_model;
+    if (!can_model.empty()) {
+        auto &receipt = manifest["android"]["can_model_receipt"];
+        receipt = can_model;
+        receipt["file"] = "android/system-versions/" + source_sha + "/can-model.json";
 
         if (manifest.contains("scope")) {
             manifest["candidate_receipt_sha256"] = can_model.at("sha256");
@@ -992,6 +969,7 @@ Json publish_machine_android_system(
         (void)passion_system_evidence(seed, manifest);
     }
 
+    (void)checked_can_model_receipt(seed, manifest);
     assets.save(manifest);
     write_private_json(manifest_file, manifest);
 
