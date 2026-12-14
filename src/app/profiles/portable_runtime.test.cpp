@@ -4240,12 +4240,72 @@ int main(int argc, char **argv) {
                         {"file", "can-model/candidate.json"},
                         {"sha256", sha256_file(receipt)},
                         {"bytes", std::filesystem::file_size(receipt)}};
+                const auto system_sha = manifest.at("android")
+                                                .at("images")
+                                                .at("system.img")
+                                                .at("sha256")
+                                                .get<std::string>();
+                const auto generation = machine / "android/system-versions" / system_sha;
+                ensure_private_directory(generation);
+                std::filesystem::copy_file(machine / "android/system.img",
+                                           generation / "system.img");
+                put(generation / "system.img.qcow2", "published overlay");
+                manifest["android"]["images"]["system.img"]["file"] = "android/system-versions/" +
+                                                                      system_sha + "/system.img";
                 write_private_json(machine / "runtime.json", manifest);
                 const auto author = app / "profiles" / profile / "profile.json";
                 std::filesystem::rename(author, author.string() + ".hidden-can-model");
                 const auto scope = bind_machine_configuration(app, profile, can_model_machine,
                                                               machine, program, true, false);
                 auto launch = read_private_json(scope / "android-launch.json");
+                const auto expected_binding =
+                        Json{{"raw", (generation / "system.img").string()},
+                             {"overlay", (generation / "system.img.qcow2").string()},
+                             {"sha256", system_sha}};
+                const auto manifest_before = read_private_json_bytes(machine / "runtime.json");
+                const auto receipt_before = read_private_json_bytes(receipt);
+                const auto overlay_before = cache_file_identity(generation / "system.img.qcow2");
+                std::map<std::string, Json> disk_ids;
+
+                for (const auto *name :
+                     {"vendor.img", "vendor.img.qcow2", "userdata-qemu.img",
+                      "userdata-qemu.img.qcow2", "encryptionkey.img", "encryptionkey.img.qcow2"}) {
+                    disk_ids[name] = cache_file_identity(machine / "android" / name);
+                }
+
+                const auto activation_before = read_private_json(scope / "activation.json");
+                auto args = launch.at("args").get<std::vector<std::string>>();
+
+                if (std::find(args.begin(), args.end(), "-system") == args.end()) {
+                    launch["args"].push_back("-system");
+                    launch["args"].push_back((generation / "system.img").string());
+                }
+
+                write_private_json(scope / "android-launch.json", launch);
+                bind_machine_configuration(app, profile, can_model_machine, machine, program, true,
+                                           false);
+                launch = read_private_json(scope / "android-launch.json");
+                args = launch.at("args").get<std::vector<std::string>>();
+                check(launch.at("system_binding") == expected_binding &&
+                              std::find(args.begin(), args.end(), "-system") == args.end() &&
+                              std::count(args.begin(), args.end(), "-vendor") == 1 &&
+                              read_private_json_bytes(machine / "runtime.json") ==
+                                      manifest_before &&
+                              read_private_json_bytes(receipt) == receipt_before &&
+                              cache_file_identity(generation / "system.img.qcow2") ==
+                                      overlay_before &&
+                              read_private_json(scope / "activation.json") == activation_before,
+                      "published API28 conflicting cache not regenerated safely");
+                const auto vendor_arg = std::find(args.begin(), args.end(), "-vendor");
+                check(vendor_arg != args.end() && std::next(vendor_arg) != args.end() &&
+                              *std::next(vendor_arg) == (machine / "android/vendor.img").string(),
+                      "published API28 vendor changed");
+
+                for (const auto &[name, identity] : disk_ids) {
+                    check(cache_file_identity(machine / "android" / name) == identity,
+                          "published API28 disk identity changed");
+                }
+
                 check(launch.at("can_model_observer_sha256") == helper,
                       "CAN hash not passed to launch");
                 launch["can_model_observer_sha256"] = std::string(64, 'd');
