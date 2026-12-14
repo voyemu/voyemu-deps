@@ -2,81 +2,92 @@
 
 English | [Русский](CHANGELOG.ru.md) | [README](README.md)
 
-## 1.0.0-beta7 — 2026-12-07
+## 1.0.0-beta7 — 2026-12-14
 
 ### Upgrading from beta6
 
-1. Run `deps`: it installs the new Android Emulator 37.3.10.
-2. `free-09-chinese-20260106-6.0.3` and `free-11-russian-20260318-rc1`: run `fetch` again. `free-11-russian-20260318-rc1` now needs the firmware archive `update.zip` from the update archive, not the partition snapshot.
-3. Prepare all machines again with `build`.
-4. API clients of `session.ui`: some fields are gone, see "API" below.
+1. Run `deps` to install Android Emulator 37.3.10. It replaces an SDK installed with earlier pins.
+2. Run `fetch` again with the original firmware archive for each profile used with beta6: the list of OEM inputs has changed. For Free Sport+ RC1, use the inner `update.zip` instead of the partition snapshot. If `fetch` rejects an earlier import, move it aside and retry.
+3. Prepare new machines with `build`. The beta6 cluster layout is no longer accepted (`MACHINE_OUTDATED`). Apps, settings and files stay in the old machine; preparation in a new directory does not transfer them.
+4. Update clients of `session.ui` for the field changes in “API” below.
 
 ### Machine snapshots
 
-A snapshot returns a machine to a saved state: its apps, settings and data. Use it, for example, to start every test from the same state or to undo a failed app installation.
-
-- `voyemu machine snapshot MACHINE_PATH --name NAME` saves the disks of a stopped machine in `.local/snapshots/`.
-- `voyemu machine restore MACHINE_PATH --name NAME` puts them back. A snapshot can be restored only if the preparation of the machine has not changed since the snapshot.
-- A snapshot does not keep the memory of the guests. The first start after a restore fully boots Android and QNX, without Quick Boot.
-- See `docs/how/launch.md`.
+- `voyemu machine snapshot MACHINE_PATH --name NAME` saves the writable disks of a stopped machine prepared with both Android and QNX in `.local/snapshots/`.
+- `voyemu machine restore MACHINE_PATH --name NAME` restores apps, settings and data from those disks. The machine preparation must still match the snapshot.
+- A snapshot includes neither guest RAM nor the vehicle scenario. The next start of each guest after a restore is a cold boot. See [launch and sessions](docs/how/launch.md#machine-disk-snapshots).
 
 ### Profiles
 
-- New experimental profiles: `free-11-russian-20251113-rc13.1` and `free-11-russian-20250510-rc7.1`. They run the multimedia only.
+- New experimental multimedia-only profiles: Free Sport+ RC7.1 (`free-11-russian-20250510-rc7.1`) and RC13.1 (`free-11-russian-20251113-rc13.1`).
+- All eight profiles now support Android system generations. `build PROFILE MACHINE --force --cluster=off` can replace the Android system of a compatible stopped machine while keeping its writable disks and any existing cluster. The previous Android system stays on disk. See [Android system generations](docs/how/profiles-machines.md#android-system-generations).
+- Free NXP RC45: `fetch` from a vehicle also records how the multimedia connects to the cluster. This read-only survey leaves the profile unchanged and does not add a cluster to the machine.
 
 ### Closer to the car
 
-- SELinux: all profiles use the SELinux policy of the car unchanged. Voyemu adds its own rules separately.
-- busybox: all profiles except `passion-11-russian-20260403-2.1.4.80` have the OEM `busybox` of the car, in the same places and with the same permissions. `free-09-chinese-20221230-nxp-rc45` does not have its copy in `/sbin` yet.
-- `free-09-chinese-20260106-6.0.3` runs the car service `qvm_telnetd`. It opens a root shell on port 23 inside the guest, as in the car.
-- Volume: all profiles except `free-09-chinese-20260106-6.0.3` keep the volume of the firmware. Before, it was set to zero.
-- Apps: `free-11-chinese-20250710-6.11.1`, `free-11-chinese-20260731-7.3.1` and `free-11-russian-20260318-rc1` no longer show Launcher3 and Quick Search Box of the Android base. The car has neither app.
-- Activation: on `free-11-chinese-20260731-7.3.1`, `free-11-russian-20260318-rc1`, `free-11-russian-20250510-rc7.1` and `free-11-russian-20251113-rc13.1` the OEM UserCenter reads the activation state itself, as in the car.
-- `passion-11-russian-20260403-2.1.4.80`: the OEM Music, Video and Camera notifications keep their sound.
-- The machine reports the model name and system language of the car.
-- Phone in all profiles except `passion-11-russian-20260403-2.1.4.80`: no built-in contacts. Contacts come from `multimedia.phone.configure`. Any number of 3 to 20 digits works, not only `+7` numbers.
+- Voyemu uses the car’s SELinux policy as the basis for each profile and adds the rules needed by the emulator.
+- Free profiles use the OEM `busybox`. Free 6.0.3 also runs the OEM `qvm_telnetd` service, which provides a root shell inside the guest.
+- Playback volume follows the firmware instead of resetting to zero, except on Free 6.0.3.
+- Free 6.11.1, Free 7.3.1 and Free Sport+ RC1 no longer show Launcher3 and Quick Search Box from the Android base.
+- On Free 7.3.1 and Free Sport+ RC1, RC7.1 and RC13.1, the OEM UserCenter reads activation itself, as in the car.
+- Passion: the OEM Music, Video and Camera notifications keep their sound.
+- Free profiles report the product identity from the firmware. Free NXP RC45 and the Free/Dreamer profiles on Android 11 also use the firmware’s system language. Passion reports the car’s model and firmware display ID.
+- The synthetic phone on Free profiles has no built-in contacts; `multimedia.phone.configure` sets them. Numbers can have 3 to 20 digits with an optional leading `+`.
 
 ### API
 
-- `session.ui` returns only what the screen shows. Hidden windows and views are left out, such as a status bar of zero height. A view outside the screen, such as a list row scrolled past the edge, stays in the tree with `visible: false`.
-- Removed fields: `visible`, `has_surface`, `drawn` and `view_visible` of windows, `view_visibility` and `shown` of nodes, and `window_hidden`. `clipped_bounds` is the part of a node that is inside its window and the screen. See `docs/how/api.md`.
-- `session.ui` fails with `TREE_REJECTED` less often. A change on another screen no longer breaks the read. If the screen size, rotation or density changes, `session.ui` reads the screen again.
-- When `session.ui` reads two screens and one fails, the result names the reason in `error_code` and keeps the tree of the other screen.
+- `session.ui` omits hidden or undrawn windows and views. A drawn view clipped out of sight, such as a list row scrolled past the edge, stays in the tree with `visible: false`.
+- Windows no longer have `visible`, `has_surface`, `drawn` or `view_visible`; nodes no longer have `view_visibility` or `shown`. The `window_hidden` occlusion value is gone. A node’s `clipped_bounds` accounts for its window, the screen and clipping by parent views. See [Voyemu API](docs/how/api.md#visible-windows-and-nodes).
+- Changes on another screen no longer interrupt a read. If the screen being read changes size, rotation or density, `session.ui` retries the read. When one of two screen reads fails, the result gives its `error_code` and keeps the other tree.
 
 ### Fixes
 
-- `fetch` no longer needs the zstd library. Before, it stopped on Windows for all profiles except `free-09-chinese-20221230-nxp-rc45` and `passion-11-russian-20260403-2.1.4.80`. The zstd decompressor is now built into Voyemu.
-- Preparing `free-09-chinese-20260106-6.0.3` no longer fails at the wallpaper step.
-- Network between the guests works after `setenforce 0` in the multimedia, as in the car.
-- `deps` and `build` no longer stop with `DEPS_METADATA` when another program that uses the Android SDK has written its `platform-tools/package.xml`. Voyemu now accepts such a file of any SDK tool version if it describes the installed `platform-tools`.
+- Free 6.11.1: preparation now applies the sound balance patch for short arrays in the settings app.
+- Android system upgrades keep the CAN model in sync with the selected system. On API 28, launch no longer overrides the selected system with the original image.
+- Preparation checks the declared UI observer and verifies the origin of the OEM navigation app for the selected build target.
+- On Windows, `fetch` can now unpack firmware archives with zstd compression without a separate library.
+- Preparing Free 6.0.3 no longer fails at the wallpaper step. Its OEM analytics service no longer crashes when reading the installed system version.
+- On Free profiles with Android 11, the second screen no longer shows the Android system navigation bar over the OEM interface.
+- Switching Android SELinux to Permissive with `setenforce 0` no longer breaks the interguest link.
+- `deps` and `build` accept `platform-tools/package.xml` from other Android SDK tool versions if it describes the installed Platform Tools.
+- On macOS and Linux, cluster preparation refreshes an outdated binding to the installed QNX engine instead of rejecting it.
+- The Passion cluster graphics worker no longer rejects the full vehicle state because of its size.
 
 ### For developers
 
-- Locally built assets are listed in `.local/build/assets/SHA256SUMS`, which `cmake -DKIND=<kind> -P src/dev/ci/assets-local.cmake` writes. This replaces `VOYEMU_LOCAL_ASSETS`. `check` rejects a machine built on such assets with `ASSET_UNPUBLISHED`. See `docs/dev/ci.md`.
+- Android Emulator 37.3.10 accepts `auto`, `host`, `software`, `lavapipe`, `swiftshader` and `swangle` in `gpuMode`. The old `auto-no-window`, `guest` and `swiftshader_indirect` values are no longer accepted by Voyemu.
+- `.local/build/assets/SHA256SUMS` replaces `VOYEMU_LOCAL_ASSETS` for locally built assets. `check` reports `ASSET_UNPUBLISHED` for machines using unpublished local assets. See [local assets](docs/dev/ci.md#installing-release-assets).
 
 ### Known limitations
 
-- Voyemu does not emulate the cloud of the car maker and provides no account. What the OEM apps show without the cloud is listed in `docs/how/cloud.md`.
-- Android profiles run the OEM apps on the Android system of the Google SDK image, not on the system of the car.
-- `free-09-chinese-20260106-6.0.3`: what is written in 32-bit ARM code does not work: pinyin and handwriting input, online media sources, CarPlay, the tuner, child space, HiSight, QingPlay, TSP, updates and the media provider.
-- `free-09-chinese-20260106-6.0.3` sets the volume to zero after a cold boot and after a checkpoint restore.
-- `free-09-chinese-20260106-6.0.3` and `free-09-chinese-20221230-nxp-rc45` have no `x86` build target.
-- `free-11-russian-20251113-rc13.1` and `free-11-russian-20250510-rc7.1` are not yet verified on a running machine.
-- Phone in all profiles except `passion-11-russian-20260403-2.1.4.80`: a real phone cannot connect, because Voyemu has no virtual Bluetooth controller yet. The phone talks to a synthetic peer. The phone book is empty until `multimedia.phone.configure` sets contacts.
-- Phone on `passion-11-russian-20260403-2.1.4.80`: only `+7` numbers with ten digits work.
+- Voyemu does not emulate the manufacturer’s [cloud services](docs/how/cloud.md) or provide an account.
+- The multimedia uses an Android system from the Google SDK with OEM apps, not the full system of the car. Voyemu adds code to the Android framework to read the UI.
+- Free 6.0.3: pinyin and handwriting input, online media sources, CarPlay, the tuner, child space, HiSight, QingPlay, TSP, firmware updates and the media provider do not work. Playback volume resets to zero after a cold boot or checkpoint restore.
+- The Free phone scenario uses a synthetic peer; a real phone cannot connect. The Passion phone scenario accepts only `+7` followed by ten digits.
 - The second and rear Android screens can get different display IDs after a reboot.
-- In all profiles except `passion-11-russian-20260403-2.1.4.80`, Voyemu replaces some OEM car services with its own: CAN bus, vehicle signals, power, keys, audio policy and settings.
-- To read the Android UI, Voyemu adds its own code to the Android framework of the machine.
-- `session.ui` can be incomplete. It still includes windows that another window fully covers.
-- `passion-11-russian-20260403-2.1.4.80`: the car has no root ADB, but Voyemu uses root ADB to prepare and control the machine.
+- On Free profiles, Voyemu replaces some OEM car services with its own, including vehicle inputs and power control.
+- `session.ui` can be incomplete and still includes windows that another window fully covers.
+- Passion: Voyemu uses root ADB for preparation and control, unlike the car.
 - Linux without a graphical session (X11 or Wayland): Android does not start.
-- Linux: the QNX cluster of `free-11-chinese-20250710-6.11.1` and `free-11-chinese-20260731-7.3.1` does not boot, and `build` waits for it forever at the cold boot check. Prepare these machines with `--cluster=off`. The cluster is not verified on Windows x64.
-- `free-11-chinese-20260731-7.3.1` does not build for the `x86` target: preparation stops with `ORIGINAL_NAVI_EGL`. This profile does not work on x64 hosts yet.
+- Linux: the cluster of Free 6.11.1 and 7.3.1 does not boot, so `build` can hang during the cold boot check. For Free 6.11.1, use `--cluster=off` to prepare the multimedia alone.
+- Free 7.3.1: preparation for the `x86` target stops with `ORIGINAL_NAVI_EGL`, so this profile does not run on x64 hosts.
 
 ### Known issues
 
+- Free 6.0.3 and Free NXP RC45 ship only an ARM64 Android guest (API 28, `arm64-v8a`), with no `x86` target. Android Emulator 37.3.10 on Linux and Windows x86_64 cannot run this guest. This is an Android limitation, independent of the QNX cluster.
 - The navigation map is not shown on the cluster.
-- `free-11-chinese-20260731-7.3.1`: `session.ui` can return `TREE_REJECTED` instead of the UI tree.
+- Free 7.3.1: `session.ui` can return `TREE_REJECTED` instead of the UI tree.
+- Free 6.11.1 and 7.3.1: the audio analysis service can crash during startup. Selecting a source with the steering-wheel button may have no effect.
+- Free 7.3.1: the volume slider may stay unchanged when steering-wheel buttons adjust the Android volume.
+- Starting Android can connect to or start the host’s local ADB server on port 5037.
+
+### Verification gaps
+
+- The full CTest suite has not passed for this release. Guest startup has not been rechecked for any of the eight profiles.
+- On Macs with Apple silicon, earlier builds ran Android and the cluster together on Free 6.0.3, 6.11.1 and 7.3.1. Simultaneous operation on Free Sport+ RC1 and Passion also remains unverified for this release.
+- Free NXP RC45 and the experimental Free Sport+ RC7.1 and RC13.1 profiles provide multimedia only. In-place Android upgrades on Free NXP RC45 and Free 6.0.3 were verified on earlier builds only. Upgrade support does not imply a verified upgrade on every profile.
+- Free 6.11.1: saving the sound balance and audible media playback have not been verified.
+- Linux and Windows verification is incomplete, including the cluster on Windows x64. Starting a copied machine with all enabled guests in a clean installation on a compatible host remains unverified.
 
 ## 1.0.0-beta6
 
