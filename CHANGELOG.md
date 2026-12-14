@@ -2,18 +2,6 @@
 
 English | [Русский](CHANGELOG.ru.md) | [README](README.md)
 
-> **Planned for beta8**
->
-> These are goals, not beta7 features or guaranteed outcomes for beta8. See [Known issues in beta7](#known-issues).
->
-> - Test multimedia startup on Android 9 with `--target=x86` separately for Free 6.0.3 and Free NXP RC45.
-> - Prototype the navigation map on the Free 6.0.3 cluster.
-> - Check that Android display IDs stay stable across boots and improve how `session.ui` reports visible elements.
-> - Test the OEM phone app with an emulated Bluetooth controller.
-> - Test OEM services with emulated MCU and CAN, and investigate using the car’s Android system instead of the SDK image.
-> - Improve how Voyemu detects QNX boot failures. Separately, investigate `ORIGINAL_NAVI_EGL` when preparing navigation for Free 7.3.1 on `x86`.
-> - Strengthen checks on kernel source archives before caching them and verify release packages for all three platforms.
-
 ## 1.0.0-beta7 — 2026-12-14
 
 ### Upgrading from beta6
@@ -100,6 +88,18 @@ English | [Русский](CHANGELOG.ru.md) | [README](README.md)
 - Free NXP RC45 and the experimental Free Sport+ RC7.1 and RC13.1 profiles provide multimedia only. In-place Android upgrades on Free NXP RC45 and Free 6.0.3 were verified on earlier builds only. Upgrade support does not imply a verified upgrade on every profile.
 - Free 6.11.1: saving the sound balance and audible media playback have not been verified.
 - Linux and Windows verification is incomplete, including the cluster on Windows x64. Starting a copied machine with all enabled guests in a clean installation on a compatible host remains unverified.
+
+## Planned for beta8
+
+These are goals, not beta7 features or guaranteed outcomes for beta8. See [Known issues in beta7](#known-issues).
+
+- Test multimedia startup on Android 9 with `--target=x86` separately for Free 6.0.3 and Free NXP RC45.
+- Prototype the navigation map on the Free 6.0.3 cluster.
+- Check that Android display IDs stay stable across boots and improve how `session.ui` reports visible elements.
+- Test the OEM phone app with an emulated Bluetooth controller.
+- Test OEM services with emulated MCU and CAN, and investigate using the car’s Android system instead of the SDK image.
+- Improve how Voyemu detects QNX boot failures. Separately, investigate `ORIGINAL_NAVI_EGL` when preparing navigation for Free 7.3.1 on `x86`.
+- Strengthen checks on kernel source archives before caching them and verify release packages for all three platforms.
 
 ## 1.0.0-beta6
 
