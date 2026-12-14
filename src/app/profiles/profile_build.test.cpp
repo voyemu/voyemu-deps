@@ -5,6 +5,7 @@
 #include "java_toolchain.hpp"
 #include "machine_preparation.hpp"
 #include "model.hpp"
+#include "native_component.hpp"
 #include "os/fs.hpp"
 #include "portable_resources.hpp"
 #include "portable_runtime.hpp"
@@ -4555,6 +4556,52 @@ int main(int argc, char **argv) {
                 denied.output.find("ASSET_UNPUBLISHED:") == std::string::npos) {
                 throw std::runtime_error("check did not block the consumed local asset: " +
                                          denied.output);
+            }
+
+            const auto fixture = preparation / "profiles/fixture";
+            write_private_json(fixture / "profile.json",
+                               {{"local", true}, {"components", {{"own", "components/own"}}}});
+            write_private_json(fixture / "components/own/component.json",
+                               {{"type", "native"}, {"minSdk", 28}, {"output", "libown.so"}});
+            std::string elf(64, '\0');
+            elf.replace(0, 6, "\177ELF\002\001");
+            elf[16] = 3;
+            elf[18] = static_cast<char>(183);
+            const auto native_sha = sha256_bytes(elf);
+            const auto downloads = preparation / ".local/toolchains/downloads/android-native";
+            ensure_private_directory(downloads);
+            std::ofstream(downloads / (native_sha + ".blob"), std::ios::binary) << elf;
+            std::ofstream(preparation_list, std::ios::app)
+                    << native_sha << "  .local/toolchains/downloads/android-native/" << native_sha
+                    << ".blob\n";
+            const Json pins = {{"fixture/own",
+                                {{"sha256", native_sha},
+                                 {"url", "https://example.invalid/fixture-own-libown.so"}}}};
+
+            for (const auto *name : {"native-cold", "native-warm"}) {
+                Json artifacts = Json::object();
+                {
+                    LocalAssetUse assets(preparation);
+                    (void)install_native_component(preparation, "fixture", "own", pins, true);
+                    assets.save(artifacts);
+                }
+                LocalAssetUse candidate_assets(preparation);
+                candidate_assets.retain(artifacts);
+                auto native = accepted;
+                candidate_assets.save(native);
+                write_private_json(own_receipt, native);
+                const auto selected = machine_identity(qinggan09_profile(), name);
+                finalize_android_profile_build(isolated, qinggan09_profile(), selected,
+                                               own_candidate, sha256_file(own_receipt));
+                const auto runtime = inspect_portable_runtime(isolated, qinggan09_profile(),
+                                                              selected);
+                const auto result = check_machine(name);
+
+                if (runtime.at("unpublished_assets") != Json::array({native_sha}) ||
+                    result.exit_code != 4 ||
+                    result.output.find("ASSET_UNPUBLISHED:") == std::string::npos) {
+                    throw std::runtime_error("native asset provenance lost: " + result.output);
+                }
             }
 
             write_private_json(own_receipt, accepted);
