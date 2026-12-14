@@ -3196,6 +3196,66 @@ static void system_upgrade_candidate_checks(const std::filesystem::path &stage) 
         throw std::runtime_error("valid system-only source candidate rejected");
     }
 
+    // Without an OEM APK, distinguish a matching Navi target by reaching the next pin check.
+    {
+        auto source = definition;
+        source["emulator"] = Json::object();
+        source["targets"]["arm"] = {{"guestAbi", "arm64-v8a"}, {"preparation", "sdk"}};
+        write_private_json(definition_file, source);
+        const auto arm = authoring_profile(root, profile, "arm");
+        write_private_json(candidate / "profile.json", arm);
+        auto cold = receipt;
+        cold["profile_sha256"] = sha256_file(candidate / "profile.json");
+        cold["target"] = profile_target_identity(arm);
+        cold["original_navi_system"] = Json::object();
+        write_private_json(file, cold);
+        const auto pin = sha256_file(file);
+        const auto sdk = root / ".local/toolchains/native-sdk";
+        ensure_private_directory(sdk);
+        const auto origin = candidate / "profile-artifacts.json";
+        write_private_json(candidate / "base.json", Json::object());
+        write_private_json(candidate / "result.json", Json::object());
+        const auto check_origin = [&](const Json &target, std::string_view expected) {
+            write_private_json(origin,
+                               {{"schema", 1},
+                                {"kind", "native-profile-artifacts"},
+                                {"profile", profile},
+                                {"target", target},
+                                {"machine_ready", false},
+                                {"guest_started", false},
+                                {"work", candidate.string()},
+                                {"transport", candidate.string()},
+                                {"sdk", sdk.string()},
+                                {"base", candidate.string()},
+                                {"base_receipt_sha256", sha256_file(candidate / "base.json")},
+                                {"result_sha256", std::string(64, '0')}});
+            write_private_json(candidate / "artifact-origin.json",
+                               {{"schema", 1},
+                                {"kind", "android-artifact-origin"},
+                                {"profile", profile},
+                                {"candidate_receipt_sha256", pin},
+                                {"artifact_receipt", origin.string()},
+                                {"artifact_receipt_sha256", sha256_file(origin)}});
+            try {
+                (void)validate_profile_android_system_candidate(root, profile, candidate, pin);
+            } catch (const VoyemuError &error) {
+                if (std::string_view(error.what()).find(expected) != std::string_view::npos) {
+                    return;
+                }
+
+                throw;
+            }
+
+            throw std::runtime_error("invalid original Navi artifact accepted");
+        };
+        check_origin(cold.at("target"), "prepared base/result receipt changed");
+        check_origin({{"name", "x86"}, {"abi", "x86_64"}, {"base_sha256", pin}},
+                     "artifact preparation epoch differs");
+        write_private_json(definition_file, definition);
+        write_private_json(candidate / "profile.json", definition);
+        write_private_json(file, receipt);
+    }
+
     auto reject = [&](const Json &invalid) {
         write_private_json(file, invalid);
         bool denied = false;
