@@ -1871,6 +1871,8 @@ void can_model_system_upgrade_checks(const std::filesystem::path &stage,
         const auto layout = qnx_runtime_layout(profile);
         qnx["guest_arch"] = "aarch64";
         qnx_runtime_metadata(qnx, layout);
+        // The previous build used a local asset for its retained QNX closure.
+        manifest["unpublished_assets"] = {std::string(64, 'b')};
 
         for (const auto &name : layout.images) {
             const auto role = "qnx/" + name;
@@ -1903,7 +1905,8 @@ void can_model_system_upgrade_checks(const std::filesystem::path &stage,
             root, profile, machine, sha256_file(runtime), source, sha,
             std::filesystem::file_size(source), [] {},
             {{"path", tool.string()}, {"sha256", sha256_file(tool)}}, Json(), 0, Json(), Json(),
-            Json(), can, can_source);
+            Json(), can, can_source,
+            android_only ? Json() : Json{{"unpublished_assets", {std::string(64, 'a')}}});
 #ifdef _WIN32
     _putenv_s("VOYEMU_SYSTEM_UPGRADE_FIXTURE", "");
 #else
@@ -1927,6 +1930,8 @@ void can_model_system_upgrade_checks(const std::filesystem::path &stage,
 
     if (android_only) {
         expected["candidate_receipt_sha256"] = can.at("sha256");
+    } else {
+        expected["unpublished_assets"] = {std::string(64, 'a'), std::string(64, 'b')};
     }
 
     check(inspect_portable_runtime(root, profile, machine) == expected,
@@ -3062,14 +3067,18 @@ int main(int argc, char **argv) {
             return 0;
         }
 
-        if (argc == 2 && std::string_view(argv[1]) == "--passion-system-upgrade-only") {
+        const bool can_upgrade_only = argc == 2 &&
+                                      std::string_view(argv[1]) == "--can-upgrade-only";
+
+        if (can_upgrade_only ||
+            (argc == 2 && std::string_view(argv[1]) == "--passion-system-upgrade-only")) {
             const auto scratch = std::filesystem::canonical(std::filesystem::path(__FILE__))
                                          .parent_path()
                                          .parent_path()
                                          .parent_path()
                                          .parent_path() /
                                  ".local/build/tmp" /
-                                 ("passion-system-regression-" + random_token());
+                                 ("system-upgrade-regression-" + random_token());
             ensure_private_directory(scratch);
             struct Cleanup {
                 std::filesystem::path path;
@@ -3079,9 +3088,17 @@ int main(int argc, char **argv) {
                     std::filesystem::remove_all(path, error);
                 }
             } cleanup{scratch};
-            passion_system_upgrade_checks(scratch, std::filesystem::canonical(argv[0]));
-            std::cout
-                    << "Passion stopped cold lineage, CAS and preserved application disks passed\n";
+            const auto executable = std::filesystem::canonical(argv[0]);
+
+            if (can_upgrade_only) {
+                can_model_system_upgrade_checks(scratch, executable, false);
+                can_model_system_upgrade_checks(scratch, executable, true);
+                std::cout << "CAN receipt and local asset provenance upgrades passed\n";
+            } else {
+                passion_system_upgrade_checks(scratch, executable);
+                std::cout
+                        << "Passion stopped cold lineage, CAS and preserved application disks passed\n";
+            }
 
             return 0;
         }

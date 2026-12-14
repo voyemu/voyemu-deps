@@ -18,6 +18,7 @@
 #include "qnx_runtime_layout.hpp"
 #include "quickboot.hpp"
 #include "startup_video_fixture.hpp"
+#include "toolchain_manifest.hpp"
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -4411,9 +4412,20 @@ int main(int argc, char **argv) {
         // A verified candidate owns its exact profile output, not the author's
         // formatting.
         std::ofstream(def, std::ios::app) << " \n\n";
+        // The local index describes the whole checkout, not this Android candidate.
+        ensure_private_directory(isolated / "src");
+        const auto local_list = isolated / ".local/build/assets/SHA256SUMS";
+        ensure_private_directory(local_list.parent_path());
+        const auto unused = embedded_toolchain_manifest().at("javaHelper").at("sha256");
+        std::ofstream(local_list) << unused.get<std::string>() << "  unused.zip\n";
         const auto finalized = finalize_android_profile_build(
                 isolated, qinggan09_profile(), machine_identity(qinggan09_profile(), {}),
                 own_candidate, sha256_file(own_receipt));
+
+        if (read_private_json(isolated / "machines" / qinggan09_profile() / "runtime.json")
+                    .contains("unpublished_assets")) {
+            throw std::runtime_error("unused global pin blocked the Android-only publication");
+        }
 
         if (sha256_file(isolated / "machines" / qinggan09_profile() / "profile.json") !=
             accepted.at("profile_sha256").get<std::string>()) {
@@ -4439,6 +4451,53 @@ int main(int argc, char **argv) {
         if (read_private_json(isolated / "machines" / qinggan09_profile() / "runtime.json")
                     .at("schema") != 1) {
             throw std::runtime_error("new candidate did not publish portable schema 1");
+        }
+
+        if (const auto *launcher = std::getenv("VOYEMU_CHECK_FIXTURE")) {
+            const auto program = isolated / std::filesystem::path(launcher).filename();
+            std::filesystem::copy_file(launcher, program);
+            const auto check_machine = [&](const std::string &name) {
+                return execute({.executable = program,
+                                .arguments = {"check", (isolated / "machines" / name).string(),
+                                              "--lang=en"},
+                                .directory = isolated,
+                                .output = stage / "asset-check.log"},
+                               20000);
+            };
+            const auto valid = check_machine(qinggan09_profile());
+
+            if (valid.exit_code != 0) {
+                throw std::runtime_error("check rejected the clean Android-only machine: " +
+                                         valid.output);
+            }
+
+            const auto preparation = stage / "asset-preparation";
+            const auto preparation_list = preparation / local_asset_list;
+            ensure_private_directory(preparation / "src");
+            ensure_private_directory(preparation_list.parent_path());
+            const auto asset = preparation / "local-test-asset";
+            std::ofstream(asset) << "synthetic preparation asset";
+            const auto sha = sha256_file(asset);
+            std::ofstream(preparation_list) << sha << "  local-test-asset\n";
+            auto used = accepted;
+            {
+                LocalAssetUse assets(preparation);
+                install_pinned_asset(preparation, {"https://example.invalid/local", sha}, true, 0);
+                assets.save(used);
+            }
+            const auto blocked = machine_identity(qinggan09_profile(), "local-asset-machine");
+            write_private_json(own_receipt, used);
+            finalize_android_profile_build(isolated, qinggan09_profile(), blocked, own_candidate,
+                                           sha256_file(own_receipt));
+            const auto denied = check_machine(blocked.name);
+
+            if (denied.exit_code != 4 ||
+                denied.output.find("ASSET_UNPUBLISHED:") == std::string::npos) {
+                throw std::runtime_error("check did not block the consumed local asset: " +
+                                         denied.output);
+            }
+
+            write_private_json(own_receipt, accepted);
         }
 
         if (finalized.at("profile_ready") != false || finalized.at("android_ready") != true ||

@@ -176,6 +176,8 @@ Json refresh_machine_ui_observer(const std::filesystem::path &root, std::string_
              "untracked embedded observer rejected");
     }
 
+    LocalAssetUse assets(root);
+    assets.retain(manifest);
     auto observer = prepare();
     need(observer.is_object() && observer.size() == 2, "source-built observer descriptor required");
 
@@ -261,6 +263,7 @@ Json refresh_machine_ui_observer(const std::filesystem::path &root, std::string_
     next["ui_observer"] = {{"file", "observer/classes.dex"},
                            {"bytes", std::filesystem::file_size(dex)},
                            {"sha256", observer.at("sha256")}};
+    assets.save(next);
     const auto next_manifest = next.dump() + "\n";
     auto next_activation = activation;
 
@@ -366,7 +369,7 @@ Json publish_machine_android_system(
         const std::function<void()> &verify_source, const Json &disk_tool,
         const Json &owned_package, std::uint64_t reserve, const Json &source_evidence,
         const Json &camera_package, const Json &prepared_packages, const Json &can_model,
-        const std::filesystem::path &can_model_source) {
+        const std::filesystem::path &can_model_source, const Json &asset_receipt) {
     need(portable_system_generation_profile(profile) && machine.valid_for(profile) &&
                  sha256_text(expected_manifest_sha) && sha256_text(source_sha),
          "versioned system generation profile required");
@@ -412,6 +415,10 @@ Json publish_machine_android_system(
                  manifest.at("schema") == 1 &&
                  android_system_generation_api(manifest.at("android").at("api").get<unsigned>()),
          "prepared machine with versioned system generations required");
+    // Android disks (and QNX, when present) still originate in the existing machine.
+    LocalAssetUse assets(root);
+    assets.retain(manifest);
+    assets.retain(asset_receipt);
     const auto api = manifest.at("android").at("api").get<unsigned>();
     const auto definition = portable_profile_definition(root, profile, machine, seed);
     // An API30 snapshot names its profile; the reference snapshot of an earlier base carries no id
@@ -771,6 +778,7 @@ Json publish_machine_android_system(
                 manifest["android"]["prepared_packages"] = prepared_descriptors;
             }
 
+            assets.save(manifest);
             write_private_json(manifest_file, manifest);
         }
 
@@ -984,6 +992,7 @@ Json publish_machine_android_system(
         (void)passion_system_evidence(seed, manifest);
     }
 
+    assets.save(manifest);
     write_private_json(manifest_file, manifest);
 
     return {{"profile", profile},
@@ -999,7 +1008,8 @@ static Json publish_machine_qnx_impl(const std::filesystem::path &root, std::str
                                      const std::string &expected_manifest_sha,
                                      const std::filesystem::path &source, const Json &replacement,
                                      const std::function<void()> &verify_source, bool persistent,
-                                     const std::filesystem::path &explicit_seed = {}) {
+                                     const std::filesystem::path &explicit_seed,
+                                     const Json &asset_receipt) {
     // The replacement adapter decides: persistent storage, or an MCU projection otherwise.
     const auto requested = qnx_portable_layout(profile, replacement);
 
@@ -1150,6 +1160,10 @@ static Json publish_machine_qnx_impl(const std::filesystem::path &root, std::str
     need(seen.size() == old_layout.images.size(), "QNX payload inventory differs");
     auto after = manifest;
     after["qnx"] = next;
+    LocalAssetUse assets(root);
+    assets.retain(manifest);
+    assets.retain(asset_receipt);
+    assets.save(after);
     const auto after_bytes = after.dump() + "\n";
     bool old_moved = false, new_moved = false;
 
@@ -1268,29 +1282,31 @@ static Json publish_machine_qnx_impl(const std::filesystem::path &root, std::str
 Json publish_machine_qnx(const std::filesystem::path &root, std::string_view profile,
                          const MachineIdentity &machine, const std::string &expected_manifest_sha,
                          const std::filesystem::path &source, const Json &replacement,
-                         const std::function<void()> &verify_source) {
+                         const std::function<void()> &verify_source, const Json &asset_receipt) {
     return publish_machine_qnx_impl(root, profile, machine, expected_manifest_sha, source,
-                                    replacement, verify_source, false);
+                                    replacement, verify_source, false, {}, asset_receipt);
 }
 
 Json publish_machine_qnx_boot(const std::filesystem::path &root, std::string_view profile,
                               const MachineIdentity &machine,
                               const std::string &expected_manifest_sha,
                               const std::filesystem::path &source, const Json &replacement,
-                              const std::function<void()> &verify_source) {
+                              const std::function<void()> &verify_source,
+                              const Json &asset_receipt) {
     return publish_machine_qnx_impl(root, profile, machine, expected_manifest_sha, source,
-                                    replacement, verify_source, true);
+                                    replacement, verify_source, true, {}, asset_receipt);
 }
 
 Json publish_machine_qnx_boot_at(const std::filesystem::path &root, std::string_view profile,
                                  const std::filesystem::path &seed,
                                  const std::string &expected_manifest_sha,
                                  const std::filesystem::path &source, const Json &replacement,
-                                 const std::function<void()> &verify_source) {
+                                 const std::function<void()> &verify_source,
+                                 const Json &asset_receipt) {
     ordinary(seed);
     const auto machine = machine_identity(profile, seed.filename().string());
 
     return publish_machine_qnx_impl(root, profile, machine, expected_manifest_sha, source,
-                                    replacement, verify_source, true, seed);
+                                    replacement, verify_source, true, seed, asset_receipt);
 }
 } // namespace voyemu
