@@ -414,7 +414,11 @@ Json publish_machine_android_system(
          "prepared machine with versioned system generations required");
     const auto api = manifest.at("android").at("api").get<unsigned>();
     const auto definition = portable_profile_definition(root, profile, machine, seed);
-    need(definition.at("id") == profile, "machine profile snapshot differs");
+    // An API30 snapshot names its profile; the reference snapshot of an earlier base carries no id
+    // of its own, and its machine names it in the manifest alone. An explicit id must match it.
+    need((api == 28 && !definition.contains("id")) ||
+                 (definition.contains("id") && definition.at("id") == profile),
+         "machine profile snapshot differs");
     need(record_declares(definition, ProfilePlatform::passion, ProfileBoard::sa8155) ==
                  !source_evidence.is_null(),
          "Passion system upgrade requires actual cold source evidence");

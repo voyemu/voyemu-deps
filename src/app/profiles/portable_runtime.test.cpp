@@ -1618,6 +1618,163 @@ void earlier_base_system_upgrade_checks(const std::filesystem::path &stage,
     preserved();
 }
 
+// The authenticated machine snapshot of an earlier API28 base carries no id of its own: the
+// manifest profile names it, and an explicit snapshot id must match that profile exactly.
+void earlier_base_reference_snapshot_upgrade_checks(const std::filesystem::path &stage,
+                                                    const std::filesystem::path &executable) {
+    const std::string profile = qinggan09_profile(), machine = "reference";
+    const auto selected_machine = machine_identity(profile, machine);
+    const auto root = stage / "earlier-base-reference-upgrade", seed = root / "machines" / machine,
+               data = seed / "android", scoped = root / ".local/machines" / machine;
+
+    ensure_private_directory(data);
+    Json manifest = {{"schema", 1},
+                     {"kind", "portable-guest-runtime"},
+                     {"profile", profile},
+                     {"android",
+                      {{"api", 28},
+                       {"images",
+                        {{"system.img",
+                          {{"file", "android/system.img"},
+                           {"bytes", std::string("old reference system").size()},
+                           {"sha256", sha256_bytes("old reference system")}}}}}}}};
+    const auto prepare = [&](const Json &definition) {
+        write_private_json(seed / "profile.json", definition);
+        manifest["profile_sha256"] = sha256_file(seed / "profile.json");
+        put(data / "system.img", "old reference system");
+        write_private_json(seed / "runtime.json", manifest);
+    };
+    prepare({{"title", "Synthetic Earlier Base Reference 1.0"},
+             {"platform", "qinggan09"},
+             {"board", "8155"},
+             {"android", android_base(28)}});
+    std::map<std::filesystem::path, std::pair<Json, std::string>> disks;
+
+    for (const auto *name :
+         {"userdata-qemu.img", "userdata-qemu.img.qcow2", "encryptionkey.img",
+          "encryptionkey.img.qcow2", "cache.img", "cache.img.qcow2", "system.img.qcow2",
+          "vendor.img", "vendor.img.qcow2", "ui/fonts.ttf"}) {
+        const auto path = data / name;
+        put(path, name);
+        disks[path] = {cache_file_identity(path), sha256_file(path)};
+    }
+
+    const auto preserved = [&] {
+        for (const auto &[path, state] : disks) {
+            check(cache_file_identity(path) == state.first && sha256_file(path) == state.second,
+                  "reference snapshot upgrade changed app disk identity or bytes");
+        }
+    };
+    const auto sdk = root / ".local/toolchains/native-sdk";
+#ifdef _WIN32
+    const auto tool = sdk / "emulator/qemu-img.exe";
+#else
+    const auto tool = sdk / "emulator/qemu-img";
+#endif
+    ensure_private_directory(tool.parent_path());
+    std::filesystem::copy_file(executable, tool);
+    write_private_json(scoped / "android-launch.json",
+                       {{"machine", data.string()}, {"android_sdk_root", sdk.string()}});
+    const auto source = root / "candidate/system.img";
+    put(source, "new reference verified system");
+    const auto sha = sha256_file(source);
+    const auto extent = std::filesystem::file_size(source);
+    const auto target = data / "system-versions" / sha;
+    const Json disk_tool = {{"path", tool.string()}, {"sha256", sha256_file(tool)}};
+#ifdef _WIN32
+    _putenv_s("VOYEMU_SYSTEM_UPGRADE_FIXTURE", "1");
+#else
+    setenv("VOYEMU_SYSTEM_UPGRADE_FIXTURE", "1", 1);
+#endif
+    struct FixtureCleanup {
+        ~FixtureCleanup() {
+#ifdef _WIN32
+            _putenv_s("VOYEMU_SYSTEM_UPGRADE_FIXTURE", "");
+#else
+            unsetenv("VOYEMU_SYSTEM_UPGRADE_FIXTURE");
+#endif
+        }
+    } fixture_cleanup;
+    const auto publish = [&] {
+        return publish_machine_android_system(
+                root, profile, selected_machine, sha256_file(seed / "runtime.json"), source, sha,
+                extent, [] {}, disk_tool, Json(), 0);
+    };
+    const auto result = publish();
+    preserved();
+    check(result.at("applications_preserved") == true &&
+                  result.at("previous_system_sha256") == sha256_bytes("old reference system") &&
+                  sha256_file(target / "system.img") == sha,
+          "reference snapshot publication differs");
+    auto expected = manifest;
+    expected["android"]["images"]["system.img"] = {
+            {"file", "android/system-versions/" + sha + "/system.img"},
+            {"bytes", extent},
+            {"sha256", sha}};
+    check(read_private_json(seed / "runtime.json") == expected,
+          "reference snapshot publication changed unrelated manifest fields");
+    check(publish().at("cached") == true, "idempotent reference snapshot upgrade rejected");
+    preserved();
+
+    // A snapshot that names a foreign profile must be refused even with its own consistent hashes.
+    std::filesystem::remove_all(data / "system-versions");
+    std::string rejection;
+    const auto refusal = [&] {
+        bool denied = false;
+        const auto before = read_private_json_bytes(seed / "runtime.json");
+
+        try {
+            publish();
+        } catch (const std::exception &error) {
+            denied = true;
+            rejection = error.what();
+        }
+
+        check(denied && rejection.find("machine profile snapshot differs") != std::string::npos &&
+                      read_private_json_bytes(seed / "runtime.json") == before &&
+                      !std::filesystem::exists(target),
+              "foreign snapshot id accepted for publication");
+        preserved();
+    };
+    prepare({{"id", "free-11-chinese-20260731-7.3.1"},
+             {"title", "Synthetic Earlier Base Reference 1.0"},
+             {"platform", "qinggan09"},
+             {"board", "8155"},
+             {"android", android_base(28)}});
+    refusal();
+    auto numeric = Json({{"title", "Synthetic Earlier Base Reference 1.0"},
+                         {"platform", "qinggan09"},
+                         {"board", "8155"},
+                         {"android", android_base(28)}});
+    numeric["id"] = 28;
+    prepare(numeric);
+    refusal();
+    // An API30 snapshot keeps its explicit id required.
+    manifest["android"]["api"] = 30;
+    prepare({{"title", "Synthetic Earlier Base Reference 1.0"},
+             {"platform", "qinggan09"},
+             {"board", "8155"},
+             {"android", android_base(30)}});
+    const auto generations = data / "system-versions";
+    bool api30_denied = false;
+    std::string api30_rejection;
+    const auto api30_before = read_private_json_bytes(seed / "runtime.json");
+
+    try {
+        publish();
+    } catch (const std::exception &error) {
+        api30_denied = true;
+        api30_rejection = error.what();
+    }
+
+    check(api30_denied &&
+                  api30_rejection.find("machine profile snapshot differs") != std::string::npos &&
+                  read_private_json_bytes(seed / "runtime.json") == api30_before &&
+                  !std::filesystem::exists(generations),
+          "API30 reference snapshot without id accepted");
+    preserved();
+}
+
 void passion_wheel_refresh_checks(const std::filesystem::path &stage) {
     const std::string profile = "passion-11-russian-20260403-2.1.4.80";
     const auto default_machine = machine_identity(profile, "");
@@ -3487,6 +3644,8 @@ int main(int argc, char **argv) {
             system_upgrade_checks(root, std::filesystem::canonical(argv[0]));
             system_upgrade_checks(root, std::filesystem::canonical(argv[0]), false);
             earlier_base_system_upgrade_checks(root, std::filesystem::canonical(argv[0]));
+            earlier_base_reference_snapshot_upgrade_checks(root,
+                                                           std::filesystem::canonical(argv[0]));
             passion_wheel_refresh_checks(root);
             passion_system_upgrade_checks(root, std::filesystem::canonical(argv[0]));
             sparse_copy_checks(root);
