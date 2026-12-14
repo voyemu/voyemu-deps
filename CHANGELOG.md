@@ -101,7 +101,7 @@ These are goals, not beta7 features or guaranteed outcomes for beta8. See [Known
 - Improve how Voyemu detects QNX boot failures. Separately, investigate `ORIGINAL_NAVI_EGL` when preparing navigation for Free 7.3.1 on `x86`.
 - Strengthen checks on kernel source archives before caching them and verify release packages for all three platforms.
 
-## 1.0.0-beta6
+## 1.0.0-beta6 — 2026-12-03
 
 ### Upgrading from beta5
 
