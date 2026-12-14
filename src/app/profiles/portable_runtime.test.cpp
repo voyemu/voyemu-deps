@@ -1775,6 +1775,178 @@ void earlier_base_reference_snapshot_upgrade_checks(const std::filesystem::path 
     preserved();
 }
 
+void can_model_system_upgrade_checks(const std::filesystem::path &stage,
+                                     const std::filesystem::path &executable, bool android_only) {
+    const unsigned api = android_only ? 28 : 30;
+    const std::string profile = android_only ? qinggan09_profile()
+                                             : "free-11-chinese-20260731-7.3.1";
+    const auto machine = machine_identity(profile, "can-system");
+    auto base = android_base(api);
+
+    base.erase("development_kernel");
+    const auto root = stage / (android_only ? "can-android-upgrade" : "can-combined-upgrade"),
+               seed = root / "machines" / machine.name, data = seed / "android";
+    const auto runtime = seed / "runtime.json", receipt = seed / "can-model/candidate.json";
+    Json definition = {{"title", "Synthetic CAN System Upgrade"},
+                       {"platform", android_only ? "qinggan09" : "qinggan11"},
+                       {"board", "8155"},
+                       {"android", base}};
+
+    if (!android_only) {
+        definition["id"] = profile;
+    }
+
+    write_private_json(seed / "profile.json", definition);
+    const auto profile_sha = sha256_file(seed / "profile.json");
+    const auto image = [&](const std::string &role) {
+        return Json{{"file", role},
+                    {"bytes", std::filesystem::file_size(seed / role)},
+                    {"sha256", sha256_file(seed / role)}};
+    };
+    Json images = Json::object();
+    put(data / "system.img", "old system with CAN helper");
+    images["system.img"] = image("android/system.img");
+    std::map<std::filesystem::path, std::pair<Json, std::string>> disks;
+    const auto preserve = [&](const std::filesystem::path &file) {
+        disks.emplace(file, std::make_pair(cache_file_identity(file), sha256_file(file)));
+    };
+
+    for (const auto *name : {"vendor.img", "userdata-qemu.img", "encryptionkey.img", "cache.img"}) {
+        if (std::string_view(name) == "cache.img") {
+            cache(data / name);
+        } else {
+            put(data / name, name);
+            const auto overlay = data / (std::string(name) + ".qcow2");
+            put(overlay, "existing application overlay");
+            preserve(overlay);
+        }
+
+        preserve(data / name);
+        images[name] = image("android/" + std::string(name));
+    }
+
+    const auto make_receipt = [&](const auto &file, const Json &system, char digit) {
+        const std::string artifact = "component:can-model-observer",
+                          target = "/system/bin/voyemu-can-model-observer", helper(64, digit);
+        const Json installed = {{"artifact", artifact}, {"target", target}, {"mode", "0755"},
+                                {"mutable", false},     {"package", ""},    {"sha256", helper}};
+        const Json checked = {{"id", "artifact:" + artifact + ":" + target},
+                              {"passed", true},
+                              {"expected", helper},
+                              {"actual", helper}};
+        write_private_json(file, {{"schema", 1},
+                                  {"kind", "android-candidate"},
+                                  {"profile", profile},
+                                  {"profile_sha256", profile_sha},
+                                  {"stopped", true},
+                                  {"prepared_VM", true},
+                                  {"cold_boot_verified", true},
+                                  {"old_machine_modified", false},
+                                  {"android", {{"images", {{"system.img", {{"sha256", system}}}}}}},
+                                  {"installed", Json::array({installed})},
+                                  {"checks", Json::array({checked})}});
+
+        return Json{{"file", "can-model/candidate.json"},
+                    {"sha256", sha256_file(file)},
+                    {"bytes", std::filesystem::file_size(file)}};
+    };
+    const auto old_can = make_receipt(receipt, images.at("system.img").at("sha256"), 'a');
+    Json manifest = {{"schema", 1},
+                     {"kind", "portable-guest-runtime"},
+                     {"profile", profile},
+                     {"profile_sha256", profile_sha},
+                     {"android",
+                      {{"api", api},
+                       {"abi", "arm64-v8a"},
+                       {"base_archive_sha256", base.at("sha256")},
+                       {"images", images},
+                       {"can_model_receipt", old_can}}}};
+
+    if (android_only) {
+        manifest["scope"] = "android";
+        manifest["cluster_available"] = false;
+        manifest["candidate_receipt_sha256"] = old_can.at("sha256");
+    } else {
+        auto &qnx = manifest["qnx"];
+        const auto layout = qnx_runtime_layout(profile);
+        qnx["guest_arch"] = "aarch64";
+        qnx_runtime_metadata(qnx, layout);
+
+        for (const auto &name : layout.images) {
+            const auto role = "qnx/" + name;
+            put(seed / role, "existing cluster image");
+            qnx["images"][name] = image(role);
+            preserve(seed / role);
+        }
+    }
+
+    write_private_json(runtime, manifest);
+    check(inspect_portable_runtime(root, profile, machine) == manifest,
+          "accepted CAN system fixture failed inspection");
+    const auto sdk = root / ".local/toolchains/native-sdk";
+#ifdef _WIN32
+    const auto tool = sdk / "emulator/qemu-img.exe";
+    _putenv_s("VOYEMU_SYSTEM_UPGRADE_FIXTURE", "1");
+#else
+    const auto tool = sdk / "emulator/qemu-img";
+    setenv("VOYEMU_SYSTEM_UPGRADE_FIXTURE", "1", 1);
+#endif
+    ensure_private_directory(tool.parent_path());
+    std::filesystem::copy_file(executable, tool);
+    write_private_json(profile_launch_directory(root, profile, machine) / "android-launch.json",
+                       {{"machine", data.string()}, {"android_sdk_root", sdk.string()}});
+    const auto source = root / "candidate/system.img", can_source = root / "candidate/receipt.json";
+    put(source, "replacement system with new CAN helper");
+    const auto sha = sha256_file(source);
+    const auto can = make_receipt(can_source, sha, 'b');
+    const auto result = publish_machine_android_system(
+            root, profile, machine, sha256_file(runtime), source, sha,
+            std::filesystem::file_size(source), [] {},
+            {{"path", tool.string()}, {"sha256", sha256_file(tool)}}, Json(), 0, Json(), Json(),
+            Json(), can, can_source);
+#ifdef _WIN32
+    _putenv_s("VOYEMU_SYSTEM_UPGRADE_FIXTURE", "");
+#else
+    unsetenv("VOYEMU_SYSTEM_UPGRADE_FIXTURE");
+#endif
+    check(result.at("applications_preserved") == true && result.at("guest_started") == false &&
+                  sha256_file(receipt) == can.at("sha256").get<std::string>(),
+          "CAN system publication failed");
+
+    for (const auto &[file, pin] : disks) {
+        check(cache_file_identity(file) == pin.first && sha256_file(file) == pin.second,
+              "CAN system publication changed an application or QNX disk");
+    }
+
+    auto expected = manifest;
+    const auto role = "android/system-versions/" + sha + "/system.img";
+    expected["android"]["images"]["system.img"] = image(role);
+    check(expected.at("android").at("images").at("system.img").at("sha256") == sha,
+          "published CAN system generation differs");
+    expected["android"]["can_model_receipt"] = can;
+
+    if (android_only) {
+        expected["candidate_receipt_sha256"] = can.at("sha256");
+    }
+
+    check(inspect_portable_runtime(root, profile, machine) == expected,
+          "published CAN system manifest changed unrelated bindings");
+
+    if (android_only) {
+        expected["candidate_receipt_sha256"] = old_can.at("sha256");
+        write_private_json(runtime, expected);
+        bool denied = false;
+        try {
+            (void)inspect_portable_runtime(root, profile, machine);
+        } catch (const VoyemuError &error) {
+            denied = std::string_view(error.what()) ==
+                     "PORTABLE_RUNTIME: CAN receipt scope differs";
+        }
+
+        check(denied, "stale Android-only CAN scope pin was not rejected");
+    }
+}
+
 void passion_wheel_refresh_checks(const std::filesystem::path &stage) {
     const std::string profile = "passion-11-russian-20260403-2.1.4.80";
     const auto default_machine = machine_identity(profile, "");
@@ -3646,6 +3818,8 @@ int main(int argc, char **argv) {
             earlier_base_system_upgrade_checks(root, std::filesystem::canonical(argv[0]));
             earlier_base_reference_snapshot_upgrade_checks(root,
                                                            std::filesystem::canonical(argv[0]));
+            can_model_system_upgrade_checks(root, std::filesystem::canonical(argv[0]), false);
+            can_model_system_upgrade_checks(root, std::filesystem::canonical(argv[0]), true);
             passion_wheel_refresh_checks(root);
             passion_system_upgrade_checks(root, std::filesystem::canonical(argv[0]));
             sparse_copy_checks(root);

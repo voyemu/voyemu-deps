@@ -951,6 +951,10 @@ Json publish_machine_android_system(
         manifest["android"].erase("can_model_receipt");
     } else {
         manifest["android"]["can_model_receipt"] = can_model;
+
+        if (manifest.contains("scope")) {
+            manifest["candidate_receipt_sha256"] = can_model.at("sha256");
+        }
     }
 
     manifest["android"]["images"]["system.img"] = {
