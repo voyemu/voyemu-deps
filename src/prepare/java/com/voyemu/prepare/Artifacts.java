@@ -26,7 +26,6 @@ final class Artifacts {
     private final Map<String, Path> produced = new LinkedHashMap<>();
     private final Set<String> visiting = new java.util.HashSet<>();
     private final Map<String, Object> patches;
-    private Path frameworkClasspath;
     final int api;
     final String abi;
     private final String oemRecipeAbi;
@@ -740,34 +739,23 @@ final class Artifacts {
                 "FRAMEWORK_API_UNSUPPORTED",
                 "Framework restoration requires a proved format adapter",
                 3);
-        Path root = resolve("original:" + Json.str(definition, "frameworkOriginal"));
+        String original = Json.str(definition, "frameworkOriginal");
+        Path root = resolve("original:" + original);
 
-        if (frameworkClasspath == null) {
-            frameworkClasspath = work.resolve("framework-classpath");
-            Storage.directory(frameworkClasspath);
+        var spec = Json.obj(Json.obj(profile.data(), "original"), original);
 
-            for (var entry : FilesSupport.tree(root).entrySet()) {
-                String file = entry.getValue().getFileName().toString();
+        return restoreFramework(
+                root, Json.obj(spec, "sha256"), Json.str(definition, "output"), dir);
+    }
 
-                if (!NativeCore.BOOT.matcher(file).matches()) {
-                    continue;
-                }
+    static Path restoreFramework(Path root, Map<String, Object> pins, String filename, Path dir)
+            throws Exception {
+        String base = filename.replaceFirst("\\.jar$", "");
 
-                if (entry.getKey().startsWith("arm64/") && file.endsWith(".oat")) {
-                    Files.copy(entry.getValue(), frameworkClasspath.resolve(file));
-                }
-
-                if (!entry.getKey().contains("/") && file.endsWith(".vdex")) {
-                    Files.write(
-                            frameworkClasspath.resolve(file),
-                            BootVdex.decode(Files.readAllBytes(entry.getValue())));
-                }
-            }
-        }
-
-        String filename = Json.str(definition, "output"),
-                base = filename.replaceFirst("\\.jar$", "");
-        NativeCore.framework(frameworkClasspath, Storage.confined(root, filename), base, dir);
+        NativeCore.check(
+                filename.equals(base + ".jar") && pins.containsKey(filename), "INPUT_TREE_INVALID");
+        NativeCore.framework(
+                new BootClasspath(root, pins), Storage.confined(root, filename), base, dir);
 
         return dir.resolve(filename);
     }
