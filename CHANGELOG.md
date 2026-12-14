@@ -20,7 +20,7 @@ English | [Русский](CHANGELOG.ru.md) | [README](README.md)
 ### Profiles
 
 - New experimental multimedia-only profiles: Free Sport+ RC7.1 (`free-11-russian-20250510-rc7.1`) and RC13.1 (`free-11-russian-20251113-rc13.1`).
-- All eight profiles now support Android system generations. `build PROFILE MACHINE --force --cluster=off` can replace the Android system of a compatible stopped machine while keeping its writable disks and any existing cluster. The previous Android system stays on disk. See [Android system generations](docs/how/profiles-machines.md#android-system-generations).
+- Android system generations now also cover Android 9 (API 28) on Free 6.0.3 and Free NXP RC45. `build PROFILE MACHINE --force --cluster=off` can replace the Android system of a compatible stopped machine while keeping its writable disks and any existing cluster. The previous Android system stays on disk. See [Android system generations](docs/how/profiles-machines.md#android-system-generations).
 - Free NXP RC45: `fetch` from a vehicle also records how the multimedia connects to the cluster. This read-only survey leaves the profile unchanged and does not add a cluster to the machine.
 
 ### Closer to the car
@@ -43,8 +43,8 @@ English | [Русский](CHANGELOG.ru.md) | [README](README.md)
 ### Fixes
 
 - Free 6.11.1: preparation now applies the sound balance patch for short arrays in the settings app.
-- Android system upgrades keep the CAN model in sync with the selected system. On API 28, launch no longer overrides the selected system with the original image.
-- Preparation checks the declared UI observer and verifies the origin of the OEM navigation app for the selected build target.
+- An Android upgrade switches the CAN observer receipt together with the system. A package-only update keeps the active receipt. On API 28, launch no longer overrides the selected system with the original image.
+- Preparation checks the declared CAN observer and verifies the origin of the OEM navigation app for the selected build target.
 - On Windows, `fetch` can now unpack firmware archives with zstd compression without a separate library.
 - Preparing Free 6.0.3 no longer fails at the wallpaper step. Its OEM analytics service no longer crashes when reading the installed system version.
 - On Free profiles with Android 11, the second screen no longer shows the Android system navigation bar over the OEM interface.
@@ -56,7 +56,7 @@ English | [Русский](CHANGELOG.ru.md) | [README](README.md)
 ### For developers
 
 - Android Emulator 37.3.10 accepts `auto`, `host`, `software`, `lavapipe`, `swiftshader` and `swangle` in `gpuMode`. The old `auto-no-window`, `guest` and `swiftshader_indirect` values are no longer accepted by Voyemu.
-- `.local/build/assets/SHA256SUMS` replaces `VOYEMU_LOCAL_ASSETS` for locally built assets. `check` reports `ASSET_UNPUBLISHED` for machines using unpublished local assets. See [local assets](docs/dev/ci.md#installing-release-assets).
+- `.local/build/assets/SHA256SUMS` replaces `VOYEMU_LOCAL_ASSETS` for locally built assets. `build` records only the listed assets it uses, including cached native components, and keeps existing pins on upgrade. `check` reports `ASSET_UNPUBLISHED` for these machines. See [local assets](docs/dev/ci.md#installing-release-assets).
 
 ### Known limitations
 
@@ -69,11 +69,15 @@ English | [Русский](CHANGELOG.ru.md) | [README](README.md)
 - `session.ui` can be incomplete and still includes windows that another window fully covers.
 - Passion: Voyemu uses root ADB for preparation and control, unlike the car.
 - Linux without a graphical session (X11 or Wayland): Android does not start.
-- Linux: the cluster of Free 6.11.1 and 7.3.1 does not boot, so `build` can hang during the cold boot check. For Free 6.11.1, use `--cluster=off` to prepare the multimedia alone.
-- Free 7.3.1: preparation for the `x86` target stops with `ORIGINAL_NAVI_EGL`, so this profile does not run on x64 hosts.
 
 ### Known issues
 
+- Free 7.3.1 with the original Navi app requires a clean machine. Upgrading existing user data in place is not supported. Preparation for `x86` stops with `ORIGINAL_NAVI_EGL`.
+- Free Sport+ RC1, RC7.1 and RC13.1: preparation is blocked on both `arm` and `x86`. Depending on the profile and target, Camera or Navi preparation or target validation fails.
+- Windows does not support Passion or delivery of machine packages through `prepared_packages`.
+- Free 6.11.1 and 7.3.1: support for the ARM64 QNX cluster on x64 hosts is incomplete. On Linux the cluster can fail to boot and `build` can hang during cold boot verification. For Free 6.11.1, use `--cluster=off` for multimedia alone.
+- Free Sport+ RC1: the cluster implementation is incomplete.
+- Passion: some displayed values can differ from the car’s, and head-up display (HUD) support is incomplete. SystemUI can fail, and startup on `x86` can time out.
 - Free 6.0.3 and Free NXP RC45 ship only an ARM64 Android guest (API 28, `arm64-v8a`), with no `x86` target. Android Emulator 37.3.10 on Linux and Windows x86_64 cannot run this guest. This is an Android limitation, independent of the QNX cluster.
 - The navigation map is not shown on the cluster.
 - Free 7.3.1: `session.ui` can return `TREE_REJECTED` instead of the UI tree.
