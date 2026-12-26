@@ -27,6 +27,7 @@ public final class AssetPinsTest {
                 "first": {"pins": [["built", "first"]], "extra": ["NOTICE"],
                     "inputs": ["first", "shared/*.c"]},
                 "second": {"pins": [["built", "second"]], "inputs": ["second"]},
+                "x86_64": {"pins": [["built", "x86_64"]], "inputs": ["second"]},
                 "described": {"pins": [["built", "second"]], "extra": ["pin.json"],
                     "descriptor": "pin.json", "inputs": ["second"]}
             }}
@@ -102,6 +103,14 @@ public final class AssetPinsTest {
                 + second
                 + "\",\n"
                 + "            \"flag\": true\n"
+                + "        },\n"
+                + "        \"x86_64\": {\n"
+                + "            \"url\": \""
+                + RELEASES
+                + "x86_64-00000000/u-linux\",\n"
+                + "            \"sha256\": \""
+                + "1".repeat(64)
+                + "\"\n"
                 + "        }\n"
                 + "    }\n"
                 + "}\n";
@@ -121,7 +130,7 @@ public final class AssetPinsTest {
         git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "x");
         Map<String, String> base = keysOf();
 
-        check("a key per kind", base.size() == 3 && !base.get("first").equals(base.get("second")));
+        check("a key per kind", base.size() == 4 && !base.get("first").equals(base.get("second")));
         check("equal trees give equal keys", keysOf().equals(base));
 
         write("first/a.java", "changed\n");
@@ -231,6 +240,8 @@ public final class AssetPinsTest {
                 run("local").code() == 0
                         && !Files.exists(work.resolve(".local/build/assets/SHA256SUMS")));
 
+        underscoreTags(original);
+
         write("src/app/toolchain.json", original);
         write("described/s.zip", "zip");
         write("described/pin.json", "{\"flag\": true, \"sha256\": \"" + sha("zip") + "\"}");
@@ -255,6 +266,55 @@ public final class AssetPinsTest {
                                                 + sha("zip")
                                                 + "\",\n"
                                                 + "            \"flag\": false\n"));
+    }
+
+    /** How write and local pin the kinds kernel-<recipe>-x86_64 and which tags they refuse. */
+    private static void underscoreTags(String original) throws Exception {
+        write("u/u-linux", "new kernel");
+        check(
+                "write pins a kind whose tag carries an underscore",
+                run("write", "x86_64", "u", "x86_64-12345678").code() == 0);
+        String pinned = Files.readString(work.resolve("src/app/toolchain.json"));
+        check(
+                "the pins of the underscore kind name its release and bytes",
+                pinned.contains("\"url\": \"" + RELEASES + "x86_64-12345678/u-linux\"")
+                        && pinned.contains(sha("new kernel")));
+        Result foreign = run("write", "x86_64", "u", "second-12345678");
+        check(
+                "a tag that names another kind is refused",
+                foreign.code() == 2
+                        && foreign.output().contains("Invalid release tag second-12345678")
+                        && Files.readString(work.resolve("src/app/toolchain.json")).equals(pinned));
+        Result upper = run("write", "x86_64", "u", "x86_64-ABC");
+        check(
+                "an uppercase suffix of a tag is refused",
+                upper.code() == 2
+                        && upper.output().contains("Invalid release tag x86_64-ABC")
+                        && Files.readString(work.resolve("src/app/toolchain.json")).equals(pinned));
+        Result suffix = run("write", "second", "single", "second_x-1");
+        check(
+                "an underscore outside the name of the kind is refused",
+                suffix.code() == 2
+                        && suffix.output().contains("Invalid release tag second_x-1")
+                        && Files.readString(work.resolve("src/app/toolchain.json")).equals(pinned));
+
+        write("src/app/toolchain.json", original);
+        write(".local/build/x86_64/asset/u-linux", "u kernel");
+        String x86Key = keysOf().get("x86_64");
+        Result listed = run("local", "x86_64");
+        check("local pins a kind whose tag carries an underscore", listed.code() == 0);
+        check(
+                "a local build of the underscore kind is pinned to the release of its key and"
+                        + " listed",
+                listed.code() == 0
+                        && Files.readString(work.resolve("src/app/toolchain.json"))
+                                .contains(
+                                        RELEASES + "x86_64-" + x86Key.substring(0, 8) + "/u-linux")
+                        && Files.readString(work.resolve("src/app/toolchain.json"))
+                                .contains(sha("u kernel"))
+                        && Files.readString(work.resolve(".local/build/assets/SHA256SUMS"))
+                                .equals(sha("u kernel") + "  .local/build/x86_64/asset/u-linux\n"));
+        run("local");
     }
 
     private record Result(int code, String output) {}

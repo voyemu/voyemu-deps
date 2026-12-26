@@ -1,5 +1,5 @@
 #include "machine_lock.hpp"
-#include "orphan_scope_posix.hpp"
+#include "os/orphan_scope_posix.hpp"
 #include "session.hpp"
 #include "session_recovery.hpp"
 #include "session_terminal.hpp"

@@ -1,7 +1,7 @@
 #include "cli_commands.hpp"
 #include "cli_session_host.hpp"
 #include "machine_lock.hpp"
-#include "orphan_scope_posix.hpp"
+#include "os/orphan_scope_posix.hpp"
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/file.h>

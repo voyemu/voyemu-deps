@@ -15,6 +15,7 @@ while read -r local_ref oid remote_ref base extra; do
 done
 [[ $tips != ' ' ]] || exit 0
 
+hooks=$(cd "$(dirname "$0")" && pwd -P)
 root=$(git rev-parse --show-toplevel)
 objects=$(git rev-parse --path-format=absolute --git-path objects)
 format=$(git rev-parse --show-object-format)
@@ -33,7 +34,7 @@ if [[ ! -d $root/.local/toolchains ]]; then
     exit 1
 fi
 for commit in $tips; do
-    echo "pre-push: running Error Prone on $commit" >&2
+    echo "pre-push: running CI checks on $commit" >&2
     snapshot=$(mktemp -d "$work/tree.XXXXXXXX")
     git init -q --template= --object-format="$format" "$snapshot"
     (
@@ -43,6 +44,10 @@ for commit in $tips; do
         git checkout-index --all
         mkdir .local
         cmake -E create_symlink "$root/.local/toolchains" .local/toolchains
+        git ls-files --error-unmatch -- src/dev/checks/checks.cmake \
+            config/config-platform-{files,macros}.txt > /dev/null
+        cmake -P "$hooks/pre-push.cmake"
+        echo "pre-push: running Error Prone on $commit" >&2
         cmake -P src/app/errorprone.cmake
     )
 done

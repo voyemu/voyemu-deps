@@ -42,6 +42,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 // A single-file program started as java <file>.java; the launcher needs no package.
@@ -243,7 +244,7 @@ public final class AssetPins {
             }
         }
 
-        if (releases.size() != 1 || !releases.get(0).matches(kind + "-[a-z0-9.-]+")) {
+        if (releases.size() != 1 || !releases.get(0).matches(tagged(kind))) {
             fail(
                     "The pins of "
                             + kind
@@ -263,9 +264,14 @@ public final class AssetPins {
         Files.writeString(file, repinned(read(file), kind, directory, tag), StandardCharsets.UTF_8);
     }
 
+    /** The pattern of the releases of kind: its name, a hyphen and a lowercase suffix. */
+    private static String tagged(String kind) {
+        return Pattern.quote(kind) + "-[a-z0-9.-]+";
+    }
+
     private String repinned(Object toolchain, String kind, Path directory, String tag)
             throws IOException, NoSuchAlgorithmException {
-        if (!tag.matches("[a-z0-9.-]+")) {
+        if (!tag.matches(tagged(kind))) {
             fail("Invalid release tag " + tag);
         }
 

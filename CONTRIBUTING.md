@@ -26,7 +26,7 @@ ctest --test-dir .local/build/linux --label-exclude 'oem|deps' --output-on-failu
 
 Enable both repository hooks once per clone. `pre-commit` checks staged whitespace, source formatting and Checkstyle using the pinned tools. Neither hook changes the index or working files.
 
-`pre-push` runs the full [Error Prone check](docs/dev/checks.md#error-prone) once per distinct commit at the tip of the refs being pushed, even for new refs and documentation changes. It skips ref deletions. It runs the commit’s own CMake script in a temporary checkout, so push only trusted code. Install the pinned dependencies in `.local/toolchains` first and allow directory symlinks. The hook downloads nothing and blocks the push if the check fails or cannot run.
+`pre-push` runs the [CI checks](docs/dev/checks.md) in `src/dev/checks/checks.cmake` (including platform macros and file names), then the full [Error Prone check](docs/dev/checks.md#error-prone). It checks each distinct tip once, even for new refs and documentation changes, and skips ref deletions. It runs the commit’s own scripts in a temporary checkout with a private index, so push only trusted code. Install the pinned JDK and other dependencies in `.local/toolchains` first and allow directory symlinks. The hook downloads nothing and blocks the push if any check fails or cannot run.
 
 ```sh
 git config --local core.hooksPath src/dev/git-hooks
